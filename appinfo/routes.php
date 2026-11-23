@@ -1,0 +1,18 @@
+<?php
+
+declare(strict_types=1);
+
+// OCS routes: /ocs/v2.php/apps/nextsync/api/v1/...
+return [
+    // Admin settings page (admin-only: these controller methods have no #[NoAdminRequired])
+    'routes' => [
+        ['name' => 'admin#status', 'url' => '/admin/status', 'verb' => 'GET'],
+        ['name' => 'admin#run', 'url' => '/admin/run', 'verb' => 'POST'],
+        ['name' => 'admin#retryFailed', 'url' => '/admin/retry-failed', 'verb' => 'POST'],
+        ['name' => 'admin#reset', 'url' => '/admin/reset', 'verb' => 'POST'],
+    ],
+    'ocs' => [
+        ['name' => 'hash#status', 'url' => '/api/v1/status', 'verb' => 'GET'],
+        ['name' => 'hash#check', 'url' => '/api/v1/check', 'verb' => 'POST'],
+    ],
+];

@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+    <id>nextsync</id>
+    <name>NextSync Hashes</name>
+    <summary>Server-side SHA-1 hashes of every photo and video, for fast duplicate checks from the NextSync mobile apps</summary>
+    <description><![CDATA[
+Works like the Immich server: every photo and video in Nextcloud gets a SHA-1 content hash,
+computed once on the server and kept up to date when files change.
+
+* Hashes are written into Nextcloud's own `checksum` field, so they show up in WebDAV as
+  `oc:checksums` (`SHA1:<hex>`) for every file - not only files uploaded with `OC-Checksum`.
+* A bulk endpoint lets the phone send a list of its own hashes and get back which ones the
+  server already has (like Immich's bulk-upload-check), instead of listing every folder.
+* New and changed files are hashed in the background; existing files are backfilled by a
+  background job or right away with `occ nextsync:hash`.
+    ]]></description>
+    <version>1.2.0</version>
+    <licence>agpl</licence>
+    <author mail="andyxheli@gmail.com">Andy Xheli</author>
+    <namespace>NextSync</namespace>
+    <category>files</category>
+    <category>multimedia</category>
+    <bugs>https://github.com/AndyXheli/NextSync/issues</bugs>
+    <dependencies>
+        <php min-version="8.1"/>
+        <nextcloud min-version="29" max-version="35"/>
+    </dependencies>
+    <background-jobs>
+        <job>OCA\NextSync\BackgroundJob\BackfillJob</job>
+    </background-jobs>
+    <settings>
+        <admin>OCA\NextSync\Settings\Admin</admin>
+        <admin-section>OCA\NextSync\Settings\AdminSection</admin-section>
+    </settings>
+    <commands>
+        <command>OCA\NextSync\Command\HashCommand</command>
+        <command>OCA\NextSync\Command\StatusCommand</command>
+    </commands>
+</info>

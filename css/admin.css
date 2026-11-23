@@ -1,0 +1,148 @@
+#nextsync-admin .ns-stats {
+    display: flex;
+    gap: 12px;
+    margin: 16px 0 12px;
+    flex-wrap: wrap;
+}
+#nextsync-admin .ns-stat {
+    display: flex;
+    flex-direction: column;
+    min-width: 140px;
+    padding: 12px 16px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius-large);
+    background: var(--color-main-background);
+}
+#nextsync-admin .ns-num {
+    font-size: 24px;
+    font-weight: bold;
+    font-variant-numeric: tabular-nums;
+}
+#nextsync-admin .ns-label,
+#nextsync-admin .ns-muted {
+    color: var(--color-text-maxcontrast);
+}
+#nextsync-admin .ns-progress {
+    max-width: 480px;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--color-background-dark);
+    overflow: hidden;
+}
+#nextsync-admin .ns-bar {
+    width: 0;
+    height: 100%;
+    background: var(--color-primary-element);
+    transition: width .3s ease;
+}
+#nextsync-admin .ns-line {
+    margin: 8px 0 16px;
+}
+#nextsync-admin .ns-buttons {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+#nextsync-admin .ns-danger {
+    color: var(--color-error-text, var(--color-error));
+}
+#nextsync-admin details {
+    margin-top: 16px;
+}
+#nextsync-admin details ul {
+    margin: 8px 0 0 20px;
+    list-style: disc;
+    font-family: monospace;
+    font-size: 13px;
+}
+
+#nextsync-admin h3 {
+    margin-top: 28px;
+}
+#nextsync-admin .ns-now {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    max-width: 720px;
+    padding: 12px 16px;
+    margin: 16px 0 12px;
+    border-radius: var(--border-radius-large);
+    background: var(--color-background-hover);
+}
+#nextsync-admin .ns-now-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    word-break: break-word;
+}
+#nextsync-admin .ns-dot {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    margin-top: 6px;
+    border-radius: 50%;
+    background: var(--color-warning, #e9a20b);
+}
+#nextsync-admin .ns-done .ns-dot {
+    background: var(--color-success, #2d7b41);
+}
+#nextsync-admin .ns-busy .ns-dot {
+    background: var(--color-primary-element);
+    animation: ns-pulse 1.2s ease-in-out infinite;
+}
+@keyframes ns-pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: .4; transform: scale(.8); }
+}
+#nextsync-admin .ns-table {
+    margin-top: 16px;
+}
+#nextsync-admin .ns-table th {
+    padding: 4px 24px 4px 0;
+    font-weight: normal;
+    color: var(--color-text-maxcontrast);
+    text-align: left;
+}
+#nextsync-admin .ns-table td {
+    padding: 4px 0;
+}
+#nextsync-admin summary {
+    cursor: pointer;
+    font-weight: bold;
+}
+#nextsync-admin .ns-list {
+    margin-top: 8px;
+    max-width: 900px;
+}
+#nextsync-admin .ns-list td {
+    padding: 3px 16px 3px 0;
+    white-space: nowrap;
+}
+#nextsync-admin .ns-list td.ns-path {
+    white-space: normal;
+    word-break: break-all;
+}
+#nextsync-admin .ns-hash {
+    font-family: monospace;
+    font-size: 12px;
+    color: var(--color-text-maxcontrast);
+}
+#nextsync-admin .ns-dupe {
+    margin: 10px 0;
+}
+#nextsync-admin .ns-dupe-head {
+    font-weight: bold;
+}
+#nextsync-admin .ns-users {
+    margin-top: 8px;
+}
+#nextsync-admin .ns-users th,
+#nextsync-admin .ns-users td {
+    padding: 4px 24px 4px 0;
+    text-align: left;
+}
+#nextsync-admin .ns-users th {
+    font-weight: normal;
+    color: var(--color-text-maxcontrast);
+}
