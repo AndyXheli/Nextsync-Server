@@ -36,6 +36,7 @@ class StatsService {
             'lastDay' => $this->hashedSince(time() - 86400),
             'uploadQueue' => $this->queued(HashFileJob::class),
             'backgroundJob' => $this->jobTimes(BackfillJob::class),
+            'cron' => $this->cron(),
             'activity' => $this->activity->get(),
             'recent' => $this->recent(15),
             'topDuplicates' => $this->topDuplicates(10),
@@ -212,6 +213,29 @@ class StatsService {
             ->setMaxResults(1);
         $row = $qb->executeQuery()->fetch();
         return ['lastRun' => (int)($row['last_run'] ?? 0), 'lastDuration' => (int)($row['execution_duration'] ?? 0), 'interval' => 300];
+    }
+
+    /**
+     * When Nextcloud's own background-job runner last ran, and in which mode.
+     * Read straight from oc_appconfig so it works whatever type core stored them as.
+     * @return array{lastRun:int, mode:string}
+     */
+    public function cron(): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('configkey', 'configvalue')->from('appconfig')
+            ->where($qb->expr()->eq('appid', $qb->createNamedParameter('core')))
+            ->andWhere($qb->expr()->in('configkey', $qb->createNamedParameter(['lastcron', 'backgroundjobs_mode'], IQueryBuilder::PARAM_STR_ARRAY)));
+        $out = ['lastRun' => 0, 'mode' => 'ajax'];
+        $result = $qb->executeQuery();
+        while (($row = $result->fetch()) !== false) {
+            if ($row['configkey'] === 'lastcron') {
+                $out['lastRun'] = (int)$row['configvalue'];
+            } else {
+                $out['mode'] = (string)$row['configvalue'];
+            }
+        }
+        $result->closeCursor();
+        return $out;
     }
 
     /** "files/Photos/x.jpg" in admin's home storage -> "admin: Photos/x.jpg". */

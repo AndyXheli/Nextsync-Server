@@ -105,6 +105,33 @@
                 : next <= Date.now() / 1000 ? t('due now (on the next cron run)')
                 : t('in {d}', { d: duration(next - Date.now() / 1000) })
 
+            const cron = s.cron || {}
+            const cronAgo = cron.lastRun ? Date.now() / 1000 - cron.lastRun : Infinity
+            $('#ns-cron').textContent = (cron.lastRun ? ago(cron.lastRun) : t('never'))
+                + ' · ' + t('mode: {m}', { m: cron.mode || '?' })
+                + (cron.mode !== 'cron' ? ' — ' + t('use “Cron” in Basic settings so jobs run reliably') : '')
+                + (cron.mode === 'cron' && cronAgo > 900 ? ' — ' + t('cron has not run for a while, check the system crontab') : '')
+            $('#ns-cron').classList.toggle('ns-warn', cron.mode !== 'cron' || cronAgo > 900)
+            $('#ns-last-upload').textContent = s.activity && s.activity.lastUpload ? ago(s.activity.lastUpload) : t('none yet')
+
+            const hist = $('#ns-history')
+            hist.textContent = ''
+            ;((s.activity && s.activity.history) || []).forEach((r) => {
+                const tr = el('tr')
+                const when = el('td', ago(r.finished)); when.title = new Date(r.finished * 1000).toLocaleString()
+                tr.appendChild(when)
+                tr.appendChild(el('td', SOURCES[r.source] || r.source))
+                const worked = r.done + r.failed > 0
+                tr.appendChild(el('td', worked
+                    ? t('Hashed {n} ({b})', { n: files(r.done), b: bytes(r.bytes) }) + (r.failed ? t(', {n} unreadable', { n: num(r.failed) }) : '')
+                    : (r.note || t('Nothing to hash')), worked ? '' : 'ns-muted'))
+                tr.appendChild(el('td', duration(r.finished - r.started), 'ns-muted'))
+                hist.appendChild(tr)
+            })
+            if (!hist.children.length) {
+                const tr = el('tr'); tr.appendChild(el('td', t('No runs yet. The background job runs every 5 minutes when Nextcloud cron runs.'), 'ns-muted')); hist.appendChild(tr)
+            }
+
             const last = s.activity && s.activity.last
             $('#ns-last-run').textContent = last
                 ? t('{src}: {n} ({b}) in {d}, finished {ago}', {

@@ -42,9 +42,22 @@
     <table class="ns-table">
         <tr><th><?php p($l->t('Hashed in the last hour')); ?></th><td data-k="lastHour">–</td></tr>
         <tr><th><?php p($l->t('Hashed in the last 24 hours')); ?></th><td data-k="lastDay">–</td></tr>
+        <tr><th><?php p($l->t('Nextcloud cron last ran')); ?></th><td id="ns-cron">–</td></tr>
         <tr><th><?php p($l->t('Background job last ran')); ?></th><td id="ns-job-last">–</td></tr>
         <tr><th><?php p($l->t('Background job next run')); ?></th><td id="ns-job-next">–</td></tr>
-        <tr><th><?php p($l->t('Last finished run')); ?></th><td id="ns-last-run">–</td></tr>
+        <tr><th><?php p($l->t('Last run that hashed files')); ?></th><td id="ns-last-run">–</td></tr>
+        <tr><th><?php p($l->t('Last new upload hashed')); ?></th><td id="ns-last-upload">–</td></tr>
+    </table>
+
+    <h3><?php p($l->t('Run history')); ?></h3>
+    <table class="ns-users ns-history">
+        <thead><tr>
+            <th><?php p($l->t('When')); ?></th>
+            <th><?php p($l->t('Started by')); ?></th>
+            <th><?php p($l->t('Result')); ?></th>
+            <th><?php p($l->t('Took')); ?></th>
+        </tr></thead>
+        <tbody id="ns-history"></tbody>
     </table>
 
     <h3><?php p($l->t('Per user')); ?></h3>

@@ -146,3 +146,6 @@
     font-weight: normal;
     color: var(--color-text-maxcontrast);
 }
+#nextsync-admin .ns-warn {
+    color: var(--color-warning-text, var(--color-warning));
+}

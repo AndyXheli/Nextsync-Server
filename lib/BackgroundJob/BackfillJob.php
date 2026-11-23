@@ -33,6 +33,7 @@ class BackfillJob extends TimedJob {
     protected function run($argument): void {
         if ($this->hashes->pendingFileIds(1) === []) {
             $this->hashes->cleanupOrphans();
+            $this->activity->recordIdle('background', 'Nothing waiting');
             return;
         }
         $this->activity->start('background');

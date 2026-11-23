@@ -4,14 +4,20 @@ declare(strict_types=1);
 
 namespace OCA\NextSync\Command;
 
+use OCA\NextSync\Service\ActivityService;
 use OCA\NextSync\Service\HashService;
+use OCA\NextSync\Service\StatsService;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /** occ nextsync:status - how many photos/videos are hashed and how many are left. */
 class StatusCommand extends Command {
-    public function __construct(private HashService $hashes) {
+    public function __construct(
+        private HashService $hashes,
+        private ActivityService $activity,
+        private StatsService $stats,
+    ) {
         parent::__construct();
     }
 
@@ -24,6 +30,46 @@ class StatusCommand extends Command {
         $output->writeln('Hashed:  ' . $counts['hashed']);
         $output->writeln('Pending: ' . $this->hashes->pendingCount());
         $output->writeln('Failed:  ' . $counts['failed'] . ' (unreadable; retried when the file changes)');
+        $output->writeln('');
+
+        $cron = $this->stats->cron();
+        $output->writeln('Nextcloud cron:      ' . self::when($cron['lastRun']) . ' (mode: ' . $cron['mode'] . ')');
+        $a = $this->activity->get();
+        $output->writeln('Last upload hashed:  ' . self::when($a['lastUpload']));
+        if ($a['now'] !== null) {
+            $output->writeln(sprintf('Running now:         %s, %d files so far, current: %s',
+                $a['now']['source'], $a['now']['done'], $a['now']['current'] ?: '-'));
+        }
+        $output->writeln('');
+        $output->writeln('Recent runs:');
+        $history = array_slice($a['history'], 0, 10);
+        if ($history === []) {
+            $output->writeln('  none yet (the background job runs every 5 minutes, when Nextcloud cron runs)');
+        }
+        foreach ($history as $r) {
+            $output->writeln(sprintf('  %s  %-10s %s', date('Y-m-d H:i:s', (int)$r['finished']), $r['source'], self::summary($r)));
+        }
         return self::SUCCESS;
+    }
+
+    private static function when(int $ts): string {
+        if ($ts <= 0) {
+            return 'never';
+        }
+        $ago = time() - $ts;
+        $rel = $ago < 60 ? $ago . 's ago' : ($ago < 3600 ? intdiv($ago, 60) . ' min ago' : ($ago < 86400 ? intdiv($ago, 3600) . ' h ago' : intdiv($ago, 86400) . ' days ago'));
+        return date('Y-m-d H:i:s', $ts) . ' (' . $rel . ')';
+    }
+
+    private static function summary(array $r): string {
+        if ((int)$r['done'] + (int)$r['failed'] === 0) {
+            return $r['note'] ?? 'Nothing to hash';
+        }
+        $mb = round(((int)$r['bytes']) / 1048576, 1);
+        $s = sprintf('hashed %d files (%s MB) in %ds', $r['done'], $mb, (int)$r['finished'] - (int)$r['started']);
+        if ((int)$r['failed'] > 0) {
+            $s .= ', ' . $r['failed'] . ' unreadable';
+        }
+        return $s;
     }
 }

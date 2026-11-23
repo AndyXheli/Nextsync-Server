@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 - 2026-11-23
+- Run history: the last 20 runs (background job, Hash now, occ) with time, result, files and
+  duration, including runs that found nothing to hash.
+- Admin page shows when Nextcloud cron last ran and its mode (warns if it isn't "Cron" or hasn't
+  run for 15+ minutes), and when the last new upload was hashed.
+- `occ nextsync:status` shows the same: cron, last upload, anything running now, recent runs.
+
 ## 1.2.0 - 2026-11-23
 - Hashes are kept per user. The phone's bulk check only matches the signed-in user's own files,
   never other users' files or files shared with them.
