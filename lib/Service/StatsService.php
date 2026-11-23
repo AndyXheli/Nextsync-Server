@@ -25,6 +25,7 @@ class StatsService {
         return [
             'hashed' => $counts['hashed'],
             'failed' => $counts['failed'],
+            'unverified' => $counts['unverified'],
             'pending' => $this->hashes->pendingCount(),
             'photos' => $byType['photos'],
             'videos' => $byType['videos'],

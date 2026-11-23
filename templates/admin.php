@@ -33,6 +33,7 @@
         <div class="ns-stat"><span class="ns-num" data-k="videos">–</span><span class="ns-label"><?php p($l->t('Videos hashed')); ?></span></div>
         <div class="ns-stat"><span class="ns-num" data-k="bytes" data-fmt="bytes">–</span><span class="ns-label"><?php p($l->t('Data hashed')); ?></span></div>
         <div class="ns-stat"><span class="ns-num" data-k="pending">–</span><span class="ns-label"><?php p($l->t('Waiting')); ?></span></div>
+        <div class="ns-stat" title="<?php p($l->t('Fingerprint sent by the NextSync app with the upload. Usable right away; the server confirms it on the next background run.')); ?>"><span class="ns-num" data-k="unverified">–</span><span class="ns-label"><?php p($l->t('From uploads, confirming')); ?></span></div>
         <div class="ns-stat"><span class="ns-num" data-k="uploadQueue">–</span><span class="ns-label"><?php p($l->t('Upload jobs queued')); ?></span></div>
         <div class="ns-stat"><span class="ns-num" data-k="failed">–</span><span class="ns-label"><?php p($l->t('Could not read')); ?></span></div>
         <div class="ns-stat"><span class="ns-num" data-k="duplicateExtra">–</span><span class="ns-label"><?php p($l->t('Duplicate copies (within each user)')); ?></span></div>

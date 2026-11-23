@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.0 - 2026-11-23
+- Uploads that carry `OC-Checksum: SHA1:<hex>` (NextSync always sends it, on the PUT or on the
+  final MOVE of a chunked upload) are findable by the bulk check the moment they land, with no wait
+  for the background job.
+- The background job still reads the file and confirms the fingerprint; a wrong one is corrected
+  and logged as a warning.
+- New "From uploads, confirming" count on the admin page and in `occ nextsync:status`.
+
 ## 1.3.0 - 2026-11-23
 - Run history: the last 20 runs (background job, Hash now, occ) with time, result, files and
   duration, including runs that found nothing to hash.

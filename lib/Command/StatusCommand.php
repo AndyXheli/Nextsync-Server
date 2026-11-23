@@ -28,7 +28,7 @@ class StatusCommand extends Command {
     protected function execute(InputInterface $input, OutputInterface $output): int {
         $counts = $this->hashes->counts();
         $output->writeln('Hashed:  ' . $counts['hashed']);
-        $output->writeln('Pending: ' . $this->hashes->pendingCount());
+        $output->writeln('Pending: ' . $this->hashes->pendingCount() . ' (includes ' . $counts['unverified'] . ' from uploads, usable now, waiting to be confirmed)');
         $output->writeln('Failed:  ' . $counts['failed'] . ' (unreadable; retried when the file changes)');
         $output->writeln('');
 

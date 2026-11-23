@@ -126,19 +126,29 @@ class HashService {
         return $n;
     }
 
-    /** @return array{hashed:int, failed:int} */
+    /**
+     * hashed = verified by the server; unverified = taken from an upload's OC-Checksum and
+     * usable right away, waiting for the server to confirm it.
+     * @return array{hashed:int, failed:int, unverified:int}
+     */
     public function counts(): array {
         $qb = $this->db->getQueryBuilder();
         $qb->select($qb->func()->count('*', 'n'))->from(self::TABLE)
-            ->where($qb->expr()->neq('sha1', $qb->createNamedParameter('')));
+            ->where($qb->expr()->neq('sha1', $qb->createNamedParameter('')))
+            ->andWhere($qb->expr()->eq('verified', $qb->createNamedParameter(1, IQueryBuilder::PARAM_INT)));
         $hashed = (int)$qb->executeQuery()->fetchOne();
+
+        $qb = $this->db->getQueryBuilder();
+        $qb->select($qb->func()->count('*', 'n'))->from(self::TABLE)
+            ->where($qb->expr()->eq('verified', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)));
+        $unverified = (int)$qb->executeQuery()->fetchOne();
 
         $qb = $this->db->getQueryBuilder();
         $qb->select($qb->func()->count('*', 'n'))->from(self::TABLE)
             ->where($qb->expr()->eq('sha1', $qb->createNamedParameter('')));
         $failed = (int)$qb->executeQuery()->fetchOne();
 
-        return ['hashed' => $hashed, 'failed' => $failed];
+        return ['hashed' => $hashed, 'failed' => $failed, 'unverified' => $unverified];
     }
 
     private function pendingQuery(): IQueryBuilder {
@@ -153,6 +163,7 @@ class HashService {
             ->andWhere($qb->expr()->gt('f.size', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)))
             ->andWhere($qb->expr()->orX(
                 $qb->expr()->isNull('h.fileid'),
+                $qb->expr()->eq('h.verified', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)),
                 $qb->expr()->neq('h.mtime', 'f.mtime'),
                 $qb->expr()->neq('h.size', 'f.size'),
             ));
@@ -191,9 +202,10 @@ class HashService {
         $size = (int)$node->getSize();
         $owner = self::ownerFromStorageId((string)$node->getStorage()->getId());
 
+        $row = null;
         if (!$force) {
             $row = $this->row($fileId);
-            if ($row !== null && (int)$row['mtime'] === $mtime && (int)$row['size'] === $size) {
+            if ($row !== null && $row['verified'] && (int)$row['mtime'] === $mtime && (int)$row['size'] === $size) {
                 if ($row['user_id'] !== $owner) {
                     $this->store($fileId, $row['sha1'], $mtime, $size, $owner);
                 }
@@ -220,10 +232,32 @@ class HashService {
             return self::FAILED;
         }
 
+        $claimed = $row ?? $this->row($fileId);
+        if ($claimed !== null && !$claimed['verified'] && $claimed['sha1'] !== '' && $claimed['sha1'] !== $sha1) {
+            $this->logger->warning('NextSync: upload checksum for file ' . $fileId . ' did not match its content; corrected', ['app' => 'nextsync']);
+        }
         $this->store($fileId, $sha1, $mtime, $size, $owner);
         $this->activity->tick($node->getPath(), $size, true);
         $this->writeChecksum($node, $sha1);
         return self::HASHED;
+    }
+
+    /**
+     * An upload arrived with "OC-Checksum: SHA1:<hex>" (NextSync sends this). Store that fingerprint
+     * right away so the bulk check finds the file the moment it lands; the queued job then reads
+     * the file and confirms (or corrects) it.
+     */
+    public function recordClaimed(Node $node, string $sha1): void {
+        if (!($node instanceof File) || !self::isUserMedia($node) || preg_match('/^[0-9a-f]{40}$/', $sha1) !== 1) {
+            return;
+        }
+        $row = $this->row((int)$node->getId());
+        if ($row !== null && $row['verified'] && $row['sha1'] === $sha1
+            && (int)$row['mtime'] === (int)$node->getMTime() && (int)$row['size'] === (int)$node->getSize()) {
+            return; // already verified with this exact content
+        }
+        $this->store((int)$node->getId(), $sha1, (int)$node->getMTime(), (int)$node->getSize(),
+            self::ownerFromStorageId((string)$node->getStorage()->getId()), false);
     }
 
     /**
@@ -257,7 +291,7 @@ class HashService {
 
     private function row(int $fileId): ?array {
         $qb = $this->db->getQueryBuilder();
-        $qb->select('sha1', 'mtime', 'size', 'user_id')->from(self::TABLE)
+        $qb->select('sha1', 'mtime', 'size', 'user_id', 'verified')->from(self::TABLE)
             ->where($qb->expr()->eq('fileid', $qb->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)));
         $result = $qb->executeQuery();
         $row = $result->fetch();
@@ -267,10 +301,11 @@ class HashService {
         }
         $row['sha1'] = (string)($row['sha1'] ?? '');
         $row['user_id'] = (string)($row['user_id'] ?? '');
+        $row['verified'] = (int)($row['verified'] ?? 1) === 1;
         return $row;
     }
 
-    private function store(int $fileId, string $sha1, int $mtime, int $size, string $userId): void {
+    private function store(int $fileId, string $sha1, int $mtime, int $size, string $userId, bool $verified = true): void {
         $this->db->beginTransaction();
         try {
             $this->delete($fileId);
@@ -282,6 +317,7 @@ class HashService {
                 'mtime' => $qb->createNamedParameter($mtime, IQueryBuilder::PARAM_INT),
                 'size' => $qb->createNamedParameter($size, IQueryBuilder::PARAM_INT),
                 'hashed_at' => $qb->createNamedParameter($this->time->getTime(), IQueryBuilder::PARAM_INT),
+                'verified' => $qb->createNamedParameter($verified ? 1 : 0, IQueryBuilder::PARAM_INT),
             ])->executeStatement();
             $this->db->commit();
         } catch (\Throwable $e) {

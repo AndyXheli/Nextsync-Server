@@ -8,6 +8,7 @@ The phone only has to hash its own photos (once, cached) and compare.
 
 | | |
 |---|---|
+| Upload with `OC-Checksum: SHA1:…` (NextSync) | fingerprint usable by the bulk check immediately; confirmed by the background job |
 | New upload / edit / copy through Nextcloud | queued and hashed in the background (never slows the upload) |
 | Existing library, files added by other apps, SMB, `files:scan` | backfilled every 5 min (~2 min of work per run), or all at once with `occ nextsync:hash` |
 | Deleted file | its hash is removed |
