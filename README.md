@@ -35,8 +35,9 @@ sudo -u www-data php occ nextsync:status
 
 Requires Nextcloud 29–35, PHP 8.1+.
 
-Build the zip yourself with `scripts/build-zip.sh`. Pushing a tag like `v1.2.0` makes GitHub Actions
-build it and attach it to a release. Background jobs should run via system cron.
+**Releasing:** bump `<version>` in `appinfo/info.xml`, add a `CHANGELOG.md` entry and push to `main`.
+GitHub Actions lints, builds the zip, tags `vX.Y.Z` and publishes the release. Build locally with
+`scripts/build-zip.sh`. Background jobs should run via system cron.
 
 ## Admin page
 
