@@ -1,91 +1,155 @@
 <?php
 /** @var \OCP\IL10N $l */
 ?>
-<div id="nextsync-admin" class="section">
-    <h2><?php p($l->t('NextSync photo hashes')); ?></h2>
-    <p class="settings-hint">
-        <?php p($l->t('Every photo and video gets a SHA-1 hash on the server, so the NextSync apps can tell what is already backed up without re-uploading. Hashes are kept per user: a user is only ever matched against their own files, never another user\'s or files shared with them. New files are hashed automatically; existing files are caught up by a background job every 5 minutes.')); ?>
-    </p>
+<div id="nextsync-admin" class="section ns">
+    <header class="ns-head">
+        <div>
+            <h2><?php p($l->t('NextSync photo hashes')); ?></h2>
+            <p class="ns-lede"><?php p($l->t('Fingerprints, locations and dates for every photo and video, so the NextSync apps know what is already backed up. Each user is only ever matched against their own files.')); ?></p>
+        </div>
+        <div class="ns-head-actions">
+            <button id="ns-run" class="button primary"><?php p($l->t('Hash now')); ?></button>
+            <button id="ns-stop" class="button" hidden><?php p($l->t('Stop')); ?></button>
+        </div>
+    </header>
 
-    <!-- Right now -->
-    <div class="ns-now" id="ns-now">
-        <span class="ns-dot"></span>
+    <!-- What it's doing right now -->
+    <div class="ns-now" id="ns-now" role="status" aria-live="polite">
+        <span class="ns-dot" aria-hidden="true"></span>
         <div class="ns-now-text">
             <strong id="ns-now-title">–</strong>
             <span id="ns-now-detail" class="ns-muted"></span>
         </div>
+        <div class="ns-now-progress">
+            <div class="ns-progress" aria-hidden="true"><div class="ns-bar"></div></div>
+            <span id="ns-progress-text" class="ns-muted"></span>
+        </div>
     </div>
 
-    <div class="ns-progress" aria-hidden="true"><div class="ns-bar"></div></div>
-    <p class="ns-line ns-muted" id="ns-progress-text"></p>
+    <!-- Library -->
+    <dl class="ns-figures">
+        <div><dt><?php p($l->t('Photos')); ?></dt><dd data-k="photos">–</dd></div>
+        <div><dt><?php p($l->t('Videos')); ?></dt><dd data-k="videos">–</dd></div>
+        <div><dt><?php p($l->t('Data hashed')); ?></dt><dd data-k="bytes" data-fmt="bytes">–</dd></div>
+        <div><dt><?php p($l->t('Waiting')); ?></dt><dd data-k="pending">–</dd></div>
+        <div><dt><?php p($l->t('Duplicate copies')); ?></dt><dd data-k="duplicateExtra">–</dd></div>
+        <div><dt><?php p($l->t('Duplicate space')); ?></dt><dd data-k="duplicateBytes" data-fmt="bytes">–</dd></div>
+        <div><dt><?php p($l->t('Could not read')); ?></dt><dd data-k="failed">–</dd></div>
+    </dl>
 
-    <div class="ns-buttons">
-        <button id="ns-run" class="button primary"><?php p($l->t('Hash now')); ?></button>
-        <button id="ns-stop" class="button" hidden><?php p($l->t('Stop')); ?></button>
-        <button id="ns-retry" class="button"><?php p($l->t('Retry unreadable files')); ?></button>
-        <button id="ns-reset" class="button ns-danger"><?php p($l->t('Rehash everything')); ?></button>
-    </div>
+    <!-- Where and when -->
+    <section class="ns-where" aria-labelledby="ns-where-h">
+        <div class="ns-section-head">
+            <h3 id="ns-where-h"><?php p($l->t('Where and when')); ?></h3>
+            <span class="ns-muted" id="ns-loc-age"></span>
+            <button id="ns-loc-refresh" class="button ns-small"><?php p($l->t('Refresh')); ?></button>
+        </div>
+        <div class="ns-where-grid">
+            <figure class="ns-map">
+                <div class="ns-map-tools" role="group" aria-label="<?php p($l->t('Map view')); ?>">
+                    <button class="ns-seg" data-view="fit" aria-pressed="true"><?php p($l->t('Your photos')); ?></button>
+                    <button class="ns-seg" data-view="world" aria-pressed="false"><?php p($l->t('Whole world')); ?></button>
+                </div>
+                <svg id="ns-map" role="img" aria-label="<?php p($l->t('Map of where photos were taken')); ?>"></svg>
+                <figcaption id="ns-map-caption" class="ns-muted"></figcaption>
+                <div class="ns-years">
+                    <h4><?php p($l->t('Photos by year taken')); ?></h4>
+                    <div class="ns-year-chart" id="ns-years"></div>
+                </div>
+            </figure>
+            <div class="ns-coverage">
+                <div class="ns-cov">
+                    <h4><?php p($l->t('Location')); ?></h4>
+                    <div class="ns-stack" id="ns-gps-bar"></div>
+                    <ul class="ns-legend" id="ns-gps-legend"></ul>
+                </div>
+                <div class="ns-cov">
+                    <h4><?php p($l->t('Date taken')); ?></h4>
+                    <div class="ns-stack" id="ns-date-bar"></div>
+                    <ul class="ns-legend" id="ns-date-legend"></ul>
+                </div>
+                <div class="ns-cov">
+                    <h4><?php p($l->t('Top places')); ?> <span class="ns-muted" id="ns-place-count"></span></h4>
+                    <ol class="ns-places" id="ns-places"></ol>
+                </div>
+            </div>
+        </div>
+    </section>
 
-    <!-- Statistics -->
-    <h3><?php p($l->t('Statistics')); ?></h3>
-    <div class="ns-stats">
-        <div class="ns-stat"><span class="ns-num" data-k="photos">–</span><span class="ns-label"><?php p($l->t('Photos hashed')); ?></span></div>
-        <div class="ns-stat"><span class="ns-num" data-k="videos">–</span><span class="ns-label"><?php p($l->t('Videos hashed')); ?></span></div>
-        <div class="ns-stat"><span class="ns-num" data-k="bytes" data-fmt="bytes">–</span><span class="ns-label"><?php p($l->t('Data hashed')); ?></span></div>
-        <div class="ns-stat"><span class="ns-num" data-k="pending">–</span><span class="ns-label"><?php p($l->t('Waiting')); ?></span></div>
-        <div class="ns-stat" title="<?php p($l->t('Fingerprint sent by the NextSync app with the upload. Usable right away; the server confirms it on the next background run.')); ?>"><span class="ns-num" data-k="unverified">–</span><span class="ns-label"><?php p($l->t('From uploads, confirming')); ?></span></div>
-        <div class="ns-stat"><span class="ns-num" data-k="uploadQueue">–</span><span class="ns-label"><?php p($l->t('Upload jobs queued')); ?></span></div>
-        <div class="ns-stat"><span class="ns-num" data-k="failed">–</span><span class="ns-label"><?php p($l->t('Could not read')); ?></span></div>
-        <div class="ns-stat"><span class="ns-num" data-k="duplicateExtra">–</span><span class="ns-label"><?php p($l->t('Duplicate copies (within each user)')); ?></span></div>
-        <div class="ns-stat"><span class="ns-num" data-k="duplicateBytes" data-fmt="bytes">–</span><span class="ns-label"><?php p($l->t('Space used by duplicates')); ?></span></div>
-    </div>
+    <!-- Users -->
+    <section aria-labelledby="ns-users-h">
+        <h3 id="ns-users-h"><?php p($l->t('Per user')); ?></h3>
+        <div class="ns-table-wrap">
+            <table class="ns-table">
+                <thead><tr>
+                    <th scope="col"><?php p($l->t('User')); ?></th>
+                    <th scope="col" class="ns-num"><?php p($l->t('Photos')); ?></th>
+                    <th scope="col" class="ns-num"><?php p($l->t('Videos')); ?></th>
+                    <th scope="col" class="ns-num"><?php p($l->t('Data')); ?></th>
+                    <th scope="col"><?php p($l->t('With location')); ?></th>
+                    <th scope="col"><?php p($l->t('With date taken')); ?></th>
+                    <th scope="col" class="ns-num"><?php p($l->t('Duplicate copies')); ?></th>
+                </tr></thead>
+                <tbody id="ns-users"></tbody>
+            </table>
+        </div>
+    </section>
 
-    <table class="ns-table">
-        <tr><th><?php p($l->t('Hashed in the last hour')); ?></th><td data-k="lastHour">–</td></tr>
-        <tr><th><?php p($l->t('Hashed in the last 24 hours')); ?></th><td data-k="lastDay">–</td></tr>
-        <tr><th><?php p($l->t('Nextcloud cron last ran')); ?></th><td id="ns-cron">–</td></tr>
-        <tr><th><?php p($l->t('Background job last ran')); ?></th><td id="ns-job-last">–</td></tr>
-        <tr><th><?php p($l->t('Background job next run')); ?></th><td id="ns-job-next">–</td></tr>
-        <tr><th><?php p($l->t('Last run that hashed files')); ?></th><td id="ns-last-run">–</td></tr>
-        <tr><th><?php p($l->t('Last new upload hashed')); ?></th><td id="ns-last-upload">–</td></tr>
-        <tr><th><?php p($l->t('Media feed change log')); ?></th><td id="ns-feed">–</td></tr>
-    </table>
+    <!-- Activity -->
+    <section aria-labelledby="ns-act-h">
+        <h3 id="ns-act-h"><?php p($l->t('Activity')); ?></h3>
+        <div class="ns-activity">
+            <dl class="ns-facts">
+                <div><dt><?php p($l->t('Nextcloud cron last ran')); ?></dt><dd id="ns-cron">–</dd></div>
+                <div><dt><?php p($l->t('Background job')); ?></dt><dd id="ns-job">–</dd></div>
+                <div><dt><?php p($l->t('Last run that hashed files')); ?></dt><dd id="ns-last-run">–</dd></div>
+                <div><dt><?php p($l->t('Last new upload hashed')); ?></dt><dd id="ns-last-upload">–</dd></div>
+                <div><dt><?php p($l->t('Hashed in the last hour / 24 hours')); ?></dt><dd id="ns-rate">–</dd></div>
+                <div><dt><?php p($l->t('Upload jobs queued')); ?></dt><dd data-k="uploadQueue">–</dd></div>
+                <div><dt><?php p($l->t('From uploads, confirming')); ?></dt><dd data-k="unverified">–</dd></div>
+                <div><dt><?php p($l->t('Images waiting for an EXIF read')); ?></dt><dd data-k="exifPending">–</dd></div>
+                <div><dt><?php p($l->t('Media feed change log')); ?></dt><dd id="ns-feed">–</dd></div>
+            </dl>
+            <div class="ns-table-wrap">
+                <table class="ns-table ns-history">
+                    <caption><?php p($l->t('Run history')); ?></caption>
+                    <thead><tr>
+                        <th scope="col"><?php p($l->t('When')); ?></th>
+                        <th scope="col"><?php p($l->t('Started by')); ?></th>
+                        <th scope="col"><?php p($l->t('Result')); ?></th>
+                        <th scope="col" class="ns-num"><?php p($l->t('Took')); ?></th>
+                    </tr></thead>
+                    <tbody id="ns-history"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
 
-    <h3><?php p($l->t('Run history')); ?></h3>
-    <table class="ns-users ns-history">
-        <thead><tr>
-            <th><?php p($l->t('When')); ?></th>
-            <th><?php p($l->t('Started by')); ?></th>
-            <th><?php p($l->t('Result')); ?></th>
-            <th><?php p($l->t('Took')); ?></th>
-        </tr></thead>
-        <tbody id="ns-history"></tbody>
-    </table>
+    <!-- Details -->
+    <section class="ns-details">
+        <details id="ns-recent-box">
+            <summary><?php p($l->t('Recently hashed')); ?></summary>
+            <div class="ns-table-wrap"><table class="ns-table"><tbody id="ns-recent"></tbody></table></div>
+        </details>
+        <details id="ns-dupes-box" hidden>
+            <summary><?php p($l->t('Most duplicated files')); ?></summary>
+            <div id="ns-dupes"></div>
+        </details>
+        <details id="ns-failed" hidden>
+            <summary><?php p($l->t('Files that could not be read')); ?></summary>
+            <ul class="ns-paths"></ul>
+        </details>
+    </section>
 
-    <h3><?php p($l->t('Per user')); ?></h3>
-    <table class="ns-users">
-        <thead><tr>
-            <th><?php p($l->t('User')); ?></th>
-            <th><?php p($l->t('Photos')); ?></th>
-            <th><?php p($l->t('Videos')); ?></th>
-            <th><?php p($l->t('Data')); ?></th>
-            <th><?php p($l->t('Duplicate copies')); ?></th>
-        </tr></thead>
-        <tbody id="ns-users"></tbody>
-    </table>
-
-    <details id="ns-recent-box" open>
-        <summary><?php p($l->t('Recently hashed')); ?></summary>
-        <table class="ns-list"><tbody id="ns-recent"></tbody></table>
-    </details>
-
-    <details id="ns-dupes-box" hidden>
-        <summary><?php p($l->t('Most duplicated files')); ?></summary>
-        <div id="ns-dupes"></div>
-    </details>
-
-    <details id="ns-failed" hidden>
-        <summary><?php p($l->t('Files that could not be read')); ?></summary>
-        <ul></ul>
-    </details>
+    <!-- Maintenance -->
+    <footer class="ns-maint">
+        <div>
+            <h3><?php p($l->t('Maintenance')); ?></h3>
+            <p class="ns-muted"><?php p($l->t('Retry files that could not be read, or forget every stored hash and start again. Rehashing reads every photo and video once more, which takes a while on a big library.')); ?></p>
+        </div>
+        <div class="ns-maint-actions">
+            <button id="ns-retry" class="button"><?php p($l->t('Retry unreadable files')); ?></button>
+            <button id="ns-reset" class="button ns-danger"><?php p($l->t('Rehash everything')); ?></button>
+        </div>
+    </footer>
 </div>

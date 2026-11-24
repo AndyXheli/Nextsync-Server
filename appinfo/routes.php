@@ -10,6 +10,7 @@ return [
         ['name' => 'admin#run', 'url' => '/admin/run', 'verb' => 'POST'],
         ['name' => 'admin#retryFailed', 'url' => '/admin/retry-failed', 'verb' => 'POST'],
         ['name' => 'admin#reset', 'url' => '/admin/reset', 'verb' => 'POST'],
+        ['name' => 'admin#refreshLocation', 'url' => '/admin/location', 'verb' => 'POST'],
     ],
     'ocs' => [
         ['name' => 'hash#status', 'url' => '/api/v1/status', 'verb' => 'GET'],

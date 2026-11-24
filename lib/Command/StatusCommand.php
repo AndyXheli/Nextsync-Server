@@ -7,6 +7,7 @@ namespace OCA\NextSync\Command;
 use OCA\NextSync\Service\ActivityService;
 use OCA\NextSync\Service\ChangeLogService;
 use OCA\NextSync\Service\HashService;
+use OCA\NextSync\Service\LocationStatsService;
 use OCA\NextSync\Service\StatsService;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -19,6 +20,7 @@ class StatusCommand extends Command {
         private ActivityService $activity,
         private StatsService $stats,
         private ChangeLogService $changes,
+        private LocationStatsService $location,
     ) {
         parent::__construct();
     }
@@ -39,6 +41,10 @@ class StatusCommand extends Command {
         $output->writeln('Nextcloud cron:      ' . self::when($cron['lastRun']) . ' (mode: ' . $cron['mode'] . ')');
         $a = $this->activity->get();
         $output->writeln('Last upload hashed:  ' . self::when($a['lastUpload']));
+        $loc = $this->location->get(true);
+        $output->writeln(sprintf('Location:            %d of %d with GPS (%d from Nextcloud, %d from EXIF), %d with a date taken, %d places',
+            $loc['gps']['nextcloud'] + $loc['gps']['exif'], $loc['total'], $loc['gps']['nextcloud'], $loc['gps']['exif'],
+            $loc['date']['nextcloud'] + $loc['date']['exif'], $loc['placeCount']));
         $feed = $this->changes->stats();
         $output->writeln('Media feed log:      ' . $feed['entries'] . ' changes kept, oldest ' . self::when($feed['oldest']) . ' (30-day retention)');
         if ($a['now'] !== null) {

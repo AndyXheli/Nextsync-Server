@@ -16,10 +16,11 @@ class StatsService {
         private HashService $hashes,
         private ActivityService $activity,
         private ChangeLogService $changes,
+        private LocationStatsService $location,
     ) {
     }
 
-    public function all(): array {
+    public function all(bool $refreshLocation = false): array {
         $counts = $this->hashes->counts();
         $byType = $this->byType();
         $dupes = $this->duplicates();
@@ -40,6 +41,8 @@ class StatsService {
             'backgroundJob' => $this->jobTimes(BackfillJob::class),
             'cron' => $this->cron(),
             'feed' => $this->changes->stats(),
+            'exifPending' => $counts['exifPending'],
+            'location' => $this->location->get($refreshLocation),
             'activity' => $this->activity->get(),
             'recent' => $this->recent(15),
             'topDuplicates' => $this->topDuplicates(10),

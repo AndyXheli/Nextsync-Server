@@ -11,6 +11,7 @@ use OCP\Util;
 /** Admin-only settings page. Nextcloud shows admin settings to administrators only. */
 class Admin implements ISettings {
     public function getForm(): TemplateResponse {
+        Util::addScript('nextsync', 'world');
         Util::addScript('nextsync', 'admin');
         Util::addStyle('nextsync', 'admin');
         return new TemplateResponse('nextsync', 'admin', [], '');

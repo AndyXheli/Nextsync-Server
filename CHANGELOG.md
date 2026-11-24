@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.7.0 - 2026-11-24
+- Admin page redesigned: status strip, one row of library figures, and a new "Where and when"
+  section, plus per-user, activity and maintenance sections.
+- Location statistics:
+  - a map of where photos were taken, with "Your photos" (zoomed) and "Whole world" views;
+  - how many photos have a location and a date taken, and whether each came from Nextcloud or
+    from NextSync's EXIF read;
+  - top places and photos by year;
+  - location and date coverage per user.
+  Computed in one pass and cached for 10 minutes; "Refresh" recomputes.
+- `occ nextsync:status` prints a location summary line.
+- Map outlines: Natural Earth 1:110m land (public domain).
+
 ## 1.6.0 - 2026-11-24
 - While hashing, images' EXIF GPS position and date taken are read and stored with the hash.
   JPEG and TIFF are read directly; HEIC/HEIF, PNG, WebP and other containers by finding their

@@ -1,6 +1,8 @@
 (function () {
     'use strict'
 
+    const SVGNS = 'http://www.w3.org/2000/svg'
+
     function init() {
         const root = document.getElementById('nextsync-admin')
         if (!root) return
@@ -10,14 +12,18 @@
         const t = (s, vars) => (window.t ? window.t('nextsync', s, vars) : s.replace(/{(\w+)}/g, (_, k) => (vars || {})[k]))
         const SOURCES = {
             background: t('Background job'),
-            admin: t('“Hash now” from this page'),
+            admin: t('“Hash now” on this page'),
             occ: t('occ nextsync:hash'),
             upload: t('New upload'),
         }
         let running = false
+        let mapView = 'fit'
+        let last = null
 
+        // ------------------------------------------------------------ formatting
         const num = (n) => Number(n || 0).toLocaleString()
         const files = (n) => num(n) + ' ' + (Number(n) === 1 ? t('file') : t('files'))
+        const pct = (n, d) => (d > 0 ? Math.round((n / d) * 100) : 0) + '%'
         function bytes(n) {
             n = Number(n || 0)
             const u = ['B', 'KB', 'MB', 'GB', 'TB']
@@ -41,9 +47,17 @@
         }
         function el(tag, text, cls) {
             const e = document.createElement(tag)
-            if (text !== undefined) e.textContent = text
+            if (text !== undefined && text !== null) e.textContent = text
             if (cls) e.className = cls
             return e
+        }
+        function svg(tag, attrs) {
+            const e = document.createElementNS(SVGNS, tag)
+            for (const k in attrs) e.setAttribute(k, attrs[k])
+            return e
+        }
+        function emptyRow(tbody, cols, text) {
+            const tr = el('tr'); const td = el('td', text, 'ns-muted'); td.colSpan = cols; tr.appendChild(td); tbody.appendChild(tr)
         }
 
         async function call(path, method) {
@@ -55,67 +69,214 @@
             return res.json()
         }
 
+        // ------------------------------------------------------------ right now
         function renderNow(s) {
             const now = s.activity && s.activity.now
             const box = $('#ns-now')
             box.classList.toggle('ns-busy', !!now || running)
             box.classList.toggle('ns-done', !now && !running && s.pending === 0)
+            let title, detail
             if (now) {
                 const secs = Math.max(1, now.heartbeat - now.started)
                 const rate = now.done / secs
-                $('#ns-now-title').textContent = t('Hashing — {src}', { src: SOURCES[now.source] || now.source })
-                const parts = [
-                    now.current ? t('Current: {f}', { f: now.current }) : '',
+                title = t('Hashing: {src}', { src: SOURCES[now.source] || now.source })
+                detail = [
+                    now.current ? now.current : '',
                     t('{n} ({b}) this run', { n: files(now.done), b: bytes(now.bytes) }),
                     rate > 0 ? t('{r} files/s', { r: rate < 10 ? rate.toFixed(1) : Math.round(rate) }) : '',
                     rate > 0 && s.pending > 0 ? t('about {d} left', { d: duration(s.pending / rate) }) : '',
-                    now.failed ? t('{n} unreadable', { n: num(now.failed) }) : '',
-                ].filter(Boolean)
-                $('#ns-now-detail').textContent = parts.join(' · ')
+                ].filter(Boolean).join(', ')
             } else if (running) {
-                $('#ns-now-title').textContent = t('Starting…')
-                $('#ns-now-detail').textContent = ''
+                title = t('Starting…'); detail = ''
             } else if (s.pending === 0) {
-                $('#ns-now-title').textContent = t('Idle — everything is hashed')
-                $('#ns-now-detail').textContent = t('New photos and videos are hashed automatically as they arrive.')
+                title = t('Idle, everything is hashed')
+                detail = t('New photos and videos are hashed as they arrive.')
             } else {
                 const next = s.backgroundJob.lastRun ? s.backgroundJob.lastRun + s.backgroundJob.interval : 0
-                $('#ns-now-title').textContent = t('Idle — {n} waiting', { n: files(s.pending) })
-                $('#ns-now-detail').textContent = next && next > Date.now() / 1000
-                    ? t('The background job picks them up in about {d}, or click “Hash now”.', { d: duration(next - Date.now() / 1000) })
-                    : t('The background job picks them up on its next run, or click “Hash now”.')
+                title = t('Idle, {n} waiting', { n: files(s.pending) })
+                detail = next && next > Date.now() / 1000
+                    ? t('The background job picks them up in about {d}, or use “Hash now”.', { d: duration(next - Date.now() / 1000) })
+                    : t('The background job picks them up on its next run, or use “Hash now”.')
             }
+            $('#ns-now-title').textContent = title
+            $('#ns-now-detail').textContent = detail
+            const total = s.hashed + s.pending
+            const p = total === 0 ? 100 : Math.floor((s.hashed / total) * 100)
+            $('.ns-bar').style.width = p + '%'
+            $('#ns-progress-text').textContent = t('{p}% hashed, {h} of {total}', { p, h: num(s.hashed), total: num(total) })
         }
 
-        function render(s) {
-            root.querySelectorAll('[data-k]').forEach((e) => {
-                const v = s[e.dataset.k]
-                e.textContent = e.dataset.fmt === 'bytes' ? bytes(v) : num(v)
+        // ------------------------------------------------------------ map
+        function renderMap(loc) {
+            const map = $('#ns-map')
+            map.textContent = ''
+            const grid = (loc && loc.grid) || []
+            const size = (loc && loc.gridSize) || 1
+            // equirectangular: x = lon + 180, y = 90 - lat
+            let vb = [0, 0, 360, 180]
+            if (mapView === 'fit' && grid.length) {
+                let x0 = 360, x1 = 0, y0 = 180, y1 = 0
+                grid.forEach(([la, lo]) => {
+                    x0 = Math.min(x0, lo + 180 - size); x1 = Math.max(x1, lo + 180 + size)
+                    y0 = Math.min(y0, 90 - la - size); y1 = Math.max(y1, 90 - la + size)
+                })
+                // keep 2:1, pad, and never zoom past ~8 degrees wide
+                let w = Math.max(x1 - x0, 8), h = Math.max(y1 - y0, 4)
+                if (w / h > 2) h = w / 2; else w = h * 2
+                w *= 1.3; h *= 1.3
+                const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2
+                vb = [Math.max(0, Math.min(360 - w, cx - w / 2)), Math.max(0, Math.min(180 - h, cy - h / 2)), Math.min(w, 360), Math.min(h, 180)]
+            }
+            map.setAttribute('viewBox', vb.join(' '))
+            map.setAttribute('preserveAspectRatio', 'xMidYMid meet')
+            const scale = vb[2] / 360
+            const grat = svg('path', { class: 'ns-grat', d: (() => {
+                let d = ''
+                for (let x = 0; x <= 360; x += 30) d += `M${x},0V180`
+                for (let y = 0; y <= 180; y += 30) d += `M0,${y}H360`
+                return d
+            })() })
+            grat.setAttribute('stroke-width', (0.12 * scale).toFixed(3))
+            map.appendChild(grat)
+            if (window.NextSyncWorldLand) {
+                const land = svg('path', { class: 'ns-land', d: window.NextSyncWorldLand })
+                land.setAttribute('stroke-width', (0.15 * scale).toFixed(3))
+                map.appendChild(land)
+            }
+            if (!grid.length) {
+                const txt = svg('text', { class: 'ns-empty-text', x: 180, y: 92 })
+                txt.textContent = t('No photos with a location yet')
+                map.appendChild(txt)
+                $('#ns-map-caption').textContent = ''
+                return
+            }
+            const max = Math.max(...grid.map((g) => g[2]))
+            // smallest first so big clusters draw on top
+            grid.slice().sort((a, b) => a[2] - b[2]).forEach(([la, lo, n]) => {
+                const r = (1.1 + 3.4 * Math.sqrt(n / max)) * Math.max(scale, 0.06)
+                const c = svg('circle', { class: 'ns-pt', cx: (lo + 180).toFixed(2), cy: (90 - la).toFixed(2), r: r.toFixed(3) })
+                c.setAttribute('stroke-width', (0.12 * scale).toFixed(3))
+                const tip = svg('title', {})
+                tip.textContent = t('{n} near {lat}, {lon}', { n: files(n), lat: la.toFixed(1), lon: lo.toFixed(1) })
+                c.appendChild(tip)
+                map.appendChild(c)
             })
-            const total = s.hashed + s.pending
-            const pct = total === 0 ? 100 : Math.floor((s.hashed / total) * 100)
-            $('.ns-bar').style.width = pct + '%'
-            $('#ns-progress-text').textContent = t('{pct}% — {h} of {total} photos and videos hashed', { pct, h: num(s.hashed), total: num(total) })
-            renderNow(s)
+            const withGps = loc.gps.nextcloud + loc.gps.exif
+            $('#ns-map-caption').textContent = t('{n} with a location, in {c} areas of about {g}°', { n: files(withGps), c: num(grid.length), g: size })
+        }
 
-            const job = s.backgroundJob
-            $('#ns-job-last').textContent = job.lastRun ? ago(job.lastRun) + (job.lastDuration ? t(' (took {d})', { d: duration(job.lastDuration) }) : '') : t('not yet')
-            const next = job.lastRun ? job.lastRun + job.interval : 0
-            $('#ns-job-next').textContent = !next ? t('on the next cron run')
-                : next <= Date.now() / 1000 ? t('due now (on the next cron run)')
-                : t('in {d}', { d: duration(next - Date.now() / 1000) })
+        // ------------------------------------------------------------ coverage
+        function stack(barSel, legendSel, parts, total) {
+            const bar = $(barSel); const legend = $(legendSel)
+            bar.textContent = ''; legend.textContent = ''
+            parts.forEach(([label, n, cls]) => {
+                if (n > 0 && total > 0) {
+                    const seg = el('span', null, cls)
+                    seg.style.width = (n / total) * 100 + '%'
+                    seg.title = label + ': ' + num(n)
+                    bar.appendChild(seg)
+                }
+                const li = el('li')
+                li.appendChild(el('i', null, cls))
+                li.appendChild(el('span', label))
+                li.appendChild(el('b', num(n) + ' (' + pct(n, total) + ')'))
+                legend.appendChild(li)
+            })
+        }
 
+        function renderWhere(s) {
+            const loc = s.location
+            if (!loc) return
+            $('#ns-loc-age').textContent = t('Updated {ago}', { ago: ago(loc.computedAt) })
+            renderMap(loc)
+            stack('#ns-gps-bar', '#ns-gps-legend', [
+                [t('From Nextcloud'), loc.gps.nextcloud, 'ns-sw-a'],
+                [t('From EXIF (NextSync)'), loc.gps.exif, 'ns-sw-b'],
+                [t('No location'), loc.gps.none, 'ns-sw-n'],
+            ], loc.total)
+            stack('#ns-date-bar', '#ns-date-legend', [
+                [t('From Nextcloud'), loc.date.nextcloud, 'ns-sw-a'],
+                [t('From EXIF (NextSync)'), loc.date.exif, 'ns-sw-b'],
+                [t('File time only'), loc.date.fileTime + loc.date.none, 'ns-sw-n'],
+            ], loc.total)
+
+            const places = $('#ns-places')
+            places.textContent = ''
+            $('#ns-place-count').textContent = loc.placeCount ? t('({n} in total)', { n: num(loc.placeCount) }) : ''
+            const top = loc.places.length ? loc.places[0].count : 1
+            loc.places.forEach((p) => {
+                const li = el('li')
+                const name = el('span', p.name, 'ns-pname'); name.title = p.name
+                const track = el('span', null, 'ns-ptrack'); const fill = el('span'); fill.style.width = (p.count / top) * 100 + '%'; track.appendChild(fill)
+                li.appendChild(name); li.appendChild(track); li.appendChild(el('span', num(p.count), 'ns-muted'))
+                places.appendChild(li)
+            })
+            if (!loc.places.length) places.appendChild(el('li', t('No place names yet. They come from the Photos app.'), 'ns-muted'))
+
+            const years = $('#ns-years')
+            years.textContent = ''
+            const ymax = Math.max(1, ...loc.years.map((y) => y.count))
+            loc.years.forEach((y) => {
+                const col = el('div', null, 'ns-year')
+                const bar = el('span'); bar.style.height = Math.max(2, (y.count / ymax) * 100) + '%'
+                col.title = t('{y}: {n}', { y: y.year, n: files(y.count) })
+                col.appendChild(bar); col.appendChild(el('em', String(y.year)))
+                years.appendChild(col)
+            })
+            if (!loc.years.length) years.appendChild(el('p', t('No dates taken yet.'), 'ns-muted'))
+        }
+
+        // ------------------------------------------------------------ users
+        function meter(n, total) {
+            const m = el('div', null, 'ns-meter')
+            const track = el('span'); const fill = el('i'); fill.style.width = (total ? (n / total) * 100 : 0) + '%'; track.appendChild(fill)
+            m.appendChild(track); m.appendChild(el('b', pct(n, total)))
+            m.title = num(n) + ' / ' + num(total)
+            return m
+        }
+        function renderUsers(s) {
+            const body = $('#ns-users')
+            body.textContent = ''
+            const loc = {}
+            ;((s.location && s.location.users) || []).forEach((u) => { loc[u.user] = u })
+            ;(s.users || []).forEach((u) => {
+                const l = loc[u.user] || { total: 0, gps: 0, date: 0 }
+                const tr = el('tr')
+                tr.appendChild(el('td', u.user || t('Shared storage (no owner)'), u.user ? '' : 'ns-muted'))
+                tr.appendChild(el('td', num(u.photos), 'ns-num'))
+                tr.appendChild(el('td', num(u.videos), 'ns-num'))
+                tr.appendChild(el('td', bytes(u.bytes), 'ns-num'))
+                const g = el('td'); g.appendChild(meter(l.gps, l.total)); tr.appendChild(g)
+                const d = el('td'); d.appendChild(meter(l.date, l.total)); tr.appendChild(d)
+                tr.appendChild(el('td', num(u.duplicates), 'ns-num'))
+                body.appendChild(tr)
+            })
+            if (!body.children.length) emptyRow(body, 7, t('Nothing hashed yet.'))
+        }
+
+        // ------------------------------------------------------------ activity
+        function renderActivity(s) {
             const cron = s.cron || {}
             const cronAgo = cron.lastRun ? Date.now() / 1000 - cron.lastRun : Infinity
-            $('#ns-cron').textContent = (cron.lastRun ? ago(cron.lastRun) : t('never'))
-                + ' · ' + t('mode: {m}', { m: cron.mode || '?' })
-                + (cron.mode !== 'cron' ? ' — ' + t('use “Cron” in Basic settings so jobs run reliably') : '')
-                + (cron.mode === 'cron' && cronAgo > 900 ? ' — ' + t('cron has not run for a while, check the system crontab') : '')
+            let cronText = cron.lastRun ? ago(cron.lastRun) : t('never')
+            if (cron.mode !== 'cron') cronText += ', ' + t('mode “{m}”: switch to Cron in Basic settings', { m: cron.mode || '?' })
+            else if (cronAgo > 900) cronText += ', ' + t('check the system crontab')
+            $('#ns-cron').textContent = cronText
             $('#ns-cron').classList.toggle('ns-warn', cron.mode !== 'cron' || cronAgo > 900)
-            const feed = s.feed || {}
-            $('#ns-feed').textContent = t('{n} changes kept', { n: num(feed.entries) })
-                + (feed.oldest ? ' · ' + t('oldest {ago}', { ago: ago(feed.oldest) }) : '') + ' · ' + t('30-day retention')
+
+            const job = s.backgroundJob
+            const next = job.lastRun ? job.lastRun + job.interval : 0
+            $('#ns-job').textContent = (job.lastRun ? t('ran {ago}', { ago: ago(job.lastRun) }) : t('not run yet'))
+                + ', ' + (!next || next <= Date.now() / 1000 ? t('next on the next cron run') : t('next in {d}', { d: duration(next - Date.now() / 1000) }))
+
+            const lr = s.activity && s.activity.last
+            $('#ns-last-run').textContent = lr
+                ? t('{n} ({b}) in {d}, {ago}', { n: files(lr.done), b: bytes(lr.bytes), d: duration(lr.finished - lr.started), ago: ago(lr.finished) })
+                : t('none yet')
             $('#ns-last-upload').textContent = s.activity && s.activity.lastUpload ? ago(s.activity.lastUpload) : t('none yet')
+            $('#ns-rate').textContent = num(s.lastHour) + ' / ' + num(s.lastDay)
+            const feed = s.feed || {}
+            $('#ns-feed').textContent = t('{n} changes', { n: num(feed.entries) }) + (feed.oldest ? ', ' + t('oldest {ago}', { ago: ago(feed.oldest) }) : '')
 
             const hist = $('#ns-history')
             hist.textContent = ''
@@ -126,65 +287,37 @@
                 tr.appendChild(el('td', SOURCES[r.source] || r.source))
                 const worked = r.done + r.failed > 0
                 tr.appendChild(el('td', worked
-                    ? t('Hashed {n} ({b})', { n: files(r.done), b: bytes(r.bytes) }) + (r.failed ? t(', {n} unreadable', { n: num(r.failed) }) : '')
+                    ? t('Hashed {n} ({b})', { n: files(r.done), b: bytes(r.bytes) }) + (r.failed ? ', ' + t('{n} unreadable', { n: num(r.failed) }) : '')
                     : (r.note || t('Nothing to hash')), worked ? '' : 'ns-muted'))
-                tr.appendChild(el('td', duration(r.finished - r.started), 'ns-muted'))
+                tr.appendChild(el('td', duration(r.finished - r.started), 'ns-num ns-muted'))
                 hist.appendChild(tr)
             })
-            if (!hist.children.length) {
-                const tr = el('tr'); tr.appendChild(el('td', t('No runs yet. The background job runs every 5 minutes when Nextcloud cron runs.'), 'ns-muted')); hist.appendChild(tr)
-            }
+            if (!hist.children.length) emptyRow(hist, 4, t('No runs yet. The background job runs every 5 minutes, when Nextcloud cron runs.'))
+        }
 
-            const last = s.activity && s.activity.last
-            $('#ns-last-run').textContent = last
-                ? t('{src}: {n} ({b}) in {d}, finished {ago}', {
-                    src: SOURCES[last.source] || last.source, n: files(last.done), b: bytes(last.bytes),
-                    d: duration(last.finished - last.started), ago: ago(last.finished),
-                }) + (last.failed ? t(', {n} unreadable', { n: num(last.failed) }) : '')
-                : t('none yet')
-
+        // ------------------------------------------------------------ details
+        function renderDetails(s) {
             const recent = $('#ns-recent')
             recent.textContent = ''
             ;(s.recent || []).forEach((r) => {
                 const tr = el('tr')
                 tr.appendChild(el('td', r.path, 'ns-path'))
-                tr.appendChild(el('td', bytes(r.size), 'ns-muted'))
+                tr.appendChild(el('td', bytes(r.size), 'ns-num ns-muted'))
                 tr.appendChild(el('td', ago(r.at), 'ns-muted'))
-                const h = el('td', r.sha1.slice(0, 10) + '…', 'ns-hash')
-                h.title = r.sha1
+                const h = el('td', r.sha1.slice(0, 10) + '…', 'ns-hash'); h.title = r.sha1
                 tr.appendChild(h)
                 recent.appendChild(tr)
             })
-            if (!s.recent || !s.recent.length) {
-                const tr = el('tr'); tr.appendChild(el('td', t('Nothing hashed yet.'), 'ns-muted')); recent.appendChild(tr)
-            }
-
-            const users = $('#ns-users')
-            users.textContent = ''
-            ;(s.users || []).forEach((u) => {
-                const tr = el('tr')
-                tr.appendChild(el('td', u.user || t('(shared storage, no owner)'), u.user ? '' : 'ns-muted'))
-                tr.appendChild(el('td', num(u.photos)))
-                tr.appendChild(el('td', num(u.videos)))
-                tr.appendChild(el('td', bytes(u.bytes)))
-                tr.appendChild(el('td', num(u.duplicates)))
-                users.appendChild(tr)
-            })
-            if (!s.users || !s.users.length) {
-                const tr = el('tr'); tr.appendChild(el('td', t('Nothing hashed yet.'), 'ns-muted')); users.appendChild(tr)
-            }
+            if (!recent.children.length) emptyRow(recent, 4, t('Nothing hashed yet.'))
 
             const dupes = $('#ns-dupes')
             dupes.textContent = ''
             ;(s.topDuplicates || []).forEach((d) => {
-                const g = el('div', undefined, 'ns-dupe')
-                const head = el('div', d.user + ' — ' + t('{n} copies', { n: d.count }) + ' · ', 'ns-dupe-head')
-                const h = el('span', d.sha1.slice(0, 10) + '…', 'ns-hash'); h.title = d.sha1
-                head.appendChild(h)
-                g.appendChild(head)
+                const g = el('div', null, 'ns-dupe')
+                g.appendChild(el('strong', t('{u}: {n} copies', { u: d.user, n: d.count })))
                 const ul = el('ul')
                 d.files.forEach((f) => ul.appendChild(el('li', f.path + ' (' + bytes(f.size) + ')')))
-                if (d.count > d.files.length) ul.appendChild(el('li', t('…and {n} more', { n: d.count - d.files.length }), 'ns-muted'))
+                if (d.count > d.files.length) ul.appendChild(el('li', t('and {n} more', { n: d.count - d.files.length }), 'ns-muted'))
                 g.appendChild(ul)
                 dupes.appendChild(g)
             })
@@ -195,7 +328,20 @@
             list.textContent = ''
             ;(s.failedFiles || []).forEach((f) => list.appendChild(el('li', f.path)))
             failed.hidden = !(s.failedFiles && s.failedFiles.length)
+        }
 
+        // ------------------------------------------------------------ all
+        function render(s) {
+            last = s
+            root.querySelectorAll('[data-k]').forEach((e) => {
+                const v = s[e.dataset.k]
+                e.textContent = e.dataset.fmt === 'bytes' ? bytes(v) : num(v)
+            })
+            renderNow(s)
+            renderWhere(s)
+            renderUsers(s)
+            renderActivity(s)
+            renderDetails(s)
             $('#ns-run').hidden = running
             $('#ns-stop').hidden = !running
             $('#ns-run').disabled = s.pending === 0
@@ -205,8 +351,8 @@
 
         function fail(err) {
             running = false
-            $('#ns-now-title').textContent = t('Something went wrong: {e}', { e: err.message })
-            $('#ns-now-detail').textContent = ''
+            $('#ns-now-title').textContent = t('Could not load the status: {e}', { e: err.message })
+            $('#ns-now-detail').textContent = t('Reload the page to try again.')
             $('#ns-run').hidden = false
             $('#ns-stop').hidden = true
         }
@@ -241,9 +387,19 @@
             if (!window.confirm(t('Forget all stored hashes and hash every photo and video again? This can take a long time on a big library.'))) return
             try { render(await call('reset', 'POST')) } catch (e) { fail(e) }
         })
+        $('#ns-loc-refresh').addEventListener('click', async (ev) => {
+            ev.target.disabled = true
+            try { render(await call('location', 'POST')) } catch (e) { fail(e) }
+            ev.target.disabled = false
+        })
+        root.querySelectorAll('.ns-seg').forEach((b) => b.addEventListener('click', () => {
+            mapView = b.dataset.view
+            root.querySelectorAll('.ns-seg').forEach((o) => o.setAttribute('aria-pressed', String(o === b)))
+            if (last) renderMap(last.location)
+        }))
 
         refresh()
-        // Faster refresh while something is hashing in the background, slower when idle.
+        // Faster refresh while something is hashing, slower when idle.
         let timer
         const schedule = () => {
             clearTimeout(timer)

@@ -51,6 +51,9 @@ GitHub Actions lints, builds the zip, tags `vX.Y.Z` and publishes the release. B
 * **Statistics:** photos and videos hashed, data hashed, files waiting, upload jobs queued, unreadable
   files, duplicate copies within each user and the space they use, a per-user table, hashes in the last hour and day, background job
   last and next run, and the last finished run.
+* **Where and when:** a map of where photos were taken, how many have a location and a date taken
+  (from Nextcloud's metadata or NextSync's own EXIF read), top places, photos by year, and coverage
+  per user. Cached for 10 minutes; "Refresh" recomputes.
 * **Lists:** recently hashed files, the most duplicated files with their paths, and unreadable files.
 * **Buttons:** Hash now (runs in 20-second batches until done, can be stopped), Retry unreadable
   files, Rehash everything.

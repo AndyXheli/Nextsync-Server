@@ -32,6 +32,11 @@ class AdminController extends Controller {
         return new DataResponse($this->snapshot());
     }
 
+    /** Recompute the (cached) location statistics now. */
+    public function refreshLocation(): DataResponse {
+        return new DataResponse($this->stats->all(true));
+    }
+
     public function run(): DataResponse {
         $tally = $this->hashes->runFor(self::RUN_SECONDS);
         return new DataResponse($this->snapshot() + ['lastRun' => (object)$tally]);
