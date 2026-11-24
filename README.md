@@ -44,12 +44,15 @@ GitHub Actions lints, builds the zip, tags `vX.Y.Z` and publishes the release. B
 ## Hashing from the command line
 
 ```bash
-sudo -u www-data php occ nextsync:hash                      # delta (default)
-sudo -u www-data php occ nextsync:hash --mode=incremental   # only files never hashed
-sudo -u www-data php occ nextsync:hash --mode=full          # re-read and verify everything
-sudo -u www-data php occ nextsync:hash --mode=full --user=andy
-sudo -u www-data php occ nextsync:hash --dry-run            # counts per mode, changes nothing
+sudo -u www-data php occ nextsync:delta          # new and changed files (same as the background job)
+sudo -u www-data php occ nextsync:incremental    # only files never hashed
+sudo -u www-data php occ nextsync:full           # re-read and verify everything
+sudo -u www-data php occ nextsync:full --user=andy
+sudo -u www-data php occ nextsync:delta --dry-run   # counts per mode, changes nothing
+sudo -u www-data php occ nextsync:status
 ```
+
+`occ nextsync:hash --mode=delta|incremental|full` does the same as the three commands above.
 
 | Mode | Processes | Use it when |
 |---|---|---|

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.8.1 - 2026-11-24
+- Shortcut commands: `occ nextsync:delta`, `occ nextsync:incremental` and `occ nextsync:full`
+  (same as `nextsync:hash --mode=...`). All take `--user`, `--dry-run` and `--limit`.
+
 ## 1.8.0 - 2026-11-24
 - `occ nextsync:hash --mode=...`:
   - `delta` (default, same as the background job): new files, files changed since they were

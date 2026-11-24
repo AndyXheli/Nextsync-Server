@@ -32,20 +32,34 @@ class HashCommand extends Command {
         parent::__construct();
     }
 
+    /** Subclasses (nextsync:delta, :incremental, :full) return their mode; nextsync:hash takes --mode. */
+    protected function fixedMode(): ?string {
+        return null;
+    }
+
     protected function configure(): void {
-        $this->setName('nextsync:hash')
-            ->setDescription('Hash photos and videos now: delta (default), incremental or full')
-            ->addOption('mode', 'm', InputOption::VALUE_REQUIRED,
-                'delta: new, changed, unconfirmed or EXIF-not-read files (default, same as the background job); '
-                . 'incremental: only never-hashed files; full: re-read every photo and video', HashService::MODE_DELTA)
-            ->addOption('user', 'u', InputOption::VALUE_REQUIRED, 'Only this user\'s own files')
+        $fixed = $this->fixedMode();
+        if ($fixed === null) {
+            $this->setName('nextsync:hash')
+                ->setDescription('Hash photos and videos now: delta (default), incremental or full')
+                ->addOption('mode', 'm', InputOption::VALUE_REQUIRED,
+                    'delta: new, changed, unconfirmed or EXIF-not-read files (default, same as the background job); '
+                    . 'incremental: only never-hashed files; full: re-read every photo and video', HashService::MODE_DELTA);
+        } else {
+            $this->setName('nextsync:' . $fixed)->setDescription(match ($fixed) {
+                HashService::MODE_DELTA => 'Hash new and changed photos and videos now (same as the background job)',
+                HashService::MODE_INCREMENTAL => 'Hash only photos and videos that have never been hashed',
+                default => 'Re-read every photo and video and correct any wrong hash',
+            });
+        }
+        $this->addOption('user', 'u', InputOption::VALUE_REQUIRED, 'Only this user\'s own files')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Show how many files each mode would process, change nothing')
             ->addOption('reset', null, InputOption::VALUE_NONE, 'Forget all stored hashes first (every file is hashed again and sent to phones as a change)')
             ->addOption('limit', 'l', InputOption::VALUE_REQUIRED, 'Stop after this many files (0 = all)', '0');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int {
-        $mode = strtolower((string)$input->getOption('mode'));
+        $mode = $this->fixedMode() ?? strtolower((string)$input->getOption('mode'));
         if (!in_array($mode, HashService::MODES, true)) {
             $output->writeln('<error>--mode must be one of: ' . implode(', ', HashService::MODES) . '</error>');
             return self::INVALID;
