@@ -17,6 +17,11 @@ class Capabilities implements ICapability {
                 'algorithm' => 'sha1',
                 'api-version' => 1,
                 'check-max' => Service\HashService::CHECK_MAX,
+                'feed' => [
+                    'version' => Service\FeedService::VERSION,
+                    'page-max' => Service\FeedService::PAGE_MAX,
+                    'retention-days' => Service\ChangeLogService::RETENTION_DAYS,
+                ],
             ],
         ];
     }

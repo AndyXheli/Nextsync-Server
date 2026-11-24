@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.5.0 - 2026-11-24
+- **Media feed** (`GET /ocs/v2.php/apps/nextsync/api/v1/media`): one paged, per-user feed of a
+  user's photos and videos under a root folder. The first sync is a snapshot (ordered by fileId);
+  after that, a cursor returns only what changed. Each item has the path, size, mtime, etag, mime,
+  sha1, and Nextcloud's metadata: date taken, GPS, place, width/height, and Live Photo partner.
+  Implements sections 1 and 2 of the "NextSync media feed - API contract (v1)".
+- Capability: `nextsync.feed = {version: 1, page-max: 5000, retention-days: 30}`.
+- New change log fed by the file listener: adds, changes, moves and renames (including whole
+  folders), copies, deletes (tombstones), trash restores, and fingerprints arriving or being
+  corrected. Entries older than 30 days are pruned daily; older cursors get `reset: true`.
+- Incoming shares, group folders and external storage under the root are listed in `mounts`
+  (not expanded in v1).
+- Admin page and `occ nextsync:status` show the size of the change log.
+- The hash check API is unchanged.
+
 ## 1.4.0 - 2026-11-23
 - Uploads that carry `OC-Checksum: SHA1:<hex>` (NextSync always sends it, on the PUT or on the
   final MOVE of a chunked upload) are findable by the bulk check the moment they land, with no wait

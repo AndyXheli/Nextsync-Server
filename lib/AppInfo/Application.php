@@ -10,8 +10,11 @@ use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
 use OCP\AppFramework\Bootstrap\IRegistrationContext;
+use OCP\Files\Events\Node\BeforeNodeDeletedEvent;
+use OCP\Files\Events\Node\BeforeNodeRenamedEvent;
 use OCP\Files\Events\Node\NodeCopiedEvent;
 use OCP\Files\Events\Node\NodeDeletedEvent;
+use OCP\Files\Events\Node\NodeRenamedEvent;
 use OCP\Files\Events\Node\NodeWrittenEvent;
 
 class Application extends App implements IBootstrap {
@@ -25,6 +28,11 @@ class Application extends App implements IBootstrap {
         $context->registerEventListener(NodeWrittenEvent::class, FileChangedListener::class);
         $context->registerEventListener(NodeCopiedEvent::class, FileChangedListener::class);
         $context->registerEventListener(NodeDeletedEvent::class, FileChangedListener::class);
+        $context->registerEventListener(BeforeNodeDeletedEvent::class, FileChangedListener::class);
+        $context->registerEventListener(BeforeNodeRenamedEvent::class, FileChangedListener::class);
+        $context->registerEventListener(NodeRenamedEvent::class, FileChangedListener::class);
+        // Restoring from the trash fires its own event, not a rename (string: trashbin may be disabled).
+        $context->registerEventListener('OCA\\Files_Trashbin\\Events\\NodeRestoredEvent', FileChangedListener::class);
         $context->registerCapability(Capabilities::class);
     }
 

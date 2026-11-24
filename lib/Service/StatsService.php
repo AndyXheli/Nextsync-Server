@@ -15,6 +15,7 @@ class StatsService {
         private IDBConnection $db,
         private HashService $hashes,
         private ActivityService $activity,
+        private ChangeLogService $changes,
     ) {
     }
 
@@ -38,6 +39,7 @@ class StatsService {
             'uploadQueue' => $this->queued(HashFileJob::class),
             'backgroundJob' => $this->jobTimes(BackfillJob::class),
             'cron' => $this->cron(),
+            'feed' => $this->changes->stats(),
             'activity' => $this->activity->get(),
             'recent' => $this->recent(15),
             'topDuplicates' => $this->topDuplicates(10),

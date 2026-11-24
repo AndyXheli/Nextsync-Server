@@ -54,6 +54,48 @@ GitHub Actions lints, builds the zip, tags `vX.Y.Z` and publishes the release. B
 * **Buttons:** Hash now (runs in 20-second batches until done, can be stopped), Retry unreadable
   files, Rehash everything.
 
+## Media feed (API v1)
+
+One paged feed of a user's own photos and videos, so the phone apps don't have to walk every
+folder with PROPFIND or reverse-geocode on the device. The full contract is the project doc
+"NextSync media feed - API contract (v1)"; this server implements sections 1 and 2.
+
+**Capability:** `nextsync.feed = {"version": 1, "page-max": 5000, "retention-days": 30}`.
+Clients use the feed only when `feed.version == 1`, otherwise they keep using PROPFIND.
+
+```
+GET /ocs/v2.php/apps/nextsync/api/v1/media?root=Photos&cursor=<cursor>&limit=2000
+OCS-APIRequest: true
+Accept: application/json
+```
+
+* `root`: a folder relative to the user's files, without a leading or trailing `/`. `""` means all files.
+* No `cursor`: a **snapshot** of every photo/video under root, in pages ordered by fileId
+  (`more: true` until the last page). The last page's cursor points at the change log.
+* With a `cursor`: **changes** since then. `items` are added or changed files (a move comes as the
+  same fileId with its new path); `deleted` are files deleted or moved out of root. Changes are
+  idempotent: apply a page, then store its cursor.
+* `reset: true`: the cursor is from another root, older than 30 days, or its changes were pruned.
+  Drop the cache for that root and start again without a cursor.
+* `mounts`: folders under root that aren't the user's own storage (incoming shares, group folders,
+  external storage). Not listed in v1; clients PROPFIND them. Sent on the first snapshot page and
+  whenever the list changes.
+* Errors: `400` bad root, limit or cursor; `404` root not found; `401` not signed in.
+
+Item fields: `fileId`, `path`, `size`, `mtime`, `etag`, `mime`, `sha1` (null until hashed; it then
+arrives as a change), `taken`, `lat`, `lon`, `place`, `width`, `height`, `livePhotoPeer`. The
+metadata fields come from Nextcloud's file metadata (`photos-original_date_time`, `photos-gps`,
+`photos-place`, `photos-size` from the Photos app; `files-live-photo` from core) and are `null`
+when not present.
+
+**Strictly per user:** only files in the user's own storage are listed, the same as the hash check.
+
+**How changes are tracked:** the file listener writes every add, change, move/rename (including
+whole folders), copy, delete and trash restore of a photo or video to `oc_nextsync_changes`, plus a
+change whenever a fingerprint arrives or is corrected. Deletes are kept as tombstones. A daily job
+removes entries older than 30 days. The feed reads each file's current state when it answers, so
+replaying a page gives the same result.
+
 ## API for the phone
 
 **Detect the app:** `GET /ocs/v2.php/cloud/capabilities` →

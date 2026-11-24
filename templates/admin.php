@@ -48,6 +48,7 @@
         <tr><th><?php p($l->t('Background job next run')); ?></th><td id="ns-job-next">–</td></tr>
         <tr><th><?php p($l->t('Last run that hashed files')); ?></th><td id="ns-last-run">–</td></tr>
         <tr><th><?php p($l->t('Last new upload hashed')); ?></th><td id="ns-last-upload">–</td></tr>
+        <tr><th><?php p($l->t('Media feed change log')); ?></th><td id="ns-feed">–</td></tr>
     </table>
 
     <h3><?php p($l->t('Run history')); ?></h3>

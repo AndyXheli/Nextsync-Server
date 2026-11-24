@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\NextSync\Command;
 
 use OCA\NextSync\Service\ActivityService;
+use OCA\NextSync\Service\ChangeLogService;
 use OCA\NextSync\Service\HashService;
 use OCA\NextSync\Service\StatsService;
 use Symfony\Component\Console\Command\Command;
@@ -17,6 +18,7 @@ class StatusCommand extends Command {
         private HashService $hashes,
         private ActivityService $activity,
         private StatsService $stats,
+        private ChangeLogService $changes,
     ) {
         parent::__construct();
     }
@@ -36,6 +38,8 @@ class StatusCommand extends Command {
         $output->writeln('Nextcloud cron:      ' . self::when($cron['lastRun']) . ' (mode: ' . $cron['mode'] . ')');
         $a = $this->activity->get();
         $output->writeln('Last upload hashed:  ' . self::when($a['lastUpload']));
+        $feed = $this->changes->stats();
+        $output->writeln('Media feed log:      ' . $feed['entries'] . ' changes kept, oldest ' . self::when($feed['oldest']) . ' (30-day retention)');
         if ($a['now'] !== null) {
             $output->writeln(sprintf('Running now:         %s, %d files so far, current: %s',
                 $a['now']['source'], $a['now']['done'], $a['now']['current'] ?: '-'));

@@ -38,7 +38,14 @@ class HashService {
         private ITimeFactory $time,
         private LoggerInterface $logger,
         private ActivityService $activity,
+        private ChangeLogService $changes,
     ) {
+    }
+
+    /** Owner recorded with this file's hash, or null if we have no row. */
+    public function ownerOf(int $fileId): ?string {
+        $row = $this->row($fileId);
+        return $row === null || $row['user_id'] === '' ? null : $row['user_id'];
     }
 
     public static function isMedia(string $mime): bool {
@@ -306,6 +313,7 @@ class HashService {
     }
 
     private function store(int $fileId, string $sha1, int $mtime, int $size, string $userId, bool $verified = true): void {
+        $previous = $this->row($fileId);
         $this->db->beginTransaction();
         try {
             $this->delete($fileId);
@@ -323,6 +331,14 @@ class HashService {
         } catch (\Throwable $e) {
             $this->db->rollBack();
             throw $e;
+        }
+        // The media feed sends sha1 as a change once it arrives or is corrected.
+        if ($sha1 !== '' && ($previous === null || $previous['sha1'] !== $sha1)) {
+            try {
+                $this->changes->logCurrent([$fileId]);
+            } catch (\Throwable $e) {
+                $this->logger->info('NextSync: change not logged for ' . $fileId . ': ' . $e->getMessage(), ['app' => 'nextsync']);
+            }
         }
     }
 
@@ -407,16 +423,25 @@ class HashService {
     /** Drop rows for files that no longer exist in the file cache. Returns how many were removed. */
     public function cleanupOrphans(int $limit = 1000): int {
         $qb = $this->db->getQueryBuilder();
-        $qb->select('h.fileid')->from(self::TABLE, 'h')
+        $qb->select('h.fileid', 'h.user_id')->from(self::TABLE, 'h')
             ->leftJoin('h', 'filecache', 'f', $qb->expr()->eq('f.fileid', 'h.fileid'))
             ->where($qb->expr()->isNull('f.fileid'))
             ->setMaxResults($limit);
         $result = $qb->executeQuery();
         $ids = [];
+        $owners = [];
         while (($row = $result->fetch()) !== false) {
             $ids[] = (int)$row['fileid'];
+            $owners[(int)$row['fileid']] = (string)$row['user_id'];
         }
         $result->closeCursor();
+        // Gone without a delete event (removed outside Nextcloud, then files:scan): tombstone it.
+        foreach ($owners as $id => $owner) {
+            try {
+                $this->changes->logDelete($owner, $id, null);
+            } catch (\Throwable $e) {
+            }
+        }
         foreach (array_chunk($ids, 500) as $chunk) {
             $del = $this->db->getQueryBuilder();
             $del->delete(self::TABLE)

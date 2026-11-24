@@ -112,6 +112,9 @@
                 + (cron.mode !== 'cron' ? ' — ' + t('use “Cron” in Basic settings so jobs run reliably') : '')
                 + (cron.mode === 'cron' && cronAgo > 900 ? ' — ' + t('cron has not run for a while, check the system crontab') : '')
             $('#ns-cron').classList.toggle('ns-warn', cron.mode !== 'cron' || cronAgo > 900)
+            const feed = s.feed || {}
+            $('#ns-feed').textContent = t('{n} changes kept', { n: num(feed.entries) })
+                + (feed.oldest ? ' · ' + t('oldest {ago}', { ago: ago(feed.oldest) }) : '') + ' · ' + t('30-day retention')
             $('#ns-last-upload').textContent = s.activity && s.activity.lastUpload ? ago(s.activity.lastUpload) : t('none yet')
 
             const hist = $('#ns-history')
