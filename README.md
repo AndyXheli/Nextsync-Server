@@ -8,6 +8,7 @@ The phone only has to hash its own photos (once, cached) and compare.
 
 | | |
 |---|---|
+| Images being hashed | EXIF GPS and date taken read from the same pass and stored with the hash (fallback for the media feed) |
 | Upload with `OC-Checksum: SHA1:…` (NextSync) | fingerprint usable by the bulk check immediately; confirmed by the background job |
 | New upload / edit / copy through Nextcloud | queued and hashed in the background (never slows the upload) |
 | Existing library, files added by other apps, SMB, `files:scan` | backfilled every 5 min (~2 min of work per run), or all at once with `occ nextsync:hash` |
@@ -87,6 +88,12 @@ arrives as a change), `taken`, `lat`, `lon`, `place`, `width`, `height`, `livePh
 metadata fields come from Nextcloud's file metadata (`photos-original_date_time`, `photos-gps`,
 `photos-place`, `photos-size` from the Photos app; `files-live-photo` from core) and are `null`
 when not present.
+
+`taken` and `lat`/`lon` fall back to the server's own EXIF read (made while hashing) when
+Nextcloud's metadata is missing, or when Nextcloud's date equals the file's mtime (the Photos app's
+fallback when it can't read a date). The EXIF date uses the photo's time-zone offset when it has
+one, else UTC. When GPS or a date is first found for a file, it comes through the feed as a change.
+After an upgrade to 1.6.0, already-hashed images get a one-time EXIF read by the background job.
 
 **Strictly per user:** only files in the user's own storage are listed, the same as the hash check.
 

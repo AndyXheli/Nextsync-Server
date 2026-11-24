@@ -229,6 +229,20 @@ class FeedService {
             $gps = self::arr($m, 'photos-gps');
             $size = self::arr($m, 'photos-size');
             $peer = self::str($m, 'files-live-photo');
+            $h = $hashes[$id] ?? null;
+            // Nextcloud's metadata first; our own EXIF read when it's missing.
+            $lat = isset($gps['latitude'], $gps['longitude']) && is_numeric($gps['latitude']) && is_numeric($gps['longitude'])
+                ? [(float)$gps['latitude'], (float)$gps['longitude']]
+                : [$h['lat'] ?? null, $h['lon'] ?? null];
+            if ($lat[0] === null || $lat[1] === null) {
+                $lat = [null, null];
+            }
+            // The Photos app falls back to the file's mtime when it can't read a date (e.g. HEIC);
+            // that isn't a real date taken, so prefer our EXIF date then.
+            $taken = self::int($m, 'photos-original_date_time');
+            if (($taken === null || $taken === (int)$r['mtime']) && ($h['taken'] ?? null) !== null) {
+                $taken = $h['taken'];
+            }
             $items[] = [
                 'fileId' => $id,
                 'path' => (string)ChangeLogService::relativePath((string)$r['path']),
@@ -236,10 +250,10 @@ class FeedService {
                 'mtime' => (int)$r['mtime'],
                 'etag' => (string)$r['etag'],
                 'mime' => (string)$r['mimetype'],
-                'sha1' => $hashes[$id] ?? null,
-                'taken' => self::int($m, 'photos-original_date_time'),
-                'lat' => isset($gps['latitude']) && is_numeric($gps['latitude']) ? (float)$gps['latitude'] : null,
-                'lon' => isset($gps['longitude']) && is_numeric($gps['longitude']) ? (float)$gps['longitude'] : null,
+                'sha1' => $h['sha1'] ?? null,
+                'taken' => $taken,
+                'lat' => $lat[0],
+                'lon' => $lat[1],
                 'place' => self::str($m, 'photos-place'),
                 'width' => isset($size['width']) && is_numeric($size['width']) ? (int)$size['width'] : null,
                 'height' => isset($size['height']) && is_numeric($size['height']) ? (int)$size['height'] : null,
@@ -249,17 +263,24 @@ class FeedService {
         return $items;
     }
 
-    /** @return array<int,string> fileid => sha1 (verified or taken from the upload) */
+    /**
+     * sha1 (verified or taken from the upload) and our EXIF read, per file.
+     * @return array<int, array{sha1:?string, lat:?float, lon:?float, taken:?int}>
+     */
     private function hashes(array $ids): array {
         $out = [];
         foreach (array_chunk($ids, 1000) as $chunk) {
             $qb = $this->db->getQueryBuilder();
-            $qb->select('fileid', 'sha1')->from(HashService::TABLE)
-                ->where($qb->expr()->in('fileid', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
-                ->andWhere($qb->expr()->neq('sha1', $qb->createNamedParameter('')));
+            $qb->select('fileid', 'sha1', 'exif_lat', 'exif_lon', 'exif_taken')->from(HashService::TABLE)
+                ->where($qb->expr()->in('fileid', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
             $result = $qb->executeQuery();
             while (($row = $result->fetch()) !== false) {
-                $out[(int)$row['fileid']] = (string)$row['sha1'];
+                $out[(int)$row['fileid']] = [
+                    'sha1' => (string)$row['sha1'] === '' ? null : (string)$row['sha1'],
+                    'lat' => $row['exif_lat'] === null ? null : (float)$row['exif_lat'],
+                    'lon' => $row['exif_lon'] === null ? null : (float)$row['exif_lon'],
+                    'taken' => $row['exif_taken'] === null ? null : (int)$row['exif_taken'],
+                ];
             }
             $result->closeCursor();
         }

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.6.0 - 2026-11-24
+- While hashing, images' EXIF GPS position and date taken are read and stored with the hash.
+  JPEG and TIFF are read directly; HEIC/HEIF, PNG, WebP and other containers by finding their
+  embedded EXIF block. The date uses the EXIF time-zone offset when present, else UTC.
+- Media feed: `lat`/`lon` and `taken` fall back to these values when Nextcloud's `photos-gps` /
+  `photos-original_date_time` is missing. Also used when `photos-original_date_time` equals the
+  file's mtime, which is what the Photos app stores when it couldn't read a date (e.g. HEIC).
+- A change-log entry is written when EXIF GPS or date is first found for a file, so phones get it
+  with the next feed refresh.
+- After upgrading, images that were already hashed get a one-time EXIF read by the background job
+  (only the start of each file is read; hashes are not recomputed). `occ nextsync:status` shows how
+  many are waiting.
+
 ## 1.5.0 - 2026-11-24
 - **Media feed** (`GET /ocs/v2.php/apps/nextsync/api/v1/media`): one paged, per-user feed of a
   user's photos and videos under a root folder. The first sync is a snapshot (ordered by fileId);
