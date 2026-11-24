@@ -65,9 +65,8 @@ class FileChangedListener implements IEventListener {
             } elseif ($event instanceof NodeWrittenEvent) {
                 $this->recordUploadChecksum($event->getNode());
                 $this->queue($event->getNode());
-                if (HashService::isUserMedia($event->getNode())) {
-                    $this->changes->logCurrent([(int)$event->getNode()->getId()]);
-                }
+                // logCurrent only logs photos/videos in their owner's own folder.
+                $this->changes->logCurrent([(int)$event->getNode()->getId()]);
             } elseif ($event instanceof \OCA\Files_Trashbin\Events\NodeRestoredEvent) {
                 // Photos come back with their old file ids; hash rows were dropped on delete.
                 // Nextcloud can pass a stale "non-existing" target, so look it up again by path.
@@ -119,10 +118,20 @@ class FileChangedListener implements IEventListener {
         }
     }
 
+    /**
+     * Queue hashing for a photo/video in its owner's own folder. Checked by file id, not by the
+     * node: an upload into a folder shared with you arrives through the share, but the file is
+     * the owner's and is hashed as theirs.
+     */
     private function queue(Node $node): void {
-        if (!HashService::isUserMedia($node)) {
+        if (!($node instanceof \OCP\Files\File) || !HashService::isMedia($node->getMimetype())) {
             return;
         }
-        $this->jobList->add(HashFileJob::class, ['fileId' => (int)$node->getId()]);
+        $id = (int)$node->getId();
+        $where = $this->changes->describe([$id])[$id] ?? null;
+        if ($where === null || $where['owner'] === '' || $where['path'] === null) {
+            return; // external storage, group folder, trash...: not handled
+        }
+        $this->jobList->add(HashFileJob::class, ['fileId' => $id]);
     }
 }

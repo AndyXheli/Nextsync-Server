@@ -6,6 +6,10 @@ The phone only has to hash its own photos (once, cached) and compare.
 
 ## What it does
 
+Only files in **users' own folders** are handled: each user's home storage (their `files/`).
+External storage, group folders and other shared storage are left out. A file shared with someone
+is hashed once, as its owner's file.
+
 | | |
 |---|---|
 | Images being hashed | EXIF GPS and date taken read from the same pass and stored with the hash (fallback for the media feed) |

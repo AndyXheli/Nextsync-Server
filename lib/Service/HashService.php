@@ -60,11 +60,26 @@ class HashService {
     }
 
     /** True for a photo/video in someone's files - not a preview, trash item, version or upload chunk. */
+    /**
+     * True for a photo/video in a user's OWN files (their home storage, under files/). External
+     * storage, group folders and other shared storage are left out; a file shared with someone is
+     * handled once, as its owner's file.
+     */
     public static function isUserMedia(Node $node): bool {
         if (!($node instanceof File) || !self::isMedia($node->getMimetype())) {
             return false;
         }
+        try {
+            if (self::ownerFromStorageId((string)$node->getStorage()->getId()) === '') {
+                return false;
+            }
+        } catch (\Throwable $e) {
+            return false;
+        }
         $internal = $node->getInternalPath();
+        if (!str_starts_with($internal, 'files/')) {
+            return false;
+        }
         foreach (self::SKIP_PREFIXES as $prefix) {
             if (str_starts_with($internal, $prefix)) {
                 return false;
@@ -99,17 +114,13 @@ class HashService {
      * folder of a user who has it mounted.
      */
     private function resolve(int $fileId): ?Node {
-        foreach ($this->mountCache->getMountsForFileId($fileId) as $mount) {
-            try {
-                $node = $this->rootFolder->getUserFolder($mount->getUser()->getUID())->getFirstNodeById($fileId);
-                if ($node !== null) {
-                    return $node;
-                }
-            } catch (\Throwable $e) {
-            }
+        // Always through the owner's own folder, so the file is seen as theirs (not as a share).
+        $owner = $this->ownerOfFileId($fileId);
+        if ($owner === '') {
+            return null;
         }
         try {
-            return $this->rootFolder->getFirstNodeById($fileId);
+            return $this->rootFolder->getUserFolder($owner)->getFirstNodeById($fileId);
         } catch (\Throwable $e) {
             return null;
         }
@@ -234,10 +245,17 @@ class HashService {
                 $qb->expr()->like('m.mimetype', $qb->createNamedParameter('video/%')),
             ))
             ->andWhere($qb->expr()->gt('f.size', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)));
+        // Only users' own folders: their home storage, under files/.
+        $qb->innerJoin('f', 'storages', 's', $qb->expr()->eq('s.numeric_id', 'f.storage'))
+            ->andWhere($qb->expr()->like('f.path', $qb->createNamedParameter('files/%')));
         if ($userId !== null) {
-            $qb->innerJoin('f', 'storages', 's', $qb->expr()->eq('s.numeric_id', 'f.storage'))
-                ->andWhere($qb->expr()->in('s.id', $qb->createNamedParameter(
-                    ['home::' . $userId, 'object::user:' . $userId], IQueryBuilder::PARAM_STR_ARRAY)));
+            $qb->andWhere($qb->expr()->in('s.id', $qb->createNamedParameter(
+                ['home::' . $userId, 'object::user:' . $userId], IQueryBuilder::PARAM_STR_ARRAY)));
+        } else {
+            $qb->andWhere($qb->expr()->orX(
+                $qb->expr()->like('s.id', $qb->createNamedParameter('home::%')),
+                $qb->expr()->like('s.id', $qb->createNamedParameter('object::user:%')),
+            ));
         }
         if ($mode === self::MODE_DELTA) {
             $qb->andWhere($qb->expr()->orX(
@@ -264,6 +282,11 @@ class HashService {
      * file isn't retried until it changes.
      */
     public function hashFileId(int $fileId, bool $force = false): string {
+        if ($this->ownerOfFileId($fileId) === '') {
+            // Not in a user's own folder (external storage, group folder...): ignored entirely.
+            $this->delete($fileId);
+            return self::SKIPPED;
+        }
         $node = $this->resolve($fileId);
         if ($node === null) {
             $this->storeCacheMeta($fileId, '', self::REASON_UNREACHABLE);
@@ -353,7 +376,12 @@ class HashService {
      * the file and confirms (or corrects) it.
      */
     public function recordClaimed(Node $node, string $sha1): void {
-        if (!($node instanceof File) || !self::isUserMedia($node) || preg_match('/^[0-9a-f]{40}$/', $sha1) !== 1) {
+        if (!($node instanceof File) || !self::isMedia($node->getMimetype()) || preg_match('/^[0-9a-f]{40}$/', $sha1) !== 1) {
+            return;
+        }
+        // Only files in a user's own folder (also when uploaded into it through a share).
+        $where = $this->changes->describe([(int)$node->getId()])[(int)$node->getId()] ?? null;
+        if ($where === null || $where['owner'] === '' || $where['path'] === null) {
             return;
         }
         $row = $this->row((int)$node->getId());
@@ -361,8 +389,7 @@ class HashService {
             && (int)$row['mtime'] === (int)$node->getMTime() && (int)$row['size'] === (int)$node->getSize()) {
             return; // already verified with this exact content
         }
-        $this->store((int)$node->getId(), $sha1, (int)$node->getMTime(), (int)$node->getSize(),
-            self::ownerFromStorageId((string)$node->getStorage()->getId()), false);
+        $this->store((int)$node->getId(), $sha1, (int)$node->getMTime(), (int)$node->getSize(), $where['owner'], false);
     }
 
     /** EXIF from the first bytes of the file only (no full read). */
@@ -583,8 +610,8 @@ class HashService {
 
     public static function describeReason(?string $reason): string {
         if ($reason === self::REASON_UNREACHABLE) {
-            return 'Not reachable: Nextcloud has it in its file list, but no user can open it '
-                . '(storage not mounted, user removed, or a stale entry; occ files:scan --all clears stale ones)';
+            return 'Not reachable: the file is in its owner\'s folder in Nextcloud\'s file list, but the owner\'s '
+                . 'account can\'t open it (account removed or a stale entry; occ files:scan --all clears stale entries)';
         }
         if ($reason !== null && str_starts_with($reason, 'read: ')) {
             return 'Could not read the file: ' . substr($reason, 6);

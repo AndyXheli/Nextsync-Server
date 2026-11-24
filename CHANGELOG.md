@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.5 - 2026-11-24
+- Only users' own folders are handled: photos and videos in each user's home storage (their
+  `files/`). External storage, group folders and other shared storage are left out of hashing,
+  EXIF reading, statistics, the media feed and the duplicate check.
+- A file shared with someone is handled once, as its owner's file, including when the other
+  person uploads into the shared folder.
+- On upgrade, stored hashes of files outside users' own folders are removed.
+
 ## 1.8.4 - 2026-11-24
 - Files that couldn't be hashed now say where they are and why:
   - the user and path in their files (or the storage, for files with no owner);
