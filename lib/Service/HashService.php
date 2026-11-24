@@ -202,14 +202,12 @@ class HashService {
     }
 
     /** Run modes for occ nextsync:hash. */
-    public const MODE_INCREMENTAL = 'incremental';
     public const MODE_DELTA = 'delta';
     public const MODE_FULL = 'full';
-    public const MODES = [self::MODE_INCREMENTAL, self::MODE_DELTA, self::MODE_FULL];
+    public const MODES = [self::MODE_DELTA, self::MODE_FULL];
 
     /**
      * Photos/videos a run should process:
-     *  incremental - never hashed;
      *  delta       - never hashed, changed since hashed (mtime/size), upload fingerprint not yet
      *                confirmed, or EXIF not read yet (what the background job does);
      *  full        - every photo and video.
@@ -230,9 +228,7 @@ class HashService {
                 ->andWhere($qb->expr()->in('s.id', $qb->createNamedParameter(
                     ['home::' . $userId, 'object::user:' . $userId], IQueryBuilder::PARAM_STR_ARRAY)));
         }
-        if ($mode === self::MODE_INCREMENTAL) {
-            $qb->andWhere($qb->expr()->isNull('h.fileid'));
-        } elseif ($mode === self::MODE_DELTA) {
+        if ($mode === self::MODE_DELTA) {
             $qb->andWhere($qb->expr()->orX(
                 $qb->expr()->isNull('h.fileid'),
                 $qb->expr()->eq('h.verified', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)),
@@ -559,9 +555,6 @@ class HashService {
             ->executeStatement();
     }
 
-    public function reset(): void {
-        $this->db->getQueryBuilder()->delete(self::TABLE)->executeStatement();
-    }
 
     /** Drop rows for files that no longer exist in the file cache. Returns how many were removed. */
     public function cleanupOrphans(int $limit = 1000): int {

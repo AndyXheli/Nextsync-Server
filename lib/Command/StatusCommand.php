@@ -41,6 +41,13 @@ class StatusCommand extends Command {
         $output->writeln('Nextcloud cron:      ' . self::when($cron['lastRun']) . ' (mode: ' . $cron['mode'] . ')');
         $a = $this->activity->get();
         $output->writeln('Last upload hashed:  ' . self::when($a['lastUpload']));
+        $fc = $this->stats->fullCheckState();
+        if ($fc['active']) {
+            $output->writeln(sprintf('Full check:          running, %d of %d files checked, %d corrected', $fc['done'], $fc['total'], $fc['corrected']));
+        } elseif ($fc['finished'] > 0) {
+            $output->writeln(sprintf('Full check:          %s %s, %d of %d files checked, %d corrected',
+                $fc['stopped'] ? 'stopped' : 'finished', self::when($fc['finished']), $fc['done'], $fc['total'], $fc['corrected']));
+        }
         $loc = $this->location->get(true);
         $output->writeln(sprintf('Location:            %d of %d with GPS (%d from Nextcloud, %d from EXIF), %d with a date taken, %d places',
             $loc['gps']['nextcloud'] + $loc['gps']['exif'], $loc['total'], $loc['gps']['nextcloud'], $loc['gps']['exif'],

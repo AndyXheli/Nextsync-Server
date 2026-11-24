@@ -17,7 +17,12 @@ class StatsService {
         private ActivityService $activity,
         private ChangeLogService $changes,
         private LocationStatsService $location,
+        private FullCheckService $fullCheck,
     ) {
+    }
+
+    public function fullCheckState(): array {
+        return $this->fullCheck->state();
     }
 
     public function all(bool $refreshLocation = false): array {
@@ -43,6 +48,7 @@ class StatsService {
             'feed' => $this->changes->stats(),
             'exifPending' => $counts['exifPending'],
             'location' => $this->location->get($refreshLocation),
+            'fullCheck' => $this->fullCheck->state(),
             'activity' => $this->activity->get(),
             'recent' => $this->recent(15),
             'topDuplicates' => $this->topDuplicates(10),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\NextSync\Controller;
 
+use OCA\NextSync\Service\FullCheckService;
 use OCA\NextSync\Service\HashService;
 use OCA\NextSync\Service\StatsService;
 use OCP\AppFramework\Controller;
@@ -24,6 +25,7 @@ class AdminController extends Controller {
         IRequest $request,
         private HashService $hashes,
         private StatsService $stats,
+        private FullCheckService $fullCheck,
     ) {
         parent::__construct($appName, $request);
     }
@@ -37,18 +39,29 @@ class AdminController extends Controller {
         return new DataResponse($this->stats->all(true));
     }
 
+    /** One batch of work: a running full check first, otherwise new and changed files. */
     public function run(): DataResponse {
+        if ($this->fullCheck->state()['active']) {
+            $this->fullCheck->runFor(self::RUN_SECONDS, 'admin-full');
+            return new DataResponse($this->snapshot());
+        }
         $tally = $this->hashes->runFor(self::RUN_SECONDS);
         return new DataResponse($this->snapshot() + ['lastRun' => (object)$tally]);
     }
 
-    public function retryFailed(): DataResponse {
-        $this->hashes->retryFailed();
+    /** "Check everything": start a full check (the page then calls run until it's done). */
+    public function startFullCheck(): DataResponse {
+        $this->fullCheck->start();
         return new DataResponse($this->snapshot());
     }
 
-    public function reset(): DataResponse {
-        $this->hashes->reset();
+    public function stopFullCheck(): DataResponse {
+        $this->fullCheck->stop();
+        return new DataResponse($this->snapshot());
+    }
+
+    public function retryFailed(): DataResponse {
+        $this->hashes->retryFailed();
         return new DataResponse($this->snapshot());
     }
 

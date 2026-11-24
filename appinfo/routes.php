@@ -9,7 +9,8 @@ return [
         ['name' => 'admin#status', 'url' => '/admin/status', 'verb' => 'GET'],
         ['name' => 'admin#run', 'url' => '/admin/run', 'verb' => 'POST'],
         ['name' => 'admin#retryFailed', 'url' => '/admin/retry-failed', 'verb' => 'POST'],
-        ['name' => 'admin#reset', 'url' => '/admin/reset', 'verb' => 'POST'],
+        ['name' => 'admin#startFullCheck', 'url' => '/admin/full-check', 'verb' => 'POST'],
+        ['name' => 'admin#stopFullCheck', 'url' => '/admin/full-check/stop', 'verb' => 'POST'],
         ['name' => 'admin#refreshLocation', 'url' => '/admin/location', 'verb' => 'POST'],
     ],
     'ocs' => [

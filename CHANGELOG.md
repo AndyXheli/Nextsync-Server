@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.8.2 - 2026-11-24
+- Simpler commands: `occ nextsync:delta` (new and changed files) and `occ nextsync:full` (re-read
+  and verify everything). `nextsync:incremental` and the `--reset` option are removed: `delta`
+  covers incremental, and `full` corrects wrong hashes without wiping them, so phones keep matching
+  and only get changes for files that actually changed.
+- Admin page: "Rehash everything" is now **Check everything**. It runs a full check in batches with
+  progress in the status bar, can be stopped, and continues with the background job if you leave
+  the page. Stored hashes stay in use the whole time.
+- `occ nextsync:status` shows a running or last full check.
+
 ## 1.8.1 - 2026-11-24
 - Shortcut commands: `occ nextsync:delta`, `occ nextsync:incremental` and `occ nextsync:full`
   (same as `nextsync:hash --mode=...`). All take `--user`, `--dry-run` and `--limit`.

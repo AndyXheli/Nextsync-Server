@@ -45,26 +45,21 @@ GitHub Actions lints, builds the zip, tags `vX.Y.Z` and publishes the release. B
 
 ```bash
 sudo -u www-data php occ nextsync:delta          # new and changed files (same as the background job)
-sudo -u www-data php occ nextsync:incremental    # only files never hashed
-sudo -u www-data php occ nextsync:full           # re-read and verify everything
+sudo -u www-data php occ nextsync:full           # re-read every photo and video, correct any wrong hash
 sudo -u www-data php occ nextsync:full --user=andy
-sudo -u www-data php occ nextsync:delta --dry-run   # counts per mode, changes nothing
+sudo -u www-data php occ nextsync:delta --dry-run   # how many files each mode would process
 sudo -u www-data php occ nextsync:status
 ```
 
-`occ nextsync:hash --mode=delta|incremental|full` does the same as the three commands above.
-
-| Mode | Processes | Use it when |
+| Command | Processes | Use it when |
 |---|---|---|
-| `delta` (default) | new files, files changed since hashed, unconfirmed upload fingerprints, images whose EXIF hasn't been read; removes hashes of deleted files | catching up now instead of waiting for the background job |
-| `incremental` | only files never hashed | a quick pass after adding a batch of photos |
-| `full` | every photo and video, re-read and compared | checking everything is right; corrects any wrong hash without resetting |
+| `nextsync:delta` | new files, files changed since hashed, unconfirmed upload fingerprints, images whose EXIF hasn't been read; removes hashes of deleted files | catching up now instead of waiting for the background job |
+| `nextsync:full` | every photo and video, re-read and compared | checking everything is right; corrects any wrong hash |
 
-`--reset` forgets every stored hash first; every file is then hashed again and sent to phones as a
-change. Prefer `--mode=full`, which only sends files whose hash actually changed.
-
-Files added straight to the server's disk (not through Nextcloud) need `occ files:scan` first so
-Nextcloud knows about them.
+Stored hashes stay in use during a full check, so phones keep matching and only get changes for
+files whose hash actually changed. `occ nextsync:hash --mode=delta|full` does the same as the two
+commands. Files added straight to the server's disk (not through Nextcloud) need `occ files:scan`
+first so Nextcloud knows about them.
 
 ## Admin page
 
@@ -81,7 +76,8 @@ Nextcloud knows about them.
   per user. Cached for 10 minutes; "Refresh" recomputes.
 * **Lists:** recently hashed files, the most duplicated files with their paths, and unreadable files.
 * **Buttons:** Hash now (runs in 20-second batches until done, can be stopped), Retry unreadable
-  files, Rehash everything.
+  files, and Check everything (a full check in batches, with progress; continues in the background
+  if you leave the page).
 
 ## Media feed (API v1)
 

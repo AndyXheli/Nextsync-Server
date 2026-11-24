@@ -14,9 +14,11 @@
             background: t('Background job'),
             admin: t('“Hash now” on this page'),
             occ: t('occ nextsync:hash'),
-            'occ-delta': t('occ nextsync:hash (delta)'),
+            'occ-delta': t('occ nextsync:delta'),
             'occ-incremental': t('occ nextsync:hash (incremental)'),
-            'occ-full': t('occ nextsync:hash (full)'),
+            'occ-full': t('occ nextsync:full'),
+            'admin-full': t('“Check everything” on this page'),
+            'background-full': t('Background job (check everything)'),
             upload: t('New upload'),
         }
         let running = false
@@ -77,7 +79,7 @@
             const now = s.activity && s.activity.now
             const box = $('#ns-now')
             box.classList.toggle('ns-busy', !!now || running)
-            box.classList.toggle('ns-done', !now && !running && s.pending === 0)
+            box.classList.toggle('ns-done', !now && !running && s.pending === 0 && !(s.fullCheck && s.fullCheck.active))
             let title, detail
             if (now) {
                 const secs = Math.max(1, now.heartbeat - now.started)
@@ -89,6 +91,10 @@
                     rate > 0 ? t('{r} files/s', { r: rate < 10 ? rate.toFixed(1) : Math.round(rate) }) : '',
                     rate > 0 && s.pending > 0 ? t('about {d} left', { d: duration(s.pending / rate) }) : '',
                 ].filter(Boolean).join(', ')
+            } else if (s.fullCheck && s.fullCheck.active) {
+                title = t('Checking everything: {d} of {n}', { d: num(s.fullCheck.done), n: num(s.fullCheck.total) })
+                detail = (s.fullCheck.corrected ? t('{n} corrected so far.', { n: num(s.fullCheck.corrected) }) + ' ' : '')
+                    + (running ? '' : t('Continues with the background job, or use “Hash now” to run it here.'))
             } else if (running) {
                 title = t('Starting…'); detail = ''
             } else if (s.pending === 0) {
@@ -103,10 +109,17 @@
             }
             $('#ns-now-title').textContent = title
             $('#ns-now-detail').textContent = detail
-            const total = s.hashed + s.pending
-            const p = total === 0 ? 100 : Math.floor((s.hashed / total) * 100)
-            $('.ns-bar').style.width = p + '%'
-            $('#ns-progress-text').textContent = t('{p}% hashed, {h} of {total}', { p, h: num(s.hashed), total: num(total) })
+            const fc = s.fullCheck || {}
+            if (fc.active) {
+                const p = fc.total ? Math.min(100, Math.floor((fc.done / fc.total) * 100)) : 0
+                $('.ns-bar').style.width = p + '%'
+                $('#ns-progress-text').textContent = t('{p}% checked, {d} of {n}', { p, d: num(fc.done), n: num(fc.total) })
+            } else {
+                const total = s.hashed + s.pending
+                const p = total === 0 ? 100 : Math.floor((s.hashed / total) * 100)
+                $('.ns-bar').style.width = p + '%'
+                $('#ns-progress-text').textContent = t('{p}% hashed, {h} of {total}', { p, h: num(s.hashed), total: num(total) })
+            }
         }
 
         // ------------------------------------------------------------ map
@@ -347,9 +360,12 @@
             renderDetails(s)
             $('#ns-run').hidden = running
             $('#ns-stop').hidden = !running
-            $('#ns-run').disabled = s.pending === 0
+            const checking = !!(s.fullCheck && s.fullCheck.active)
+            $('#ns-run').disabled = s.pending === 0 && !checking
             $('#ns-retry').disabled = running || s.failed === 0
-            $('#ns-reset').disabled = running
+            $('#ns-full').hidden = checking
+            $('#ns-full').disabled = running
+            $('#ns-full-stop').hidden = !checking
         }
 
         function fail(err) {
@@ -369,7 +385,7 @@
             try {
                 let s = await call('status')
                 render(s)
-                while (running && s.pending > 0) {
+                while (running && (s.pending > 0 || (s.fullCheck && s.fullCheck.active))) {
                     s = await call('run', 'POST')
                     render(s)
                 }
@@ -386,9 +402,13 @@
         $('#ns-retry').addEventListener('click', async () => {
             try { render(await call('retry-failed', 'POST')) } catch (e) { fail(e) }
         })
-        $('#ns-reset').addEventListener('click', async () => {
-            if (!window.confirm(t('Forget all stored hashes and hash every photo and video again? This can take a long time on a big library.'))) return
-            try { render(await call('reset', 'POST')) } catch (e) { fail(e) }
+        $('#ns-full').addEventListener('click', async () => {
+            if (!window.confirm(t('Read every photo and video again and correct any wrong hash? This can take a while on a big library. Stored hashes stay in use, and it continues in the background if you leave this page.'))) return
+            try { render(await call('full-check', 'POST')); runLoop() } catch (e) { fail(e) }
+        })
+        $('#ns-full-stop').addEventListener('click', async () => {
+            running = false
+            try { render(await call('full-check/stop', 'POST')) } catch (e) { fail(e) }
         })
         $('#ns-loc-refresh').addEventListener('click', async (ev) => {
             ev.target.disabled = true

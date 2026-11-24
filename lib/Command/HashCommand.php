@@ -16,12 +16,10 @@ use Symfony\Component\Console\Output\OutputInterface;
 /**
  * occ nextsync:hash - hash photos and videos now instead of waiting for the background job.
  *
- *   --mode=delta        (default) new, changed, unconfirmed and EXIF-not-read files; same as the background job
- *   --mode=incremental  only files that have never been hashed (fastest)
- *   --mode=full         re-read every photo and video and correct anything that differs
- *   --user=<uid>        only that user's own files
- *   --dry-run           show what each mode would process, change nothing
- *   --reset             forget every stored hash first (then hashes everything)
+ *   --mode=delta   (default) new, changed, unconfirmed and EXIF-not-read files; same as the background job
+ *   --mode=full    re-read every photo and video and correct anything that differs
+ *   --user=<uid>   only that user's own files
+ *   --dry-run      show what each mode would process, change nothing
  */
 class HashCommand extends Command {
     public function __construct(
@@ -32,7 +30,7 @@ class HashCommand extends Command {
         parent::__construct();
     }
 
-    /** Subclasses (nextsync:delta, :incremental, :full) return their mode; nextsync:hash takes --mode. */
+    /** Subclasses (nextsync:delta, nextsync:full) return their mode; nextsync:hash takes --mode. */
     protected function fixedMode(): ?string {
         return null;
     }
@@ -41,20 +39,17 @@ class HashCommand extends Command {
         $fixed = $this->fixedMode();
         if ($fixed === null) {
             $this->setName('nextsync:hash')
-                ->setDescription('Hash photos and videos now: delta (default), incremental or full')
+                ->setDescription('Hash photos and videos now: delta (default) or full')
                 ->addOption('mode', 'm', InputOption::VALUE_REQUIRED,
                     'delta: new, changed, unconfirmed or EXIF-not-read files (default, same as the background job); '
-                    . 'incremental: only never-hashed files; full: re-read every photo and video', HashService::MODE_DELTA);
+                    . 'full: re-read every photo and video and correct any wrong hash', HashService::MODE_DELTA);
         } else {
-            $this->setName('nextsync:' . $fixed)->setDescription(match ($fixed) {
-                HashService::MODE_DELTA => 'Hash new and changed photos and videos now (same as the background job)',
-                HashService::MODE_INCREMENTAL => 'Hash only photos and videos that have never been hashed',
-                default => 'Re-read every photo and video and correct any wrong hash',
-            });
+            $this->setName('nextsync:' . $fixed)->setDescription($fixed === HashService::MODE_DELTA
+                ? 'Hash new and changed photos and videos now (same as the background job)'
+                : 'Re-read every photo and video and correct any wrong hash');
         }
         $this->addOption('user', 'u', InputOption::VALUE_REQUIRED, 'Only this user\'s own files')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Show how many files each mode would process, change nothing')
-            ->addOption('reset', null, InputOption::VALUE_NONE, 'Forget all stored hashes first (every file is hashed again and sent to phones as a change)')
             ->addOption('limit', 'l', InputOption::VALUE_REQUIRED, 'Stop after this many files (0 = all)', '0');
     }
 
@@ -83,19 +78,9 @@ class HashCommand extends Command {
             return self::SUCCESS;
         }
 
-        if ($input->getOption('reset')) {
-            if ($user !== null) {
-                $output->writeln('<error>--reset clears every user\'s hashes; use --mode=full with --user instead.</error>');
-                return self::INVALID;
-            }
-            $this->hashes->reset();
-            $output->writeln('Cleared stored hashes.');
-        }
-        if ($mode !== HashService::MODE_INCREMENTAL) {
-            $removed = $this->hashes->cleanupOrphans(PHP_INT_MAX);
-            if ($removed > 0) {
-                $output->writeln("Removed $removed hashes of deleted files.");
-            }
+        $removed = $this->hashes->cleanupOrphans(PHP_INT_MAX);
+        if ($removed > 0) {
+            $output->writeln("Removed $removed hashes of deleted files.");
         }
 
         $limit = max(0, (int)$input->getOption('limit'));
@@ -104,9 +89,7 @@ class HashCommand extends Command {
             $total = min($total, $limit);
         }
         if ($total === 0) {
-            $output->writeln($mode === HashService::MODE_INCREMENTAL
-                ? 'No new files to hash (' . $scope . ').'
-                : 'Everything is already hashed (' . $scope . ').');
+            $output->writeln('Everything is already hashed (' . $scope . ').');
             return self::SUCCESS;
         }
         $output->writeln(sprintf('%s run, %s: %s', ucfirst($mode), $scope, self::files($total)));

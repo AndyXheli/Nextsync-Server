@@ -145,11 +145,12 @@
     <footer class="ns-maint">
         <div>
             <h3><?php p($l->t('Maintenance')); ?></h3>
-            <p class="ns-muted"><?php p($l->t('Retry files that could not be read, or forget every stored hash and start again. Rehashing reads every photo and video once more, which takes a while on a big library.')); ?></p>
+            <p class="ns-muted"><?php p($l->t('Retry files that could not be read, or check everything: every photo and video is read again and any wrong hash is corrected. Stored hashes stay in use while it runs, and it carries on in the background if you leave this page.')); ?></p>
         </div>
         <div class="ns-maint-actions">
             <button id="ns-retry" class="button"><?php p($l->t('Retry unreadable files')); ?></button>
-            <button id="ns-reset" class="button ns-danger"><?php p($l->t('Rehash everything')); ?></button>
+            <button id="ns-full" class="button"><?php p($l->t('Check everything')); ?></button>
+            <button id="ns-full-stop" class="button" hidden><?php p($l->t('Stop the check')); ?></button>
         </div>
     </footer>
 </div>

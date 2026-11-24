@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\NextSync\BackgroundJob;
 
 use OCA\NextSync\Service\ActivityService;
+use OCA\NextSync\Service\FullCheckService;
 use OCA\NextSync\Service\HashService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\IJob;
@@ -23,6 +24,7 @@ class BackfillJob extends TimedJob {
         ITimeFactory $time,
         private HashService $hashes,
         private ActivityService $activity,
+        private FullCheckService $fullCheck,
     ) {
         parent::__construct($time);
         $this->setInterval(300);
@@ -31,16 +33,25 @@ class BackfillJob extends TimedJob {
     }
 
     protected function run($argument): void {
+        $start = time();
         if ($this->hashes->pendingFileIds(1) === []) {
             $this->hashes->cleanupOrphans();
-            $this->activity->recordIdle('background', 'Nothing waiting');
-            return;
+            if (!$this->fullCheck->state()['active']) {
+                $this->activity->recordIdle('background', 'Nothing waiting');
+                return;
+            }
+        } else {
+            $this->activity->start('background');
+            try {
+                $this->work();
+            } finally {
+                $this->activity->finish();
+            }
         }
-        $this->activity->start('background');
-        try {
-            $this->work();
-        } finally {
-            $this->activity->finish();
+        // A "Check everything" started on the admin page carries on here if the page was closed.
+        $left = self::TIME_BUDGET - (time() - $start);
+        if ($left > 5 && $this->fullCheck->state()['active']) {
+            $this->fullCheck->runFor($left, 'background-full');
         }
     }
 
