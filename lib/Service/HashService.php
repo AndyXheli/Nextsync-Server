@@ -33,6 +33,10 @@ class HashService {
     /** File unchanged; only its EXIF was read (images hashed before EXIF reading existed). */
     public const EXIF = 'exif';
 
+    /** Why a file has no hash (column fail_reason). Read errors are stored as "read: <message>". */
+    public const REASON_SKIPPED = 'skipped';         // not a user's photo/video (e.g. a preview); never shown
+    public const REASON_UNREACHABLE = 'unreachable'; // in the file cache, but no user can open it
+
     public function __construct(
         private IDBConnection $db,
         private IRootFolder $rootFolder,
@@ -41,6 +45,7 @@ class HashService {
         private LoggerInterface $logger,
         private ActivityService $activity,
         private ChangeLogService $changes,
+        private \OCP\IConfig $systemConfig,
     ) {
     }
 
@@ -184,9 +189,15 @@ class HashService {
             ->where($qb->expr()->eq('verified', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)));
         $unverified = (int)$qb->executeQuery()->fetchOne();
 
+        // Only files that still exist (Nextcloud drops a file from its list when it finds it gone).
         $qb = $this->db->getQueryBuilder();
-        $qb->select($qb->func()->count('*', 'n'))->from(self::TABLE)
-            ->where($qb->expr()->eq('sha1', $qb->createNamedParameter('')));
+        $qb->select($qb->func()->count('h.fileid', 'n'))->from(self::TABLE, 'h')
+            ->innerJoin('h', 'filecache', 'f', $qb->expr()->eq('f.fileid', 'h.fileid'))
+            ->where($qb->expr()->eq('h.sha1', $qb->createNamedParameter('')))
+            ->andWhere($qb->expr()->orX(
+                $qb->expr()->isNull('h.fail_reason'),
+                $qb->expr()->neq('h.fail_reason', $qb->createNamedParameter(self::REASON_SKIPPED)),
+            ));
         $failed = (int)$qb->executeQuery()->fetchOne();
 
         $qb = $this->db->getQueryBuilder();
@@ -255,13 +266,13 @@ class HashService {
     public function hashFileId(int $fileId, bool $force = false): string {
         $node = $this->resolve($fileId);
         if ($node === null) {
-            $this->storeCacheMeta($fileId, '');
+            $this->storeCacheMeta($fileId, '', self::REASON_UNREACHABLE);
             return self::MISSING;
         }
         $result = $this->hashNode($node, $force);
         if ($result === self::SKIPPED) {
             // Not user media (e.g. a preview): park it so the backfill doesn't pick it up again.
-            $this->storeCacheMeta($fileId, '');
+            $this->storeCacheMeta($fileId, '', self::REASON_SKIPPED);
         }
         return $result;
     }
@@ -321,7 +332,7 @@ class HashService {
                 : ['lat' => null, 'lon' => null, 'taken' => null];
         } catch (\Throwable $e) {
             $this->logger->info('NextSync: could not hash file ' . $fileId . ': ' . $e->getMessage(), ['app' => 'nextsync']);
-            $this->store($fileId, '', $mtime, $size, $owner);
+            $this->store($fileId, '', $mtime, $size, $owner, true, null, 'read: ' . mb_substr($e->getMessage() ?: get_class($e), 0, 240));
             $this->activity->tick($node->getPath(), 0, false);
             return self::FAILED;
         }
@@ -393,7 +404,7 @@ class HashService {
     }
 
     /** Record an unreachable file using the filecache's own mtime/size, so it isn't retried until it changes. */
-    private function storeCacheMeta(int $fileId, string $sha1): void {
+    private function storeCacheMeta(int $fileId, string $sha1, ?string $reason = null): void {
         $qb = $this->db->getQueryBuilder();
         $qb->select('mtime', 'size')->from('filecache')
             ->where($qb->expr()->eq('fileid', $qb->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)));
@@ -402,7 +413,7 @@ class HashService {
             $this->delete($fileId);
             return;
         }
-        $this->store($fileId, $sha1, (int)$row['mtime'], (int)$row['size'], $this->ownerOfFileId($fileId));
+        $this->store($fileId, $sha1, (int)$row['mtime'], (int)$row['size'], $this->ownerOfFileId($fileId), true, null, $reason);
     }
 
     private function row(int $fileId): ?array {
@@ -430,7 +441,7 @@ class HashService {
     /**
      * @param array{lat:?float, lon:?float, taken:?int}|null $exif newly read EXIF; null keeps what the row had
      */
-    private function store(int $fileId, string $sha1, int $mtime, int $size, string $userId, bool $verified = true, ?array $exif = null): void {
+    private function store(int $fileId, string $sha1, int $mtime, int $size, string $userId, bool $verified = true, ?array $exif = null, ?string $failReason = null): void {
         $previous = $this->row($fileId);
         $none = ['lat' => null, 'lon' => null, 'taken' => null];
         if ($exif !== null) {
@@ -461,6 +472,7 @@ class HashService {
                 'exif_lon' => $qb->createNamedParameter($exif['lon']),
                 'exif_taken' => $qb->createNamedParameter($exif['taken'], $exif['taken'] === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT),
                 'exif_state' => $qb->createNamedParameter($exifState, IQueryBuilder::PARAM_INT),
+                'fail_reason' => $qb->createNamedParameter($sha1 === '' ? $failReason : null),
             ])->executeStatement();
             $this->db->commit();
         } catch (\Throwable $e) {
@@ -521,30 +533,74 @@ class HashService {
     }
 
     /**
-     * Files that could not be hashed, for the admin page.
-     * @return list<array{fileId:int, path:string, size:int}>
+     * Files that could not be hashed, with where they are and why.
+     * @return list<array{fileId:int, user:string, path:string, disk:?string, size:int, reason:string, at:int}>
      */
     public function failedFiles(int $limit = 50): array {
         $qb = $this->db->getQueryBuilder();
-        $qb->select('h.fileid', 'f.path', 'f.size')->from(self::TABLE, 'h')
+        $qb->select('h.fileid', 'h.fail_reason', 'h.hashed_at', 'f.path', 'f.size', 's.id')->from(self::TABLE, 'h')
             ->innerJoin('h', 'filecache', 'f', $qb->expr()->eq('f.fileid', 'h.fileid'))
+            ->leftJoin('f', 'storages', 's', $qb->expr()->eq('s.numeric_id', 'f.storage'))
             ->where($qb->expr()->eq('h.sha1', $qb->createNamedParameter('')))
+            ->andWhere($qb->expr()->orX(
+                $qb->expr()->isNull('h.fail_reason'),
+                $qb->expr()->neq('h.fail_reason', $qb->createNamedParameter(self::REASON_SKIPPED)),
+            ))
             ->orderBy('h.hashed_at', 'DESC')
             ->setMaxResults($limit);
         $result = $qb->executeQuery();
         $out = [];
         while (($row = $result->fetch()) !== false) {
-            $out[] = ['fileId' => (int)$row['fileid'], 'path' => (string)$row['path'], 'size' => (int)$row['size']];
+            $storage = (string)($row['id'] ?? '');
+            $internal = (string)$row['path'];
+            $owner = self::ownerFromStorageId($storage);
+            $out[] = [
+                'fileId' => (int)$row['fileid'],
+                'user' => $owner,
+                // Path the user sees in Files, or the storage and its internal path if it has no owner.
+                'path' => $owner !== '' && str_starts_with($internal, 'files/') ? substr($internal, 6) : ($storage . ' ' . $internal),
+                'disk' => $this->diskPath($storage, $internal),
+                'size' => (int)$row['size'],
+                'reason' => self::describeReason($row['fail_reason'] === null ? null : (string)$row['fail_reason']),
+                'at' => (int)$row['hashed_at'],
+            ];
         }
         $result->closeCursor();
         return $out;
     }
 
-    /** Forget failed rows so they're retried. Returns how many. */
+    /** Where the file is on the server's disk, when it's on local storage. */
+    private function diskPath(string $storageId, string $internal): ?string {
+        if (str_starts_with($storageId, 'home::')) {
+            $data = rtrim($this->systemConfig->getSystemValueString('datadirectory', ''), '/');
+            return $data === '' ? null : $data . '/' . substr($storageId, 6) . '/' . $internal;
+        }
+        if (str_starts_with($storageId, 'local::')) {
+            return rtrim(substr($storageId, 7), '/') . '/' . $internal;
+        }
+        return null; // object storage, SMB, etc.: no local file
+    }
+
+    public static function describeReason(?string $reason): string {
+        if ($reason === self::REASON_UNREACHABLE) {
+            return 'Not reachable: Nextcloud has it in its file list, but no user can open it '
+                . '(storage not mounted, user removed, or a stale entry; occ files:scan --all clears stale ones)';
+        }
+        if ($reason !== null && str_starts_with($reason, 'read: ')) {
+            return 'Could not read the file: ' . substr($reason, 6);
+        }
+        return 'Unknown (recorded before reasons were kept)';
+    }
+
+    /** Forget failed rows so they're tried again. Returns how many. */
     public function retryFailed(): int {
         $qb = $this->db->getQueryBuilder();
         return $qb->delete(self::TABLE)
             ->where($qb->expr()->eq('sha1', $qb->createNamedParameter('')))
+            ->andWhere($qb->expr()->orX(
+                $qb->expr()->isNull('fail_reason'),
+                $qb->expr()->neq('fail_reason', $qb->createNamedParameter(self::REASON_SKIPPED)),
+            ))
             ->executeStatement();
     }
 

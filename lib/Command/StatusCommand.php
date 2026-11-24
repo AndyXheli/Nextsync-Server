@@ -11,6 +11,7 @@ use OCA\NextSync\Service\LocationStatsService;
 use OCA\NextSync\Service\StatsService;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /** occ nextsync:status - how many photos/videos are hashed and how many are left. */
@@ -26,10 +27,14 @@ class StatusCommand extends Command {
     }
 
     protected function configure(): void {
-        $this->setName('nextsync:status')->setDescription('Show how many photos and videos have been hashed');
+        $this->setName('nextsync:status')->setDescription('Show how many photos and videos have been hashed')
+            ->addOption('failed', null, InputOption::VALUE_NONE, 'List the files that could not be hashed: where they are and why');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int {
+        if ($input->getOption('failed')) {
+            return $this->listFailed($output);
+        }
         $counts = $this->hashes->counts();
         $output->writeln('Hashed:  ' . $counts['hashed']);
         $output->writeln('Pending: ' . $this->hashes->pendingCount() . ' (includes ' . $counts['unverified'] . ' from uploads, usable now, waiting to be confirmed, and '
@@ -67,6 +72,27 @@ class StatusCommand extends Command {
         foreach ($history as $r) {
             $output->writeln(sprintf('  %s  %-16s %s', date('Y-m-d H:i:s', (int)$r['finished']), $r['source'], self::summary($r)));
         }
+        return self::SUCCESS;
+    }
+
+    private function listFailed(OutputInterface $output): int {
+        $files = $this->hashes->failedFiles(500);
+        if ($files === []) {
+            $output->writeln('No files failed. Everything that could be hashed has been.');
+            return self::SUCCESS;
+        }
+        $output->writeln(count($files) . ' file(s) could not be hashed' . (count($files) === 500 ? ' (showing the newest 500)' : '') . ':');
+        foreach ($files as $f) {
+            $output->writeln('');
+            $output->writeln('  ' . ($f['user'] !== '' ? $f['user'] . ': ' : '') . $f['path'] . '  (file id ' . $f['fileId'] . ', ' . $f['size'] . ' bytes)');
+            if ($f['disk'] !== null) {
+                $output->writeln('    on disk: ' . $f['disk']);
+            }
+            $output->writeln('    why:     ' . $f['reason']);
+            $output->writeln('    when:    ' . self::when($f['at']));
+        }
+        $output->writeln('');
+        $output->writeln('Fix or remove the files, then use "Retry unreadable files" on the admin page (or run occ nextsync:delta after editing them).');
         return self::SUCCESS;
     }
 

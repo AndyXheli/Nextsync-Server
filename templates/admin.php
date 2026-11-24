@@ -34,7 +34,7 @@
         <div><dt><?php p($l->t('Waiting')); ?></dt><dd data-k="pending">–</dd></div>
         <div><dt><?php p($l->t('Duplicate copies')); ?></dt><dd data-k="duplicateExtra">–</dd></div>
         <div><dt><?php p($l->t('Duplicate space')); ?></dt><dd data-k="duplicateBytes" data-fmt="bytes">–</dd></div>
-        <div><dt><?php p($l->t('Could not read')); ?></dt><dd data-k="failed">–</dd></div>
+        <div><dt><?php p($l->t('Could not read')); ?></dt><dd><button type="button" class="ns-link" id="ns-failed-link" data-k="failed">–</button></dd></div>
     </dl>
 
     <!-- Where and when -->
@@ -137,7 +137,18 @@
         </details>
         <details id="ns-failed" hidden>
             <summary><?php p($l->t('Files that could not be read')); ?></summary>
-            <ul class="ns-paths"></ul>
+            <div class="ns-table-wrap">
+                <table class="ns-table">
+                    <thead><tr>
+                        <th scope="col"><?php p($l->t('File')); ?></th>
+                        <th scope="col"><?php p($l->t('On the server')); ?></th>
+                        <th scope="col"><?php p($l->t('Why')); ?></th>
+                        <th scope="col"><?php p($l->t('When')); ?></th>
+                    </tr></thead>
+                    <tbody id="ns-failed-rows"></tbody>
+                </table>
+            </div>
+            <p class="ns-muted"><?php p($l->t('Fix or remove these files, then use “Retry unreadable files” below. The same list is in occ nextsync:status --failed.')); ?></p>
         </details>
     </section>
 

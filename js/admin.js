@@ -340,9 +340,17 @@
             $('#ns-dupes-box').hidden = !(s.topDuplicates && s.topDuplicates.length)
 
             const failed = $('#ns-failed')
-            const list = failed.querySelector('ul')
-            list.textContent = ''
-            ;(s.failedFiles || []).forEach((f) => list.appendChild(el('li', f.path)))
+            const rows = $('#ns-failed-rows')
+            rows.textContent = ''
+            ;(s.failedFiles || []).forEach((f) => {
+                const tr = el('tr')
+                tr.appendChild(el('td', (f.user ? f.user + ': ' : '') + f.path, 'ns-path'))
+                tr.appendChild(el('td', f.disk || t('not on a local disk'), f.disk ? 'ns-path ns-hash' : 'ns-muted'))
+                tr.appendChild(el('td', f.reason))
+                const when = el('td', ago(f.at), 'ns-muted'); when.title = new Date(f.at * 1000).toLocaleString()
+                tr.appendChild(when)
+                rows.appendChild(tr)
+            })
             failed.hidden = !(s.failedFiles && s.failedFiles.length)
         }
 
@@ -398,6 +406,12 @@
         $('#ns-stop').addEventListener('click', () => {
             running = false
             $('#ns-now-title').textContent = t('Stopping after the current batch…')
+        })
+        $('#ns-failed-link').addEventListener('click', () => {
+            const box = $('#ns-failed')
+            if (box.hidden) return
+            box.open = true
+            box.scrollIntoView({ behavior: 'smooth', block: 'start' })
         })
         $('#ns-retry').addEventListener('click', async () => {
             try { render(await call('retry-failed', 'POST')) } catch (e) { fail(e) }

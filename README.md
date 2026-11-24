@@ -56,6 +56,9 @@ sudo -u www-data php occ nextsync:status
 | `nextsync:delta` | new files, files changed since hashed, unconfirmed upload fingerprints, images whose EXIF hasn't been read; removes hashes of deleted files | catching up now instead of waiting for the background job |
 | `nextsync:full` | every photo and video, re-read and compared | checking everything is right; corrects any wrong hash |
 
+`occ nextsync:status --failed` lists files that could not be hashed, with the user, path, path on
+disk and the reason (read error, or "not reachable" when no user can open the file).
+
 Stored hashes stay in use during a full check, so phones keep matching and only get changes for
 files whose hash actually changed. Files added straight to the server's disk (not through Nextcloud) need `occ files:scan`
 first so Nextcloud knows about them.

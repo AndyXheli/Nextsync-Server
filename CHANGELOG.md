@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.8.4 - 2026-11-24
+- Files that couldn't be hashed now say where they are and why:
+  - the user and path in their files (or the storage, for files with no owner);
+  - the full path on the server's disk;
+  - the reason: the read error message, or "not reachable" when no user can open the file.
+- `occ nextsync:status --failed` lists them.
+- Admin page: the "Could not read" number opens the list, which shows the same details.
+- The count only includes files that still exist, and no longer includes non-photo files that
+  were skipped (previews and similar).
+- Failures recorded by earlier versions had no reason. They're cleared on upgrade and tried again.
+
 ## 1.8.3 - 2026-11-24
 - Removed `occ nextsync:hash`; use `occ nextsync:delta` or `occ nextsync:full`.
 
