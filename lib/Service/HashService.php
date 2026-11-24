@@ -126,6 +126,38 @@ class HashService {
         return $ids;
     }
 
+    /** How many files a run in this mode would process. */
+    public function countForRun(string $mode, ?string $userId = null): int {
+        $qb = $this->pendingQuery($mode, $userId);
+        $qb->select($qb->func()->count('f.fileid', 'n'));
+        return (int)$qb->executeQuery()->fetchOne();
+    }
+
+    /**
+     * The next files for a run, in fileid order after $afterId. Walking by id means a full run
+     * visits every file once even though files stay "selected" after hashing.
+     * @return int[]
+     */
+    public function fileIdsForRun(string $mode, ?string $userId, int $afterId, int $limit): array {
+        $qb = $this->pendingQuery($mode, $userId);
+        $qb->select('f.fileid')
+            ->andWhere($qb->expr()->gt('f.fileid', $qb->createNamedParameter($afterId, IQueryBuilder::PARAM_INT)))
+            ->orderBy('f.fileid', 'ASC')
+            ->setMaxResults($limit);
+        $result = $qb->executeQuery();
+        $ids = [];
+        while (($row = $result->fetch()) !== false) {
+            $ids[] = (int)$row['fileid'];
+        }
+        $result->closeCursor();
+        return $ids;
+    }
+
+    /** Stored sha1 for a file ('' if none or unreadable). */
+    public function storedSha1(int $fileId): string {
+        return $this->row($fileId)['sha1'] ?? '';
+    }
+
     public function pendingCount(): int {
         $qb = $this->pendingQuery();
         $qb->select($qb->func()->count('f.fileid', 'n'));
@@ -169,7 +201,21 @@ class HashService {
         return ['hashed' => $hashed, 'failed' => $failed, 'unverified' => $unverified, 'exifPending' => $exifPending];
     }
 
-    private function pendingQuery(): IQueryBuilder {
+    /** Run modes for occ nextsync:hash. */
+    public const MODE_INCREMENTAL = 'incremental';
+    public const MODE_DELTA = 'delta';
+    public const MODE_FULL = 'full';
+    public const MODES = [self::MODE_INCREMENTAL, self::MODE_DELTA, self::MODE_FULL];
+
+    /**
+     * Photos/videos a run should process:
+     *  incremental - never hashed;
+     *  delta       - never hashed, changed since hashed (mtime/size), upload fingerprint not yet
+     *                confirmed, or EXIF not read yet (what the background job does);
+     *  full        - every photo and video.
+     * Optionally only files in one user's own storage.
+     */
+    private function pendingQuery(string $mode = self::MODE_DELTA, ?string $userId = null): IQueryBuilder {
         $qb = $this->db->getQueryBuilder();
         $qb->from('filecache', 'f')
             ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
@@ -178,8 +224,16 @@ class HashService {
                 $qb->expr()->like('m.mimetype', $qb->createNamedParameter('image/%')),
                 $qb->expr()->like('m.mimetype', $qb->createNamedParameter('video/%')),
             ))
-            ->andWhere($qb->expr()->gt('f.size', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)))
-            ->andWhere($qb->expr()->orX(
+            ->andWhere($qb->expr()->gt('f.size', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)));
+        if ($userId !== null) {
+            $qb->innerJoin('f', 'storages', 's', $qb->expr()->eq('s.numeric_id', 'f.storage'))
+                ->andWhere($qb->expr()->in('s.id', $qb->createNamedParameter(
+                    ['home::' . $userId, 'object::user:' . $userId], IQueryBuilder::PARAM_STR_ARRAY)));
+        }
+        if ($mode === self::MODE_INCREMENTAL) {
+            $qb->andWhere($qb->expr()->isNull('h.fileid'));
+        } elseif ($mode === self::MODE_DELTA) {
+            $qb->andWhere($qb->expr()->orX(
                 $qb->expr()->isNull('h.fileid'),
                 $qb->expr()->eq('h.verified', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)),
                 $qb->expr()->andX(
@@ -189,6 +243,7 @@ class HashService {
                 $qb->expr()->neq('h.mtime', 'f.mtime'),
                 $qb->expr()->neq('h.size', 'f.size'),
             ));
+        }
         // Not escaped on purpose: SQLite has no default LIKE escape character, and '_' matching
         // any one character can't wrongly exclude a user's photo (those live under files/).
         foreach (self::SKIP_PREFIXES as $prefix) {

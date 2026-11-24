@@ -41,6 +41,28 @@ Requires Nextcloud 29–35, PHP 8.1+.
 GitHub Actions lints, builds the zip, tags `vX.Y.Z` and publishes the release. Build locally with
 `scripts/build-zip.sh`. Background jobs should run via system cron.
 
+## Hashing from the command line
+
+```bash
+sudo -u www-data php occ nextsync:hash                      # delta (default)
+sudo -u www-data php occ nextsync:hash --mode=incremental   # only files never hashed
+sudo -u www-data php occ nextsync:hash --mode=full          # re-read and verify everything
+sudo -u www-data php occ nextsync:hash --mode=full --user=andy
+sudo -u www-data php occ nextsync:hash --dry-run            # counts per mode, changes nothing
+```
+
+| Mode | Processes | Use it when |
+|---|---|---|
+| `delta` (default) | new files, files changed since hashed, unconfirmed upload fingerprints, images whose EXIF hasn't been read; removes hashes of deleted files | catching up now instead of waiting for the background job |
+| `incremental` | only files never hashed | a quick pass after adding a batch of photos |
+| `full` | every photo and video, re-read and compared | checking everything is right; corrects any wrong hash without resetting |
+
+`--reset` forgets every stored hash first; every file is then hashed again and sent to phones as a
+change. Prefer `--mode=full`, which only sends files whose hash actually changed.
+
+Files added straight to the server's disk (not through Nextcloud) need `occ files:scan` first so
+Nextcloud knows about them.
+
 ## Admin page
 
 **Administration settings → NextSync** (admins only; the page and its actions return 403 for everyone else):

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.8.0 - 2026-11-24
+- `occ nextsync:hash --mode=...`:
+  - `delta` (default, same as the background job): new files, files changed since they were
+    hashed, unconfirmed upload fingerprints and images whose EXIF hasn't been read; also removes
+    hashes of deleted files.
+  - `incremental`: only files that have never been hashed. The quickest.
+  - `full`: re-reads every photo and video and corrects anything that differs. Stored hashes are
+    kept while it runs, so phones only get changes for files that actually changed. The summary
+    shows how many hashes were corrected.
+- `--user=<uid>` limits a run to one user's own files; `--dry-run` shows how many files each mode
+  would process.
+- Runs show the file count, time and speed; the run history names the mode.
+
 ## 1.7.0 - 2026-11-24
 - Admin page redesigned: status strip, one row of library figures, and a new "Where and when"
   section, plus per-user, activity and maintenance sections.

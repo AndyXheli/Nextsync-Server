@@ -58,7 +58,7 @@ class StatusCommand extends Command {
             $output->writeln('  none yet (the background job runs every 5 minutes, when Nextcloud cron runs)');
         }
         foreach ($history as $r) {
-            $output->writeln(sprintf('  %s  %-10s %s', date('Y-m-d H:i:s', (int)$r['finished']), $r['source'], self::summary($r)));
+            $output->writeln(sprintf('  %s  %-16s %s', date('Y-m-d H:i:s', (int)$r['finished']), $r['source'], self::summary($r)));
         }
         return self::SUCCESS;
     }
@@ -77,7 +77,7 @@ class StatusCommand extends Command {
             return $r['note'] ?? 'Nothing to hash';
         }
         $mb = round(((int)$r['bytes']) / 1048576, 1);
-        $s = sprintf('hashed %d files (%s MB) in %ds', $r['done'], $mb, (int)$r['finished'] - (int)$r['started']);
+        $s = sprintf('hashed %d %s (%s MB) in %ds', $r['done'], (int)$r['done'] === 1 ? 'file' : 'files', $mb, (int)$r['finished'] - (int)$r['started']);
         if ((int)$r['failed'] > 0) {
             $s .= ', ' . $r['failed'] . ' unreadable';
         }

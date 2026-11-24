@@ -14,6 +14,9 @@
             background: t('Background job'),
             admin: t('“Hash now” on this page'),
             occ: t('occ nextsync:hash'),
+            'occ-delta': t('occ nextsync:hash (delta)'),
+            'occ-incremental': t('occ nextsync:hash (incremental)'),
+            'occ-full': t('occ nextsync:hash (full)'),
             upload: t('New upload'),
         }
         let running = false
