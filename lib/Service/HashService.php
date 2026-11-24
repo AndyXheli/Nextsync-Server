@@ -597,7 +597,7 @@ class HashService {
     }
 
     /** Where the file is on the server's disk, when it's on local storage. */
-    private function diskPath(string $storageId, string $internal): ?string {
+    public function diskPath(string $storageId, string $internal): ?string {
         if (str_starts_with($storageId, 'home::')) {
             $data = rtrim($this->systemConfig->getSystemValueString('datadirectory', ''), '/');
             return $data === '' ? null : $data . '/' . substr($storageId, 6) . '/' . $internal;

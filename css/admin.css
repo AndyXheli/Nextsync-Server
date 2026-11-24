@@ -172,3 +172,8 @@
 #nextsync-admin #ns-failed th:nth-child(3) { width: 34%; }
 #nextsync-admin #ns-failed th:nth-child(4) { width: 10%; }
 #nextsync-admin #ns-failed td { white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+#nextsync-admin .ns-why { margin-top: 8px; font-size: 13px; }
+#nextsync-admin .ns-why summary { font-weight: normal; color: var(--color-text-maxcontrast); padding: 0; }
+#nextsync-admin .ns-why ul { margin: 6px 0 4px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
+#nextsync-admin .ns-why b { font-weight: 600; }
+#nextsync-admin .ns-why p { margin: 4px 0 0; }

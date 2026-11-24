@@ -28,12 +28,16 @@ class StatusCommand extends Command {
 
     protected function configure(): void {
         $this->setName('nextsync:status')->setDescription('Show how many photos and videos have been hashed')
-            ->addOption('failed', null, InputOption::VALUE_NONE, 'List the files that could not be hashed: where they are and why');
+            ->addOption('failed', null, InputOption::VALUE_NONE, 'List the files that could not be hashed: where they are and why')
+            ->addOption('location', null, InputOption::VALUE_NONE, 'Explain the "No location" count: reasons, file types and a random sample to check by hand');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int {
         if ($input->getOption('failed')) {
             return $this->listFailed($output);
+        }
+        if ($input->getOption('location')) {
+            return $this->explainLocation($output);
         }
         $counts = $this->hashes->counts();
         $output->writeln('Hashed:  ' . $counts['hashed']);
@@ -72,6 +76,45 @@ class StatusCommand extends Command {
         foreach ($history as $r) {
             $output->writeln(sprintf('  %s  %-16s %s', date('Y-m-d H:i:s', (int)$r['finished']), $r['source'], self::summary($r)));
         }
+        return self::SUCCESS;
+    }
+
+    private function explainLocation(OutputInterface $output): int {
+        $loc = $this->location->get(true);
+        $total = max(1, $loc['total']);
+        $pct = static fn (int $n) => sprintf('%d (%.0f%%)', $n, 100 * $n / $total);
+        $output->writeln('Photos and videos: ' . $loc['total']);
+        $output->writeln('  With a location from Nextcloud (Photos app): ' . $pct($loc['gps']['nextcloud']));
+        $output->writeln('  With a location from NextSync\'s EXIF read:   ' . $pct($loc['gps']['exif']));
+        $output->writeln('  No location:                                 ' . $pct($loc['gps']['none']));
+        $nl = $loc['noLocation'] ?? null;
+        if ($nl === null || $loc['gps']['none'] === 0) {
+            return self::SUCCESS;
+        }
+        $output->writeln('');
+        $output->writeln('Why they have no location:');
+        $labels = [
+            'video' => 'Videos: GPS is not read from video files (by Nextcloud or NextSync), so these may have one',
+            'notRead' => 'Photos whose EXIF has not been read yet: run occ nextsync:delta, then check again',
+            'cameraNoGps' => 'Photos with camera EXIF (a date taken) but no GPS: taken with location turned off',
+            'noExif' => 'Images with no camera EXIF at all: screenshots, saved/downloaded or edited/exported images',
+        ];
+        foreach ($labels as $k => $label) {
+            $output->writeln(sprintf('  %8d  %s', $nl['why'][$k] ?? 0, $label));
+        }
+        $output->writeln('');
+        $output->writeln('By file type: ' . implode(', ', array_map(static fn ($e, $n) => ".$e $n", array_keys($nl['byExt']), $nl['byExt'])));
+        $output->writeln('');
+        $output->writeln('Random sample, to check by hand (exiftool shows any GPS the file really has):');
+        foreach ($nl['sample'] as $f) {
+            $disk = $this->hashes->diskPath($f['storage'] ?? '', $f['internal'] ?? '');
+            $output->writeln('  [' . $f['reason'] . '] ' . $f['user'] . ': ' . $f['path']);
+            if ($disk !== null) {
+                $output->writeln('      exiftool -GPSPosition -DateTimeOriginal ' . escapeshellarg($disk));
+            }
+        }
+        $output->writeln('');
+        $output->writeln('If exiftool shows a GPS position for a [cameraNoGps] or [noExif] file, NextSync missed it: please report the file type.');
         return self::SUCCESS;
     }
 

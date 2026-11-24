@@ -62,6 +62,11 @@
                     <h4><?php p($l->t('Location')); ?></h4>
                     <div class="ns-stack" id="ns-gps-bar"></div>
                     <ul class="ns-legend" id="ns-gps-legend"></ul>
+                    <details class="ns-why" id="ns-why-box" hidden>
+                        <summary><?php p($l->t('Why some have no location')); ?></summary>
+                        <ul id="ns-why"></ul>
+                        <p class="ns-muted"><?php p($l->t('occ nextsync:status --location lists a random sample with the commands to check each file by hand.')); ?></p>
+                    </details>
                 </div>
                 <div class="ns-cov">
                     <h4><?php p($l->t('Date taken')); ?></h4>

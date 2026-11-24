@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.8.7 - 2026-11-24
+- "No location" is explained. Each file without a location is counted under one reason:
+  - videos (GPS isn't read from video files);
+  - photos whose EXIF hasn't been read yet;
+  - photos taken with location off (camera date, no GPS);
+  - images with no camera data at all (screenshots, saved or edited images).
+- `occ nextsync:status --location` shows these reasons, the file types, and a random sample with an
+  `exiftool` command for each file so it can be checked by hand.
+- Admin page: "Why some have no location" under the Location bar.
+
 ## 1.8.6 - 2026-11-24
 - Fixed: the admin page failed to load in 1.8.5 (an apostrophe broke a text string in the
   page template).

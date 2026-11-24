@@ -48,13 +48,20 @@ class LocationStatsService {
         $cells = [];
         $users = [];
         $years = [];
+        // Why files have no location, so the number can be checked.
+        $why = ['video' => 0, 'notRead' => 0, 'cameraNoGps' => 0, 'noExif' => 0];
+        $byExt = [];
+        $sample = [];
+        $seen = 0;
 
         $qb = $this->db->getQueryBuilder();
-        $qb->select('h.fileid', 'h.user_id', 'h.exif_lat', 'h.exif_lon', 'h.exif_taken', 'f.mtime', 'm.mimetype', 'md.json')
+        $qb->select('h.fileid', 'h.user_id', 'h.exif_lat', 'h.exif_lon', 'h.exif_taken', 'h.exif_state', 'f.mtime', 'f.path', 'm.mimetype', 'md.json')
+            ->selectAlias('s.id', 'storage_id')
             ->from(HashService::TABLE, 'h')
             ->innerJoin('h', 'filecache', 'f', $qb->expr()->eq('f.fileid', 'h.fileid'))
             ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
             ->leftJoin('h', 'files_metadata', 'md', $qb->expr()->eq('md.file_id', 'h.fileid'))
+            ->leftJoin('f', 'storages', 's', $qb->expr()->eq('s.numeric_id', 'f.storage'))
             ->where($qb->expr()->neq('h.sha1', $qb->createNamedParameter('')))
             ->andWhere($qb->expr()->neq('h.user_id', $qb->createNamedParameter('')));
         $result = $qb->executeQuery();
@@ -81,6 +88,28 @@ class LocationStatsService {
                 $gps['exif']++;
             } else {
                 $gps['none']++;
+                $ext = strtolower(pathinfo((string)$row['path'], PATHINFO_EXTENSION)) ?: '(none)';
+                $byExt[$ext] = ($byExt[$ext] ?? 0) + 1;
+                if ($isVideo) {
+                    $reason = 'video';         // GPS isn't read from videos (by Nextcloud or NextSync)
+                } elseif ((int)$row['exif_state'] === 0) {
+                    $reason = 'notRead';       // EXIF not read yet (background job will)
+                } elseif ($row['exif_taken'] !== null || is_numeric($meta['photos-original_date_time']['value'] ?? null) && (int)$meta['photos-original_date_time']['value'] !== (int)$row['mtime']) {
+                    $reason = 'cameraNoGps';   // has camera EXIF (a date taken) but no GPS: location was off
+                } else {
+                    $reason = 'noExif';        // no camera EXIF at all: screenshots, downloads, edited/exported images
+                }
+                $why[$reason]++;
+                // Random sample to check by hand (reservoir sampling, 15 files).
+                $seen++;
+                $entry = ['fileId' => (int)$row['fileid'], 'user' => (string)$row['user_id'],
+                    'path' => substr((string)$row['path'], 6), 'reason' => $reason,
+                    'storage' => (string)($row['storage_id'] ?? ''), 'internal' => (string)$row['path']];
+                if (count($sample) < 15) {
+                    $sample[] = $entry;
+                } elseif (($j = random_int(0, $seen - 1)) < 15) {
+                    $sample[$j] = $entry;
+                }
             }
             if ($lat !== null) {
                 $users[$user]['gps']++;
@@ -146,6 +175,7 @@ class LocationStatsService {
             'gridSize' => self::GRID,
             'years' => $yearList,
             'users' => array_values($users),
+            'noLocation' => ['why' => $why, 'byExt' => (function (array $e) { arsort($e); return array_slice($e, 0, 12, true); })($byExt), 'sample' => $sample],
         ];
     }
 }

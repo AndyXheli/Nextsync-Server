@@ -210,6 +210,22 @@
                 [t('From EXIF (NextSync)'), loc.gps.exif, 'ns-sw-b'],
                 [t('No location'), loc.gps.none, 'ns-sw-n'],
             ], loc.total)
+            const nl = loc.noLocation
+            const why = $('#ns-why')
+            why.textContent = ''
+            if (nl && loc.gps.none > 0) {
+                ;[
+                    ['video', t('Videos: GPS isn’t read from video files, so these may have one')],
+                    ['notRead', t('Photos not read yet: the background job will read them')],
+                    ['cameraNoGps', t('Taken with location turned off (camera date, no GPS)')],
+                    ['noExif', t('No camera data at all: screenshots, saved or edited images')],
+                ].forEach(([k, label]) => {
+                    const n = nl.why[k] || 0
+                    if (!n) return
+                    const li = el('li'); li.appendChild(el('b', num(n))); li.appendChild(el('span', ' ' + label)); why.appendChild(li)
+                })
+            }
+            $('#ns-why-box').hidden = !why.children.length
             stack('#ns-date-bar', '#ns-date-legend', [
                 [t('From Nextcloud'), loc.date.nextcloud, 'ns-sw-a'],
                 [t('From EXIF (NextSync)'), loc.date.exif, 'ns-sw-b'],
