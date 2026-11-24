@@ -11,7 +11,7 @@ The phone only has to hash its own photos (once, cached) and compare.
 | Images being hashed | EXIF GPS and date taken read from the same pass and stored with the hash (fallback for the media feed) |
 | Upload with `OC-Checksum: SHA1:…` (NextSync) | fingerprint usable by the bulk check immediately; confirmed by the background job |
 | New upload / edit / copy through Nextcloud | queued and hashed in the background (never slows the upload) |
-| Existing library, files added by other apps, SMB, `files:scan` | backfilled every 5 min (~2 min of work per run), or all at once with `occ nextsync:hash` |
+| Existing library, files added by other apps, SMB, `files:scan` | backfilled every 5 min (~2 min of work per run), or all at once with `occ nextsync:delta` |
 | Deleted file | its hash is removed |
 | Previews, trash, versions, chunk uploads | ignored |
 
@@ -31,7 +31,7 @@ server, then:
 sudo unzip -q nextsync-<version>.zip -d /var/www/nextcloud/apps/    # or custom_apps/
 sudo chown -R www-data:www-data /var/www/nextcloud/apps/nextsync
 sudo -u www-data php occ app:enable nextsync
-sudo -u www-data php occ nextsync:hash                  # hash the existing library now (optional)
+sudo -u www-data php occ nextsync:delta                 # hash the existing library now (optional)
 sudo -u www-data php occ nextsync:status
 ```
 
@@ -57,8 +57,7 @@ sudo -u www-data php occ nextsync:status
 | `nextsync:full` | every photo and video, re-read and compared | checking everything is right; corrects any wrong hash |
 
 Stored hashes stay in use during a full check, so phones keep matching and only get changes for
-files whose hash actually changed. `occ nextsync:hash --mode=delta|full` does the same as the two
-commands. Files added straight to the server's disk (not through Nextcloud) need `occ files:scan`
+files whose hash actually changed. Files added straight to the server's disk (not through Nextcloud) need `occ files:scan`
 first so Nextcloud knows about them.
 
 ## Admin page

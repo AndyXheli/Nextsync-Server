@@ -6,9 +6,9 @@ namespace OCA\NextSync\Command;
 
 use OCA\NextSync\Service\HashService;
 
-/** occ nextsync:full - same as occ nextsync:hash --mode=full. */
+/** occ nextsync:full */
 class FullCommand extends HashCommand {
-    protected function fixedMode(): ?string {
+    protected function mode(): string {
         return HashService::MODE_FULL;
     }
 }

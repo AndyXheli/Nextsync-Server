@@ -14,14 +14,14 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * occ nextsync:hash - hash photos and videos now instead of waiting for the background job.
+ * Shared code for occ nextsync:delta and occ nextsync:full (not a command of its own).
  *
- *   --mode=delta   (default) new, changed, unconfirmed and EXIF-not-read files; same as the background job
- *   --mode=full    re-read every photo and video and correct anything that differs
- *   --user=<uid>   only that user's own files
- *   --dry-run      show what each mode would process, change nothing
+ *   delta  new, changed, unconfirmed and EXIF-not-read files; same as the background job
+ *   full   re-read every photo and video and correct anything that differs
+ *   --user=<uid>  only that user's own files
+ *   --dry-run     show what each mode would process, change nothing
  */
-class HashCommand extends Command {
+abstract class HashCommand extends Command {
     public function __construct(
         private HashService $hashes,
         private ActivityService $activity,
@@ -30,35 +30,21 @@ class HashCommand extends Command {
         parent::__construct();
     }
 
-    /** Subclasses (nextsync:delta, nextsync:full) return their mode; nextsync:hash takes --mode. */
-    protected function fixedMode(): ?string {
-        return null;
-    }
+    /** The mode this command runs: HashService::MODE_DELTA or MODE_FULL. */
+    abstract protected function mode(): string;
 
     protected function configure(): void {
-        $fixed = $this->fixedMode();
-        if ($fixed === null) {
-            $this->setName('nextsync:hash')
-                ->setDescription('Hash photos and videos now: delta (default) or full')
-                ->addOption('mode', 'm', InputOption::VALUE_REQUIRED,
-                    'delta: new, changed, unconfirmed or EXIF-not-read files (default, same as the background job); '
-                    . 'full: re-read every photo and video and correct any wrong hash', HashService::MODE_DELTA);
-        } else {
-            $this->setName('nextsync:' . $fixed)->setDescription($fixed === HashService::MODE_DELTA
-                ? 'Hash new and changed photos and videos now (same as the background job)'
-                : 'Re-read every photo and video and correct any wrong hash');
-        }
+        $mode = $this->mode();
+        $this->setName('nextsync:' . $mode)->setDescription($mode === HashService::MODE_DELTA
+            ? 'Hash new and changed photos and videos now (same as the background job)'
+            : 'Re-read every photo and video and correct any wrong hash');
         $this->addOption('user', 'u', InputOption::VALUE_REQUIRED, 'Only this user\'s own files')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'Show how many files each mode would process, change nothing')
             ->addOption('limit', 'l', InputOption::VALUE_REQUIRED, 'Stop after this many files (0 = all)', '0');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int {
-        $mode = $this->fixedMode() ?? strtolower((string)$input->getOption('mode'));
-        if (!in_array($mode, HashService::MODES, true)) {
-            $output->writeln('<error>--mode must be one of: ' . implode(', ', HashService::MODES) . '</error>');
-            return self::INVALID;
-        }
+        $mode = $this->mode();
         $user = $input->getOption('user');
         if ($user !== null) {
             $u = $this->userManager->get((string)$user);

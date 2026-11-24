@@ -14,7 +14,7 @@ use OCP\BackgroundJob\TimedJob;
 /**
  * Every 5 minutes, hash up to ~2 minutes' worth of photos/videos that have no hash yet or
  * changed outside Nextcloud (picked up by files:scan). Catches up the existing library
- * over time; run `occ nextsync:hash` to do it all at once.
+ * over time; run `occ nextsync:delta` to do it all at once.
  */
 class BackfillJob extends TimedJob {
     private const BATCH = 200;

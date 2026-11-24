@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.8.3 - 2026-11-24
+- Removed `occ nextsync:hash`; use `occ nextsync:delta` or `occ nextsync:full`.
+
 ## 1.8.2 - 2026-11-24
 - Simpler commands: `occ nextsync:delta` (new and changed files) and `occ nextsync:full` (re-read
   and verify everything). `nextsync:incremental` and the `--reset` option are removed: `delta`

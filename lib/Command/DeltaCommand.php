@@ -6,9 +6,9 @@ namespace OCA\NextSync\Command;
 
 use OCA\NextSync\Service\HashService;
 
-/** occ nextsync:delta - same as occ nextsync:hash --mode=delta. */
+/** occ nextsync:delta */
 class DeltaCommand extends HashCommand {
-    protected function fixedMode(): ?string {
+    protected function mode(): string {
         return HashService::MODE_DELTA;
     }
 }

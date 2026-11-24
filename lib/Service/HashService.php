@@ -201,7 +201,7 @@ class HashService {
         return ['hashed' => $hashed, 'failed' => $failed, 'unverified' => $unverified, 'exifPending' => $exifPending];
     }
 
-    /** Run modes for occ nextsync:hash. */
+    /** Run modes: occ nextsync:delta and occ nextsync:full. */
     public const MODE_DELTA = 'delta';
     public const MODE_FULL = 'full';
     public const MODES = [self::MODE_DELTA, self::MODE_FULL];
