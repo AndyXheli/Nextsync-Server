@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.6 - 2026-11-24
+- Fixed: the admin page failed to load in 1.8.5 (an apostrophe broke a text string in the
+  page template).
+- The build script checks every PHP file (templates included) and the admin page script for
+  syntax errors, and refuses to build if any fails.
+
 ## 1.8.5 - 2026-11-24
 - Only users' own folders are handled: photos and videos in each user's home storage (their
   `files/`). External storage, group folders and other shared storage are left out of hashing,

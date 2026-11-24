@@ -5,7 +5,7 @@
     <header class="ns-head">
         <div>
             <h2><?php p($l->t('NextSync photo hashes')); ?></h2>
-            <p class="ns-lede"><?php p($l->t('Fingerprints, locations and dates for every photo and video, so the NextSync apps know what is already backed up. Only files in each user's own folder are included (not external storage or group folders), and each user is only ever matched against their own files.')); ?></p>
+            <p class="ns-lede"><?php p($l->t('Fingerprints, locations and dates for every photo and video, so the NextSync apps know what is already backed up. Only files in each user\'s own folder are included (not external storage or group folders), and each user is only ever matched against their own files.')); ?></p>
         </div>
         <div class="ns-head-actions">
             <button id="ns-run" class="button primary"><?php p($l->t('Hash now')); ?></button>
