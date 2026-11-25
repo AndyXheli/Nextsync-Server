@@ -384,6 +384,7 @@
             renderUsers(s)
             renderActivity(s)
             renderDetails(s)
+            renderPlaceList(s.placeList)
             $('#ns-run').hidden = running
             $('#ns-stop').hidden = !running
             const checking = !!(s.fullCheck && s.fullCheck.active)
@@ -392,6 +393,13 @@
             $('#ns-full').hidden = checking
             $('#ns-full').disabled = running
             $('#ns-full-stop').hidden = !checking
+        }
+
+        function renderPlaceList(p) {
+            if (!p) return
+            $('#ns-places-info').textContent = p.count
+                ? t('Place list: {n} towns, from {d}.', { n: num(p.count), d: new Date(p.built * 1000).toLocaleDateString() })
+                : ''
         }
 
         function fail(err) {
@@ -447,9 +455,51 @@
             try { render(await call('location', 'POST')) } catch (e) { fail(e) }
             ev.target.disabled = false
         })
+        $('#ns-places').addEventListener('click', async (ev) => {
+            const msg = $('#ns-places-msg')
+            ev.target.disabled = true
+            msg.hidden = false
+            msg.textContent = t('Downloading and building the place list. This takes a minute…')
+            try {
+                const res = await fetch(url('places'), {
+                    method: 'POST',
+                    headers: { requesttoken: OC.requestToken, Accept: 'application/json' },
+                })
+                const body = await res.json().catch(() => ({}))
+                if (!res.ok) throw new Error(body.error || ('HTTP ' + res.status))
+                renderPlaceList(body.placeList)
+                msg.textContent = t('Place list updated: {n} towns. Recounting places…', { n: num(body.placeList.count) })
+                render(await call('location', 'POST'))
+                msg.textContent = t('Place list updated: {n} towns.', { n: num(body.placeList.count) })
+            } catch (e) {
+                msg.textContent = t('Could not update the place list: {e}', { e: e.message })
+            }
+            ev.target.disabled = false
+        })
         root.querySelectorAll('.ns-seg').forEach((b) => b.addEventListener('click', () => {
             mapView = b.dataset.view
-            root.querySelectorAll('.ns-seg').forEach((o) => o.setAttribute('aria-pressed', String(o === b)))
+            $('#ns-places').addEventListener('click', async (ev) => {
+            const msg = $('#ns-places-msg')
+            ev.target.disabled = true
+            msg.hidden = false
+            msg.textContent = t('Downloading and building the place list. This takes a minute…')
+            try {
+                const res = await fetch(url('places'), {
+                    method: 'POST',
+                    headers: { requesttoken: OC.requestToken, Accept: 'application/json' },
+                })
+                const body = await res.json().catch(() => ({}))
+                if (!res.ok) throw new Error(body.error || ('HTTP ' + res.status))
+                renderPlaceList(body.placeList)
+                msg.textContent = t('Place list updated: {n} towns. Recounting places…', { n: num(body.placeList.count) })
+                render(await call('location', 'POST'))
+                msg.textContent = t('Place list updated: {n} towns.', { n: num(body.placeList.count) })
+            } catch (e) {
+                msg.textContent = t('Could not update the place list: {e}', { e: e.message })
+            }
+            ev.target.disabled = false
+        })
+        root.querySelectorAll('.ns-seg').forEach((o) => o.setAttribute('aria-pressed', String(o === b)))
             if (last) renderMap(last.location)
         }))
 

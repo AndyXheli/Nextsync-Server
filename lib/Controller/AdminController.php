@@ -6,8 +6,10 @@ namespace OCA\NextSync\Controller;
 
 use OCA\NextSync\Service\FullCheckService;
 use OCA\NextSync\Service\HashService;
+use OCA\NextSync\Service\PlaceListService;
 use OCA\NextSync\Service\StatsService;
 use OCP\AppFramework\Controller;
+use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IRequest;
 
@@ -26,6 +28,7 @@ class AdminController extends Controller {
         private HashService $hashes,
         private StatsService $stats,
         private FullCheckService $fullCheck,
+        private PlaceListService $placeList,
     ) {
         parent::__construct($appName, $request);
     }
@@ -36,7 +39,21 @@ class AdminController extends Controller {
 
     /** Recompute the (cached) location statistics now. */
     public function refreshLocation(): DataResponse {
-        return new DataResponse($this->stats->all(true));
+        return new DataResponse($this->stats->all(true) + ['placeList' => $this->placeList->info()]);
+    }
+
+    /**
+     * "Update place list": download the public GeoNames town list and rebuild the local copy.
+     * Only that public file is downloaded; nothing is sent, and lookups stay on this server.
+     */
+    public function updatePlaces(): DataResponse {
+        try {
+            $this->placeList->update();
+        } catch (\RuntimeException $e) {
+            return new DataResponse(['error' => $e->getMessage()], Http::STATUS_BAD_GATEWAY);
+        }
+        // The page then calls "location" to recount place names: that new request picks up the new list.
+        return new DataResponse(['placeList' => $this->placeList->info()]);
     }
 
     /** One batch of work: a running full check first, otherwise new and changed files. */
@@ -66,6 +83,6 @@ class AdminController extends Controller {
     }
 
     private function snapshot(): array {
-        return $this->stats->all();
+        return $this->stats->all() + ['placeList' => $this->placeList->info()];
     }
 }

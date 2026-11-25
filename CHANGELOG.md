@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.11.0 - 2026-11-25
+- **Update place list** button on the admin page (Maintenance). It downloads the latest public
+  GeoNames town list (cities.json, about 17 MB) and rebuilds the offline place list on the server.
+  That download is the only network request the app makes, and nothing is sent: place lookups stay
+  on the server.
+- The updated list is kept in the app's folder in Nextcloud's data directory
+  (`appdata_<instanceid>/nextsync/places`), so it survives app upgrades. The newer of that list and
+  the one shipped with the app is used. The page shows the list's size and date.
+- After an update, place counts on the admin page are recounted. Phones get new place names for
+  files as they change; existing names are not re-sent.
+
 ## 1.10.1 - 2026-11-25
 - Fixed: the admin page's progress bar counted files waiting for a location/size read twice
   (once as hashed, once as waiting), so after upgrading to 1.10.0 it showed about twice the real

@@ -12,6 +12,7 @@ return [
         ['name' => 'admin#startFullCheck', 'url' => '/admin/full-check', 'verb' => 'POST'],
         ['name' => 'admin#stopFullCheck', 'url' => '/admin/full-check/stop', 'verb' => 'POST'],
         ['name' => 'admin#refreshLocation', 'url' => '/admin/location', 'verb' => 'POST'],
+        ['name' => 'admin#updatePlaces', 'url' => '/admin/places', 'verb' => 'POST'],
     ],
     'ocs' => [
         ['name' => 'hash#status', 'url' => '/api/v1/status', 'verb' => 'GET'],

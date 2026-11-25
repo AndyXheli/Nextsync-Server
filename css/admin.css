@@ -145,7 +145,10 @@
 }
 #nextsync-admin .ns-maint h3 { margin-bottom: 4px; }
 #nextsync-admin .ns-maint p { margin: 0; max-width: 70ch; font-size: 14px; }
-#nextsync-admin .ns-maint-actions { display: flex; gap: 8px; flex-wrap: wrap; flex: none; }
+#nextsync-admin .ns-maint-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; flex: 0 1 340px; }
+#nextsync-admin .ns-maint > div:first-child { flex: 1 1 0; min-width: 0; }
+#nextsync-admin .ns-maint p + p { margin-top: 8px; }
+#nextsync-admin .ns-maint .ns-places-msg { font-weight: 600; }
 
 /* Narrow screens */
 @media (max-width: 900px) {

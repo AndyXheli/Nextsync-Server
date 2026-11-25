@@ -174,4 +174,9 @@ disk + `files:scan`, a file replaced outside Nextcloud, deletes, the bulk check,
 ## Credits
 
 Place names: [GeoNames](https://www.geonames.org), CC BY 4.0 (see `data/README.md`).
+
+Place lookups are offline. To refresh the town list, use **Update place list** on the admin page:
+it downloads the public `cities.json` (GeoNames, about 17 MB) and rebuilds the list in
+`<datadirectory>/appdata_<instanceid>/nextsync/places`, which survives app upgrades. Nothing is
+sent from the server. `scripts/build-places.py cities.json` rebuilds the list shipped in `data/`.
 Map outlines: [Natural Earth](https://www.naturalearthdata.com), public domain.

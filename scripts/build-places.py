@@ -8,7 +8,7 @@ usage: scripts/build-places.py cities.json
 places.tsv rows are grouped by 1-degree map square; the index maps "lat,lon" squares to
 [byte offset, byte length], so a lookup only reads the squares around a point.
 """
-import json, math, sys, os
+import json, math, sys, os, time
 
 src = json.load(open(sys.argv[1], encoding='utf-8'))
 cells = {}
@@ -33,4 +33,7 @@ with open(os.path.join(out, 'places.tsv'), 'wb') as f:
         offset += len(blob)
 with open(os.path.join(out, 'places-index.json'), 'w') as f:
     json.dump(index, f, separators=(',', ':'))
+with open(os.path.join(out, 'places-meta.json'), 'w') as f:
+    json.dump({'count': sum(len(v) for v in cells.values()), 'built': int(time.time()),
+               'source': 'https://raw.githubusercontent.com/lutangar/cities.json/master/cities.json'}, f)
 print(f"{sum(len(v) for v in cells.values())} places in {len(cells)} squares, {offset} bytes")

@@ -24,8 +24,9 @@ class PlaceFinder {
     private array $memo = [];
     private string $dir;
 
-    public function __construct() {
-        $this->dir = dirname(__DIR__, 2) . '/data';
+    public function __construct(PlaceListService $list) {
+        // The shipped list, or a newer one downloaded with "Update place list".
+        $this->dir = $list->activeDir();
     }
 
     /** Name of the nearest town, or null. */
