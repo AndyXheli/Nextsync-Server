@@ -112,7 +112,7 @@
                 <div><dt><?php p($l->t('Hashed in the last hour / 24 hours')); ?></dt><dd id="ns-rate">–</dd></div>
                 <div><dt><?php p($l->t('Upload jobs queued')); ?></dt><dd data-k="uploadQueue">–</dd></div>
                 <div><dt><?php p($l->t('From uploads, confirming')); ?></dt><dd data-k="unverified">–</dd></div>
-                <div><dt><?php p($l->t('Images waiting for an EXIF read')); ?></dt><dd data-k="exifPending">–</dd></div>
+                <div><dt><?php p($l->t('Waiting for a location/date read')); ?></dt><dd data-k="exifPending">–</dd></div>
                 <div><dt><?php p($l->t('Media feed change log')); ?></dt><dd id="ns-feed">–</dd></div>
             </dl>
             <div class="ns-table-wrap">

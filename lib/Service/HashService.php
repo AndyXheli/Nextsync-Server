@@ -216,7 +216,10 @@ class HashService {
             ->innerJoin('h', 'filecache', 'f', $qb->expr()->eq('f.fileid', 'h.fileid'))
             ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
             ->where($qb->expr()->eq('h.exif_state', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)))
-            ->andWhere($qb->expr()->like('m.mimetype', $qb->createNamedParameter('image/%')))
+            ->andWhere($qb->expr()->orX(
+                $qb->expr()->like('m.mimetype', $qb->createNamedParameter('image/%')),
+                $qb->expr()->like('m.mimetype', $qb->createNamedParameter('video/%')),
+            ))
             ->andWhere($qb->expr()->neq('h.sha1', $qb->createNamedParameter('')));
         $exifPending = (int)$qb->executeQuery()->fetchOne();
 
@@ -261,10 +264,7 @@ class HashService {
             $qb->andWhere($qb->expr()->orX(
                 $qb->expr()->isNull('h.fileid'),
                 $qb->expr()->eq('h.verified', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)),
-                $qb->expr()->andX(
-                    $qb->expr()->eq('h.exif_state', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)),
-                    $qb->expr()->like('m.mimetype', $qb->createNamedParameter('image/%')),
-                ),
+                $qb->expr()->eq('h.exif_state', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)),
                 $qb->expr()->neq('h.mtime', 'f.mtime'),
                 $qb->expr()->neq('h.size', 'f.size'),
             ));
@@ -320,8 +320,9 @@ class HashService {
                     $this->writeChecksum($node, $row['sha1']);
                 }
                 if ($row['exif_state'] === 0 && $row['sha1'] !== '') {
-                    // Hashed before EXIF reading existed: read just the start of the file.
-                    $exif = str_starts_with($node->getMimetype(), 'image/') ? $this->readExif($node) : null;
+                    // Hashed before location/date reading existed: read only what's needed
+                    // (the start of an image, the metadata box of a video), not the whole file.
+                    $exif = $this->readLocation($node);
                     $this->store($fileId, $row['sha1'], $mtime, $size, $owner, true, $exif ?? ['lat' => null, 'lon' => null, 'taken' => null]);
                     $this->activity->tick($node->getPath(), 0, true);
                     return self::EXIF;
@@ -349,10 +350,10 @@ class HashService {
             }
             fclose($stream);
             $sha1 = hash_final($ctx);
-            // Images: GPS and date taken from EXIF. Videos: nothing to read (state still "done").
+            // GPS and date taken: images from EXIF (already in $head), videos from their metadata box.
             $exif = str_starts_with($node->getMimetype(), 'image/')
                 ? ExifReader::fromHead($head)
-                : ['lat' => null, 'lon' => null, 'taken' => null];
+                : ($this->readLocation($node) ?? ['lat' => null, 'lon' => null, 'taken' => null]);
         } catch (\Throwable $e) {
             $this->logger->info('NextSync: could not hash file ' . $fileId . ': ' . $e->getMessage(), ['app' => 'nextsync']);
             $this->store($fileId, '', $mtime, $size, $owner, true, null, 'read: ' . mb_substr($e->getMessage() ?: get_class($e), 0, 240));
@@ -390,6 +391,24 @@ class HashService {
             return; // already verified with this exact content
         }
         $this->store((int)$node->getId(), $sha1, (int)$node->getMTime(), (int)$node->getSize(), $where['owner'], false);
+    }
+
+    /** GPS and date taken: images from EXIF, videos (MP4/QuickTime) from their metadata box. */
+    private function readLocation(File $node): ?array {
+        if (str_starts_with($node->getMimetype(), 'video/')) {
+            try {
+                $stream = $node->fopen('r');
+                if ($stream === false) {
+                    return null;
+                }
+                $r = VideoMetaReader::fromStream($stream);
+                fclose($stream);
+                return $r;
+            } catch (\Throwable $e) {
+                return null;
+            }
+        }
+        return $this->readExif($node);
     }
 
     /** EXIF from the first bytes of the file only (no full read). */

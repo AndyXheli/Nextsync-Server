@@ -207,7 +207,7 @@
             renderMap(loc)
             stack('#ns-gps-bar', '#ns-gps-legend', [
                 [t('From Nextcloud'), loc.gps.nextcloud, 'ns-sw-a'],
-                [t('From EXIF (NextSync)'), loc.gps.exif, 'ns-sw-b'],
+                [t('Read by NextSync'), loc.gps.exif, 'ns-sw-b'],
                 [t('No location'), loc.gps.none, 'ns-sw-n'],
             ], loc.total)
             const nl = loc.noLocation
@@ -215,8 +215,8 @@
             why.textContent = ''
             if (nl && loc.gps.none > 0) {
                 ;[
-                    ['video', t('Videos: GPS isn’t read from video files, so these may have one')],
-                    ['notRead', t('Photos not read yet: the background job will read them')],
+                    ['notRead', t('Not read yet: the background job will read them')],
+                    ['video', t('Videos with no GPS recorded')],
                     ['cameraNoGps', t('Taken with location turned off (camera date, no GPS)')],
                     ['noExif', t('No camera data at all: screenshots, saved or edited images')],
                 ].forEach(([k, label]) => {
@@ -228,7 +228,7 @@
             $('#ns-why-box').hidden = !why.children.length
             stack('#ns-date-bar', '#ns-date-legend', [
                 [t('From Nextcloud'), loc.date.nextcloud, 'ns-sw-a'],
-                [t('From EXIF (NextSync)'), loc.date.exif, 'ns-sw-b'],
+                [t('Read by NextSync'), loc.date.exif, 'ns-sw-b'],
                 [t('File time only'), loc.date.fileTime + loc.date.none, 'ns-sw-n'],
             ], loc.total)
 

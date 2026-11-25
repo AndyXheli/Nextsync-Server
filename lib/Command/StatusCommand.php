@@ -42,7 +42,7 @@ class StatusCommand extends Command {
         $counts = $this->hashes->counts();
         $output->writeln('Hashed:  ' . $counts['hashed']);
         $output->writeln('Pending: ' . $this->hashes->pendingCount() . ' (includes ' . $counts['unverified'] . ' from uploads, usable now, waiting to be confirmed, and '
-            . $counts['exifPending'] . ' already-hashed images waiting for an EXIF read)');
+            . $counts['exifPending'] . ' already-hashed photos and videos waiting for a location/date read)');
         $output->writeln('Failed:  ' . $counts['failed'] . ' (unreadable; retried when the file changes)');
         $output->writeln('');
 
@@ -85,7 +85,7 @@ class StatusCommand extends Command {
         $pct = static fn (int $n) => sprintf('%d (%.0f%%)', $n, 100 * $n / $total);
         $output->writeln('Photos and videos: ' . $loc['total']);
         $output->writeln('  With a location from Nextcloud (Photos app): ' . $pct($loc['gps']['nextcloud']));
-        $output->writeln('  With a location from NextSync\'s EXIF read:   ' . $pct($loc['gps']['exif']));
+        $output->writeln('  With a location read by NextSync:            ' . $pct($loc['gps']['exif']));
         $output->writeln('  No location:                                 ' . $pct($loc['gps']['none']));
         $nl = $loc['noLocation'] ?? null;
         if ($nl === null || $loc['gps']['none'] === 0) {
@@ -94,8 +94,8 @@ class StatusCommand extends Command {
         $output->writeln('');
         $output->writeln('Why they have no location:');
         $labels = [
-            'video' => 'Videos: GPS is not read from video files (by Nextcloud or NextSync), so these may have one',
-            'notRead' => 'Photos whose EXIF has not been read yet: run occ nextsync:delta, then check again',
+            'notRead' => 'Photos and videos not read yet: run occ nextsync:delta, then check again',
+            'video' => 'Videos with no GPS recorded (location off, or not filmed with a phone)',
             'cameraNoGps' => 'Photos with camera EXIF (a date taken) but no GPS: taken with location turned off',
             'noExif' => 'Images with no camera EXIF at all: screenshots, saved/downloaded or edited/exported images',
         ];

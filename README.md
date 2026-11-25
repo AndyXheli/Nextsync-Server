@@ -12,7 +12,7 @@ is hashed once, as its owner's file.
 
 | | |
 |---|---|
-| Images being hashed | EXIF GPS and date taken read from the same pass and stored with the hash (fallback for the media feed) |
+| Photos and videos being hashed | GPS and date taken read and stored with the hash: photos from EXIF, videos from their MP4/QuickTime metadata (iPhone, Android `©xyz`, 3GPP `loci`) |
 | Upload with `OC-Checksum: SHA1:…` (NextSync) | fingerprint usable by the bulk check immediately; confirmed by the background job |
 | New upload / edit / copy through Nextcloud | queued and hashed in the background (never slows the upload) |
 | Existing library, files added by other apps, SMB, `files:scan` | backfilled every 5 min (~2 min of work per run), or all at once with `occ nextsync:delta` |

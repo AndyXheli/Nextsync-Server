@@ -90,10 +90,10 @@ class LocationStatsService {
                 $gps['none']++;
                 $ext = strtolower(pathinfo((string)$row['path'], PATHINFO_EXTENSION)) ?: '(none)';
                 $byExt[$ext] = ($byExt[$ext] ?? 0) + 1;
-                if ($isVideo) {
-                    $reason = 'video';         // GPS isn't read from videos (by Nextcloud or NextSync)
-                } elseif ((int)$row['exif_state'] === 0) {
-                    $reason = 'notRead';       // EXIF not read yet (background job will)
+                if ((int)$row['exif_state'] === 0) {
+                    $reason = 'notRead';       // location/date not read yet (background job will)
+                } elseif ($isVideo) {
+                    $reason = 'video';         // video read, but it has no GPS recorded
                 } elseif ($row['exif_taken'] !== null || is_numeric($meta['photos-original_date_time']['value'] ?? null) && (int)$meta['photos-original_date_time']['value'] !== (int)$row['mtime']) {
                     $reason = 'cameraNoGps';   // has camera EXIF (a date taken) but no GPS: location was off
                 } else {

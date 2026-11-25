@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.9.0 - 2026-11-25
+- **Videos get their location and date taken.** NextSync reads the metadata phones store in MP4
+  and QuickTime videos (.mov, .mp4, .m4v, .3gp):
+  - iPhone: `com.apple.quicktime.location.ISO6709` and `creationdate` (with time zone);
+  - Android and older iPhones: `©xyz`;
+  - other cameras and apps: 3GPP `loci`;
+  - date fallback: the video's recorded creation time.
+  Only the video's metadata box is read, not the video itself, whether it sits at the start or
+  the end of the file.
+- After upgrading, every already-hashed video is read once in the background (or with
+  `occ nextsync:delta`). Each video found with a location or date reaches phones as a change.
+- "No location" reasons: videos waiting to be read count as "not read yet"; "Videos with no GPS
+  recorded" now means videos that were read and really have none.
+- The legend says "Read by NextSync" (photos and videos) instead of "From EXIF (NextSync)".
+
 ## 1.8.7 - 2026-11-24
 - "No location" is explained. Each file without a location is counted under one reason:
   - videos (GPS isn't read from video files);
