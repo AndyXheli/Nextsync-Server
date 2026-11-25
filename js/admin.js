@@ -115,10 +115,14 @@
                 $('.ns-bar').style.width = p + '%'
                 $('#ns-progress-text').textContent = t('{p}% checked, {d} of {n}', { p, d: num(fc.done), n: num(fc.total) })
             } else {
-                const total = s.hashed + s.pending
-                const p = total === 0 ? 100 : Math.floor((s.hashed / total) * 100)
+                // Each file counted once: "waiting" covers both hashing and the location/size read.
+                const total = Math.max(s.mediaTotal || 0, s.pending)
+                const done = Math.max(0, total - s.pending)
+                const p = total === 0 ? 100 : Math.floor((done / total) * 100)
                 $('.ns-bar').style.width = p + '%'
-                $('#ns-progress-text').textContent = t('{p}% hashed, {h} of {total}', { p, h: num(s.hashed), total: num(total) })
+                $('#ns-progress-text').textContent = s.pending > 0
+                    ? t('{p}% up to date, {w} of {total} waiting', { p, w: num(s.pending), total: num(total) })
+                    : t('All {total} up to date', { total: num(total) })
             }
         }
 

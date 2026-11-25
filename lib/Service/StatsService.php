@@ -34,6 +34,8 @@ class StatsService {
             'failed' => $counts['failed'],
             'unverified' => $counts['unverified'],
             'pending' => $this->hashes->pendingCount(),
+            // Every photo/video in users' own folders, each counted once (for the progress bar).
+            'mediaTotal' => $this->hashes->countForRun(HashService::MODE_FULL),
             'photos' => $byType['photos'],
             'videos' => $byType['videos'],
             'bytes' => $byType['bytes'],

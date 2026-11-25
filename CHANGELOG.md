@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.1 - 2026-11-25
+- Fixed: the admin page's progress bar counted files waiting for a location/size read twice
+  (once as hashed, once as waiting), so after upgrading to 1.10.0 it showed about twice the real
+  number of files. It now counts each file once: "X% up to date, N of TOTAL waiting".
+
 ## 1.10.0 - 2026-11-25
 - **NextSync reads everything itself.** It no longer uses the Photos app's data: location, date
   taken, size, place name and Live Photo pairing all come from NextSync's own reading of the files,
