@@ -165,13 +165,13 @@
             <h3><?php p($l->t('Maintenance')); ?></h3>
             <p class="ns-muted"><?php p($l->t('Retry files that could not be read, or check everything: every photo and video is read again and any wrong hash is corrected. Stored hashes stay in use while it runs, and it carries on in the background if you leave this page.')); ?></p>
             <p class="ns-muted"><?php p($l->t('Place names are looked up on this server. “Update place list” downloads the latest public town list from GeoNames (about 17 MB); nothing about your users or their photos is sent.')); ?></p>
-            <p id="ns-places-msg" class="ns-places-msg" role="status" hidden></p>
         </div>
         <div class="ns-maint-actions">
             <button id="ns-retry" class="button"><?php p($l->t('Retry unreadable files')); ?></button>
             <button id="ns-full" class="button"><?php p($l->t('Check everything')); ?></button>
             <button id="ns-full-stop" class="button" hidden><?php p($l->t('Stop the check')); ?></button>
-            <button id="ns-places" class="button"><?php p($l->t('Update place list')); ?></button>
+            <button id="ns-places-update" class="button"><?php p($l->t('Update place list')); ?></button>
+            <p id="ns-places-msg" class="ns-places-msg" role="status" aria-live="polite" hidden></p>
         </div>
     </footer>
 </div>

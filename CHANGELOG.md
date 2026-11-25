@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.11.1 - 2026-11-25
+- Fixed: "Update place list" did nothing when clicked. The button shared its id with the
+  Top places list, so the click was wired to the list instead.
+- While it runs, the button shows "Updating… N s" and a status line under the buttons says what is
+  happening; when it finishes, the line turns green (or red, with the reason) and a Nextcloud
+  notification pops up. If it fails, the current list stays in use.
+- The download gives up after 20 seconds if the server cannot connect, instead of hanging.
+
 ## 1.11.0 - 2026-11-25
 - **Update place list** button on the admin page (Maintenance). It downloads the latest public
   GeoNames town list (cities.json, about 17 MB) and rebuilds the offline place list on the server.

@@ -455,51 +455,55 @@
             try { render(await call('location', 'POST')) } catch (e) { fail(e) }
             ev.target.disabled = false
         })
-        $('#ns-places').addEventListener('click', async (ev) => {
+        $('#ns-places-update').addEventListener('click', async () => {
+            const btn = $('#ns-places-update')
             const msg = $('#ns-places-msg')
-            ev.target.disabled = true
-            msg.hidden = false
-            msg.textContent = t('Downloading and building the place list. This takes a minute…')
+            const label = btn.textContent
+            const started = Date.now()
+            const say = (text, kind) => {
+                msg.hidden = false
+                msg.textContent = text
+                msg.dataset.kind = kind || ''
+            }
+            const tick = () => {
+                const s = Math.round((Date.now() - started) / 1000)
+                btn.textContent = t('Updating… {s} s', { s })
+            }
+            btn.disabled = true
+            btn.classList.add('ns-working')
+            tick()
+            const clock = setInterval(tick, 1000)
+            say(t('Downloading the GeoNames town list (about 17 MB) and rebuilding it on the server. This usually takes under a minute.'), 'busy')
+            const toast = (text, ok) => {
+                if (window.OC && OC.Notification && OC.Notification.showTemporary) OC.Notification.showTemporary(text, { type: ok ? 'success' : 'error' })
+            }
             try {
                 const res = await fetch(url('places'), {
                     method: 'POST',
                     headers: { requesttoken: OC.requestToken, Accept: 'application/json' },
                 })
                 const body = await res.json().catch(() => ({}))
-                if (!res.ok) throw new Error(body.error || ('HTTP ' + res.status))
+                if (!res.ok || !body.placeList) throw new Error(body.error || t('the server answered HTTP {s}', { s: res.status }))
                 renderPlaceList(body.placeList)
-                msg.textContent = t('Place list updated: {n} towns. Recounting places…', { n: num(body.placeList.count) })
+                say(t('List updated: {n} towns. Recounting place names…', { n: num(body.placeList.count) }), 'busy')
                 render(await call('location', 'POST'))
-                msg.textContent = t('Place list updated: {n} towns.', { n: num(body.placeList.count) })
+                const done = t('Place list updated: {n} towns, {d}.', { n: num(body.placeList.count), d: new Date(body.placeList.built * 1000).toLocaleString() })
+                say(done, 'ok')
+                toast(done, true)
             } catch (e) {
-                msg.textContent = t('Could not update the place list: {e}', { e: e.message })
+                const err = t('Could not update the place list: {e}. The current list is still in use.', { e: e.message })
+                say(err, 'error')
+                toast(err, false)
+            } finally {
+                clearInterval(clock)
+                btn.textContent = label
+                btn.disabled = false
+                btn.classList.remove('ns-working')
             }
-            ev.target.disabled = false
         })
         root.querySelectorAll('.ns-seg').forEach((b) => b.addEventListener('click', () => {
             mapView = b.dataset.view
-            $('#ns-places').addEventListener('click', async (ev) => {
-            const msg = $('#ns-places-msg')
-            ev.target.disabled = true
-            msg.hidden = false
-            msg.textContent = t('Downloading and building the place list. This takes a minute…')
-            try {
-                const res = await fetch(url('places'), {
-                    method: 'POST',
-                    headers: { requesttoken: OC.requestToken, Accept: 'application/json' },
-                })
-                const body = await res.json().catch(() => ({}))
-                if (!res.ok) throw new Error(body.error || ('HTTP ' + res.status))
-                renderPlaceList(body.placeList)
-                msg.textContent = t('Place list updated: {n} towns. Recounting places…', { n: num(body.placeList.count) })
-                render(await call('location', 'POST'))
-                msg.textContent = t('Place list updated: {n} towns.', { n: num(body.placeList.count) })
-            } catch (e) {
-                msg.textContent = t('Could not update the place list: {e}', { e: e.message })
-            }
-            ev.target.disabled = false
-        })
-        root.querySelectorAll('.ns-seg').forEach((o) => o.setAttribute('aria-pressed', String(o === b)))
+            root.querySelectorAll('.ns-seg').forEach((o) => o.setAttribute('aria-pressed', String(o === b)))
             if (last) renderMap(last.location)
         }))
 

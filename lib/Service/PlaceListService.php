@@ -78,7 +78,7 @@ class PlaceListService {
             throw new \RuntimeException('Could not create a temporary file.');
         }
         try {
-            $this->clients->newClient()->get(self::SOURCE_URL, ['sink' => $tmp, 'timeout' => 300]);
+            $this->clients->newClient()->get(self::SOURCE_URL, ['sink' => $tmp, 'timeout' => 300, 'connect_timeout' => 20]);
         } catch (\Throwable $e) {
             @unlink($tmp);
             throw new \RuntimeException('Download failed: ' . $e->getMessage());

@@ -148,7 +148,20 @@
 #nextsync-admin .ns-maint-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; flex: 0 1 340px; }
 #nextsync-admin .ns-maint > div:first-child { flex: 1 1 0; min-width: 0; }
 #nextsync-admin .ns-maint p + p { margin-top: 8px; }
-#nextsync-admin .ns-maint .ns-places-msg { font-weight: 600; }
+#nextsync-admin .ns-maint .ns-places-msg {
+    flex-basis: 100%; margin: 4px 0 0; padding: 8px 10px; border-radius: 6px;
+    font-size: 13px; background: var(--color-background-dark);
+}
+#nextsync-admin .ns-places-msg[data-kind="ok"] { background: var(--color-success, #2d7b41); color: #fff; }
+#nextsync-admin .ns-places-msg[data-kind="error"] { background: var(--color-error, #c9302c); color: #fff; }
+#nextsync-admin .ns-places-msg[data-kind="busy"]::before {
+    content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; vertical-align: -1px;
+    border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+    animation: ns-spin .8s linear infinite;
+}
+#nextsync-admin .ns-working { cursor: progress; }
+@keyframes ns-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #nextsync-admin .ns-places-msg[data-kind="busy"]::before { animation: none; } }
 
 /* Narrow screens */
 @media (max-width: 900px) {
