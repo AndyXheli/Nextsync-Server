@@ -8,12 +8,10 @@ use OCP\IAppConfig;
 use OCP\IDBConnection;
 
 /**
- * Location and date-taken statistics for the admin page: where each hashed photo/video's GPS and
- * date come from (Nextcloud's metadata, our EXIF read, or nowhere), top places, a coarse map
- * grid, and per-user coverage.
- *
- * Nextcloud keeps GPS inside a JSON blob per file, so this is one pass over the metadata; the
- * result is cached in app config for CACHE_SECONDS.
+ * Location and date-taken statistics for the admin page, from NextSync's own reading of every
+ * photo and video: how many have a location and a date, why the rest don't, top places (offline
+ * GeoNames lookup), a coarse map grid and per-user coverage. One pass over our table, cached in
+ * app config for CACHE_SECONDS.
  */
 class LocationStatsService {
     public const CACHE_SECONDS = 600;
@@ -25,6 +23,7 @@ class LocationStatsService {
     public function __construct(
         private IDBConnection $db,
         private IAppConfig $config,
+        private PlaceFinder $places,
     ) {
     }
 
@@ -41,8 +40,9 @@ class LocationStatsService {
     }
 
     private function compute(): array {
-        $gps = ['nextcloud' => 0, 'exif' => 0, 'none' => 0];
-        $date = ['nextcloud' => 0, 'exif' => 0, 'fileTime' => 0, 'none' => 0];
+        // Everything is NextSync's own reading of the files.
+        $gps = ['found' => 0, 'none' => 0];
+        $date = ['found' => 0, 'none' => 0];
         $byType = ['images' => ['total' => 0, 'gps' => 0], 'videos' => ['total' => 0, 'gps' => 0]];
         $places = [];
         $cells = [];
@@ -55,37 +55,26 @@ class LocationStatsService {
         $seen = 0;
 
         $qb = $this->db->getQueryBuilder();
-        $qb->select('h.fileid', 'h.user_id', 'h.exif_lat', 'h.exif_lon', 'h.exif_taken', 'h.exif_state', 'f.mtime', 'f.path', 'm.mimetype', 'md.json')
+        $qb->select('h.fileid', 'h.user_id', 'h.exif_lat', 'h.exif_lon', 'h.exif_taken', 'h.exif_state', 'f.mtime', 'f.path', 'm.mimetype')
             ->selectAlias('s.id', 'storage_id')
             ->from(HashService::TABLE, 'h')
             ->innerJoin('h', 'filecache', 'f', $qb->expr()->eq('f.fileid', 'h.fileid'))
             ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
-            ->leftJoin('h', 'files_metadata', 'md', $qb->expr()->eq('md.file_id', 'h.fileid'))
             ->leftJoin('f', 'storages', 's', $qb->expr()->eq('s.numeric_id', 'f.storage'))
             ->where($qb->expr()->neq('h.sha1', $qb->createNamedParameter('')))
             ->andWhere($qb->expr()->neq('h.user_id', $qb->createNamedParameter('')));
         $result = $qb->executeQuery();
         while (($row = $result->fetch()) !== false) {
-            $meta = [];
-            if (is_string($row['json']) && $row['json'] !== '' && str_contains($row['json'], 'photos-')) {
-                $meta = json_decode($row['json'], true) ?: [];
-            }
             $isVideo = str_starts_with((string)$row['mimetype'], 'video/');
             $user = (string)$row['user_id'];
             $users[$user] ??= ['user' => $user, 'total' => 0, 'gps' => 0, 'date' => 0];
             $users[$user]['total']++;
             $byType[$isVideo ? 'videos' : 'images']['total']++;
 
-            // GPS: Nextcloud first, then ours
             $lat = $lon = null;
-            $g = $meta['photos-gps']['value'] ?? null;
-            if (is_array($g) && is_numeric($g['latitude'] ?? null) && is_numeric($g['longitude'] ?? null)
-                && !((float)$g['latitude'] == 0.0 && (float)$g['longitude'] == 0.0)) {
-                [$lat, $lon] = [(float)$g['latitude'], (float)$g['longitude']];
-                $gps['nextcloud']++;
-            } elseif ($row['exif_lat'] !== null && $row['exif_lon'] !== null) {
+            if ($row['exif_lat'] !== null && $row['exif_lon'] !== null) {
                 [$lat, $lon] = [(float)$row['exif_lat'], (float)$row['exif_lon']];
-                $gps['exif']++;
+                $gps['found']++;
             } else {
                 $gps['none']++;
                 $ext = strtolower(pathinfo((string)$row['path'], PATHINFO_EXTENSION)) ?: '(none)';
@@ -94,7 +83,7 @@ class LocationStatsService {
                     $reason = 'notRead';       // location/date not read yet (background job will)
                 } elseif ($isVideo) {
                     $reason = 'video';         // video read, but it has no GPS recorded
-                } elseif ($row['exif_taken'] !== null || is_numeric($meta['photos-original_date_time']['value'] ?? null) && (int)$meta['photos-original_date_time']['value'] !== (int)$row['mtime']) {
+                } elseif ($row['exif_taken'] !== null) {
                     $reason = 'cameraNoGps';   // has camera EXIF (a date taken) but no GPS: location was off
                 } else {
                     $reason = 'noExif';        // no camera EXIF at all: screenshots, downloads, edited/exported images
@@ -118,28 +107,16 @@ class LocationStatsService {
                 $cells[$key] = ($cells[$key] ?? 0) + 1;
             }
 
-            // Date taken: a real Nextcloud date, else ours, else only the file time
-            $nc = $meta['photos-original_date_time']['value'] ?? null;
-            $taken = null;
-            if (is_numeric($nc) && (int)$nc !== (int)$row['mtime']) {
-                $date['nextcloud']++;
-                $taken = (int)$nc;
-            } elseif ($row['exif_taken'] !== null) {
-                $date['exif']++;
-                $taken = (int)$row['exif_taken'];
-            } elseif (is_numeric($nc)) {
-                $date['fileTime']++;
-            } else {
-                $date['none']++;
-            }
+            $taken = $row['exif_taken'] === null ? null : (int)$row['exif_taken'];
+            $date[$taken === null ? 'none' : 'found']++;
             if ($taken !== null) {
                 $users[$user]['date']++;
                 $y = (int)gmdate('Y', $taken);
                 $years[$y] = ($years[$y] ?? 0) + 1;
             }
 
-            $place = $meta['photos-place']['value'] ?? null;
-            if (is_string($place) && $place !== '') {
+            $place = $lat === null ? null : $this->places->find($lat, $lon);
+            if ($place !== null) {
                 $places[$place] = ($places[$place] ?? 0) + 1;
             }
         }

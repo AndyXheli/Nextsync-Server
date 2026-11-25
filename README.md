@@ -12,7 +12,7 @@ is hashed once, as its owner's file.
 
 | | |
 |---|---|
-| Photos and videos being hashed | GPS and date taken read and stored with the hash: photos from EXIF, videos from their MP4/QuickTime metadata (iPhone, Android `©xyz`, 3GPP `loci`) |
+| Photos and videos being hashed | location, date taken and size read and stored with the hash: photos from EXIF and their image data, videos from their MP4/QuickTime metadata (iPhone, Android `©xyz`, 3GPP `loci`). Nothing comes from the Photos app. |
 | Upload with `OC-Checksum: SHA1:…` (NextSync) | fingerprint usable by the bulk check immediately; confirmed by the background job |
 | New upload / edit / copy through Nextcloud | queued and hashed in the background (never slows the upload) |
 | Existing library, files added by other apps, SMB, `files:scan` | backfilled every 5 min (~2 min of work per run), or all at once with `occ nextsync:delta` |
@@ -115,15 +115,15 @@ Accept: application/json
 
 Item fields: `fileId`, `path`, `size`, `mtime`, `etag`, `mime`, `sha1` (null until hashed; it then
 arrives as a change), `taken`, `lat`, `lon`, `place`, `width`, `height`, `livePhotoPeer`. The
-metadata fields come from Nextcloud's file metadata (`photos-original_date_time`, `photos-gps`,
-`photos-place`, `photos-size` from the Photos app; `files-live-photo` from core) and are `null`
-when not present.
+fields come from NextSync's own reading of each file (no Photos app needed) and are `null` when
+not present: `taken`, `lat`/`lon`, `width`/`height` from the file; `place` is the nearest town
+within 50 km from a built-in GeoNames list; `livePhotoPeer` pairs a photo and a video with the
+same base name in the same folder.
 
-`taken` and `lat`/`lon` fall back to the server's own EXIF read (made while hashing) when
-Nextcloud's metadata is missing, or when Nextcloud's date equals the file's mtime (the Photos app's
-fallback when it can't read a date). The EXIF date uses the photo's time-zone offset when it has
-one, else UTC. When GPS or a date is first found for a file, it comes through the feed as a change.
-After an upgrade to 1.6.0, already-hashed images get a one-time EXIF read by the background job.
+Everything is read by NextSync while hashing (no Photos app needed). Photo dates use the photo's
+time-zone offset when it has one, else UTC; video dates use the iPhone's local time when present,
+else the recorded creation time. When a location, date or size is found or changes, the file comes
+through the feed as a change. After an upgrade, existing files get a one-time background read.
 
 **Strictly per user:** only files in the user's own storage are listed, the same as the hash check.
 
@@ -170,3 +170,8 @@ Content-Type: application/json
 On a fresh Nextcloud 31 (SQLite): WebDAV uploads without `OC-Checksum`, files copied straight to
 disk + `files:scan`, a file replaced outside Nextcloud, deletes, the bulk check, a second user
 (sees nothing of the first user's files), and the capability. Every stored hash matched `sha1sum`.
+
+## Credits
+
+Place names: [GeoNames](https://www.geonames.org), CC BY 4.0 (see `data/README.md`).
+Map outlines: [Natural Earth](https://www.naturalearthdata.com), public domain.

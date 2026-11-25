@@ -58,9 +58,8 @@ class StatusCommand extends Command {
                 $fc['stopped'] ? 'stopped' : 'finished', self::when($fc['finished']), $fc['done'], $fc['total'], $fc['corrected']));
         }
         $loc = $this->location->get(true);
-        $output->writeln(sprintf('Location:            %d of %d with GPS (%d from Nextcloud, %d from EXIF), %d with a date taken, %d places',
-            $loc['gps']['nextcloud'] + $loc['gps']['exif'], $loc['total'], $loc['gps']['nextcloud'], $loc['gps']['exif'],
-            $loc['date']['nextcloud'] + $loc['date']['exif'], $loc['placeCount']));
+        $output->writeln(sprintf('Location:            %d of %d with a location, %d with a date taken, %d places',
+            $loc['gps']['found'], $loc['total'], $loc['date']['found'], $loc['placeCount']));
         $feed = $this->changes->stats();
         $output->writeln('Media feed log:      ' . $feed['entries'] . ' changes kept, oldest ' . self::when($feed['oldest']) . ' (30-day retention)');
         if ($a['now'] !== null) {
@@ -84,9 +83,8 @@ class StatusCommand extends Command {
         $total = max(1, $loc['total']);
         $pct = static fn (int $n) => sprintf('%d (%.0f%%)', $n, 100 * $n / $total);
         $output->writeln('Photos and videos: ' . $loc['total']);
-        $output->writeln('  With a location from Nextcloud (Photos app): ' . $pct($loc['gps']['nextcloud']));
-        $output->writeln('  With a location read by NextSync:            ' . $pct($loc['gps']['exif']));
-        $output->writeln('  No location:                                 ' . $pct($loc['gps']['none']));
+        $output->writeln('  With a location: ' . $pct($loc['gps']['found']));
+        $output->writeln('  No location:     ' . $pct($loc['gps']['none']));
         $nl = $loc['noLocation'] ?? null;
         if ($nl === null || $loc['gps']['none'] === 0) {
             return self::SUCCESS;

@@ -13,6 +13,6 @@ if command -v node >/dev/null; then node --check js/admin.js || fail=1; fi
 
 version=$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' appinfo/info.xml)
 rm -rf build && mkdir -p build/nextsync
-cp -r appinfo lib templates js css img README.md CHANGELOG.md build/nextsync/
+cp -r appinfo lib templates js css img data README.md CHANGELOG.md build/nextsync/
 (cd build && zip -qr "nextsync-$version.zip" nextsync)
 echo "build/nextsync-$version.zip"

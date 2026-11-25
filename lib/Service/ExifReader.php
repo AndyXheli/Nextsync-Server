@@ -15,11 +15,15 @@ class ExifReader {
     /** How much of the start of the file to keep for EXIF. JPEG EXIF is in the first 64 KB; HEIC usually early too. */
     public const HEAD_BYTES = 2 * 1024 * 1024;
 
-    /** @return array{lat:?float, lon:?float, taken:?int} */
+    /** @return array{lat:?float, lon:?float, taken:?int, width:?int, height:?int} */
     public static function fromHead(string $head): array {
-        $none = ['lat' => null, 'lon' => null, 'taken' => null];
-        if ($head === '' || !function_exists('exif_read_data')) {
+        $none = ['lat' => null, 'lon' => null, 'taken' => null, 'width' => null, 'height' => null];
+        if ($head === '') {
             return $none;
+        }
+        [$w, $h] = self::size($head);
+        if (!function_exists('exif_read_data')) {
+            return ['width' => $w, 'height' => $h] + $none;
         }
         $data = null;
         // JPEG (FFD8) and TIFF-based files can be read as they are.
@@ -33,10 +37,43 @@ class ExifReader {
             }
         }
         if (!is_array($data)) {
-            return $none;
+            return ['width' => $w, 'height' => $h] + $none;
+        }
+        // EXIF orientation 5-8 means the picture is shown rotated 90 degrees: report it as seen.
+        $orientation = (int)($data['Orientation'] ?? $data['IFD0']['Orientation'] ?? 1);
+        if ($w !== null && $orientation >= 5 && $orientation <= 8) {
+            [$w, $h] = [$h, $w];
         }
         [$lat, $lon] = self::gps($data);
-        return ['lat' => $lat, 'lon' => $lon, 'taken' => self::taken($data)];
+        return ['lat' => $lat, 'lon' => $lon, 'taken' => self::taken($data), 'width' => $w, 'height' => $h];
+    }
+
+    /**
+     * Pixel size from the start of the file: PHP's reader for JPEG/PNG/GIF/WebP/BMP/TIFF,
+     * the largest "ispe" (image spatial extent) record for HEIC/HEIF/AVIF.
+     * @return array{0:?int, 1:?int}
+     */
+    public static function size(string $head): array {
+        if (function_exists('getimagesizefromstring')) {
+            $info = @getimagesizefromstring($head);
+            if (is_array($info) && ($info[0] ?? 0) > 0 && ($info[1] ?? 0) > 0) {
+                return [(int)$info[0], (int)$info[1]];
+            }
+        }
+        $best = [null, null];
+        $area = 0;
+        $p = 0;
+        while (($p = strpos($head, 'ispe', $p)) !== false) {
+            if ($p >= 4 && $p + 16 <= strlen($head)) {
+                $vals = unpack('Nw/Nh', substr($head, $p + 8, 8));
+                if ($vals['w'] > 0 && $vals['h'] > 0 && $vals['w'] < 100000 && $vals['h'] < 100000 && $vals['w'] * $vals['h'] > $area) {
+                    $area = $vals['w'] * $vals['h'];
+                    $best = [$vals['w'], $vals['h']];
+                }
+            }
+            $p += 4;
+        }
+        return $best;
     }
 
     private static function read(string $bytes): ?array {

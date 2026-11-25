@@ -28,6 +28,7 @@ class ChangeLogService {
         private IDBConnection $db,
         private ITimeFactory $time,
         private IAppConfig $config,
+        private LivePhotoService $livePhotos,
     ) {
     }
 
@@ -121,7 +122,11 @@ class ChangeLogService {
      * Files outside an owner's files/ folder, non-media and files without an owner are skipped.
      * @param int[] $fileIds
      */
-    public function logCurrent(array $fileIds, array $oldPaths = []): void {
+    public function logCurrent(array $fileIds, array $oldPaths = [], bool $withPartners = true): void {
+        if ($withPartners && $fileIds !== []) {
+            // A Live Photo partner's livePhotoPeer changes along with this file.
+            $fileIds = array_merge($fileIds, $this->livePhotos->partnersOf(array_map('intval', $fileIds)));
+        }
         $rows = [];
         foreach ($this->describe($fileIds) as $id => $d) {
             if ($d['owner'] !== '' && $d['path'] !== null && $d['isMedia']) {
@@ -135,7 +140,25 @@ class ChangeLogService {
         if ($owner === '') {
             return;
         }
-        $this->insert([[$owner, $fileId, self::DELETE, $path ?? $this->lastPath($fileId), null]]);
+        $path ??= $this->lastPath($fileId);
+        $this->insert([[$owner, $fileId, self::DELETE, $path, null]]);
+        // Its Live Photo partner, if any, no longer has one.
+        if ($path !== null) {
+            $this->logCurrent($this->partnersAt($owner, $path), [], false);
+        }
+    }
+
+    /** Photos/videos sharing a base name with $path in the same folder of $owner's files. */
+    public function partnersAt(string $owner, string $path): array {
+        $dir = dirname($path);
+        $internal = $dir === '.' || $dir === '' ? 'files' : 'files/' . $dir;
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('f.fileid')->from('filecache', 'f')
+            ->innerJoin('f', 'storages', 's', $qb->expr()->eq('s.numeric_id', 'f.storage'))
+            ->where($qb->expr()->in('s.id', $qb->createNamedParameter(['home::' . $owner, 'object::user:' . $owner], IQueryBuilder::PARAM_STR_ARRAY)))
+            ->andWhere($qb->expr()->eq('f.path_hash', $qb->createNamedParameter(md5($internal))));
+        $parent = $qb->executeQuery()->fetchOne();
+        return $parent === false ? [] : $this->livePhotos->siblingsNamed((int)$parent, basename($path));
     }
 
     /**
@@ -168,6 +191,15 @@ class ChangeLogService {
             }
         }
         $this->insert($rows);
+        // Live Photo partners: the one left behind loses its pair, one at the new place may gain it.
+        $moved = array_keys($before);
+        $partners = $this->livePhotos->partnersOf($moved);
+        foreach ($before as $old) {
+            if ($old['owner'] !== '' && $old['path'] !== null) {
+                $partners = array_merge($partners, $this->partnersAt($old['owner'], $old['path']));
+            }
+        }
+        $this->logCurrent(array_values(array_diff(array_unique($partners), $moved)), [], false);
     }
 
     /** @param list<array{0:string,1:int,2:int,3:?string,4:?string}> $rows owner, fileid, type, path, old_path */

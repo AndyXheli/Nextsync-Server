@@ -11,8 +11,6 @@ use OCP\Files\Config\IUserMountCache;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
-use OCP\FilesMetadata\IFilesMetadataManager;
-use OCP\FilesMetadata\Model\IFilesMetadata;
 use OCP\IDBConnection;
 use OCP\IUserManager;
 
@@ -31,7 +29,8 @@ class FeedService {
         private IRootFolder $rootFolder,
         private IUserMountCache $mountCache,
         private IUserManager $userManager,
-        private IFilesMetadataManager $metadata,
+        private PlaceFinder $places,
+        private LivePhotoService $livePhotos,
         private ChangeLogService $changes,
         private ITimeFactory $time,
     ) {
@@ -114,7 +113,7 @@ class FeedService {
     /** The user's own photos/videos under the root, from the file cache, ordered by fileId. */
     private function snapshotRows(int $storage, string $rootInternal, int $afterFileId, int $limit): array {
         $qb = $this->db->getQueryBuilder();
-        $qb->select('f.fileid', 'f.path', 'f.size', 'f.mtime', 'f.etag', 'm.mimetype')
+        $qb->select('f.fileid', 'f.path', 'f.size', 'f.mtime', 'f.etag', 'f.parent', 'f.name', 'm.mimetype')
             ->from('filecache', 'f')
             ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
             ->where($qb->expr()->eq('f.storage', $qb->createNamedParameter($storage, IQueryBuilder::PARAM_INT)))
@@ -186,7 +185,7 @@ class FeedService {
         $out = [];
         foreach (array_chunk($fileIds, 1000) as $chunk) {
             $qb = $this->db->getQueryBuilder();
-            $qb->select('f.fileid', 'f.path', 'f.size', 'f.mtime', 'f.etag', 'm.mimetype', 's.id')
+            $qb->select('f.fileid', 'f.path', 'f.size', 'f.mtime', 'f.etag', 'f.parent', 'f.name', 'm.mimetype', 's.id')
                 ->from('filecache', 'f')
                 ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
                 ->innerJoin('f', 'storages', 's', $qb->expr()->eq('s.numeric_id', 'f.storage'))
@@ -206,43 +205,24 @@ class FeedService {
 
     // ------------------------------------------------------------------- items
 
-    /** File-cache rows -> feed items with hash and metadata. */
+    /**
+     * File-cache rows -> feed items. Everything comes from NextSync's own reading of the files:
+     * sha1, location, date taken and size from our table, the place name from the offline
+     * GeoNames list, the Live Photo partner from file names.
+     */
     private function buildItems(array $rows): array {
         if ($rows === []) {
             return [];
         }
         $ids = array_map(static fn ($r) => (int)$r['fileid'], $rows);
-        $hashes = $this->hashes($ids);
-        $meta = [];
-        foreach (array_chunk($ids, 500) as $chunk) {
-            try {
-                $meta += $this->metadata->getMetadataForFiles($chunk);
-            } catch (\Throwable $e) {
-                // metadata is optional; items still go out without it
-            }
-        }
+        $own = $this->hashes($ids);
+        $peers = $this->livePhotos->peers($rows);
         $items = [];
         foreach ($rows as $r) {
             $id = (int)$r['fileid'];
-            /** @var IFilesMetadata|null $m */
-            $m = $meta[$id] ?? null;
-            $gps = self::arr($m, 'photos-gps');
-            $size = self::arr($m, 'photos-size');
-            $peer = self::str($m, 'files-live-photo');
-            $h = $hashes[$id] ?? null;
-            // Nextcloud's metadata first; our own EXIF read when it's missing.
-            $lat = isset($gps['latitude'], $gps['longitude']) && is_numeric($gps['latitude']) && is_numeric($gps['longitude'])
-                ? [(float)$gps['latitude'], (float)$gps['longitude']]
-                : [$h['lat'] ?? null, $h['lon'] ?? null];
-            if ($lat[0] === null || $lat[1] === null) {
-                $lat = [null, null];
-            }
-            // The Photos app falls back to the file's mtime when it can't read a date (e.g. HEIC);
-            // that isn't a real date taken, so prefer our EXIF date then.
-            $taken = self::int($m, 'photos-original_date_time');
-            if (($taken === null || $taken === (int)$r['mtime']) && ($h['taken'] ?? null) !== null) {
-                $taken = $h['taken'];
-            }
+            $h = $own[$id] ?? [];
+            $lat = $h['lat'] ?? null;
+            $lon = $h['lon'] ?? null;
             $items[] = [
                 'fileId' => $id,
                 'path' => (string)ChangeLogService::relativePath((string)$r['path']),
@@ -251,68 +231,44 @@ class FeedService {
                 'etag' => (string)$r['etag'],
                 'mime' => (string)$r['mimetype'],
                 'sha1' => $h['sha1'] ?? null,
-                'taken' => $taken,
-                'lat' => $lat[0],
-                'lon' => $lat[1],
-                'place' => self::str($m, 'photos-place'),
-                'width' => isset($size['width']) && is_numeric($size['width']) ? (int)$size['width'] : null,
-                'height' => isset($size['height']) && is_numeric($size['height']) ? (int)$size['height'] : null,
-                'livePhotoPeer' => $peer !== null && ctype_digit($peer) ? (int)$peer : null,
+                'taken' => $h['taken'] ?? null,
+                'lat' => $lat,
+                'lon' => $lon,
+                'place' => $this->places->find($lat, $lon),
+                'width' => $h['width'] ?? null,
+                'height' => $h['height'] ?? null,
+                'livePhotoPeer' => $peers[$id] ?? null,
             ];
         }
         return $items;
     }
 
     /**
-     * sha1 (verified or taken from the upload) and our EXIF read, per file.
-     * @return array<int, array{sha1:?string, lat:?float, lon:?float, taken:?int}>
+     * Our own reading of each file.
+     * @return array<int, array{sha1:?string, lat:?float, lon:?float, taken:?int, width:?int, height:?int}>
      */
     private function hashes(array $ids): array {
         $out = [];
         foreach (array_chunk($ids, 1000) as $chunk) {
             $qb = $this->db->getQueryBuilder();
-            $qb->select('fileid', 'sha1', 'exif_lat', 'exif_lon', 'exif_taken')->from(HashService::TABLE)
+            $qb->select('fileid', 'sha1', 'exif_lat', 'exif_lon', 'exif_taken', 'width', 'height')->from(HashService::TABLE)
                 ->where($qb->expr()->in('fileid', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
             $result = $qb->executeQuery();
             while (($row = $result->fetch()) !== false) {
+                $lat = $row['exif_lat'] === null ? null : (float)$row['exif_lat'];
+                $lon = $row['exif_lon'] === null ? null : (float)$row['exif_lon'];
                 $out[(int)$row['fileid']] = [
                     'sha1' => (string)$row['sha1'] === '' ? null : (string)$row['sha1'],
-                    'lat' => $row['exif_lat'] === null ? null : (float)$row['exif_lat'],
-                    'lon' => $row['exif_lon'] === null ? null : (float)$row['exif_lon'],
+                    'lat' => $lat !== null && $lon !== null ? $lat : null,
+                    'lon' => $lat !== null && $lon !== null ? $lon : null,
                     'taken' => $row['exif_taken'] === null ? null : (int)$row['exif_taken'],
+                    'width' => $row['width'] === null ? null : (int)$row['width'],
+                    'height' => $row['height'] === null ? null : (int)$row['height'],
                 ];
             }
             $result->closeCursor();
         }
         return $out;
-    }
-
-    private static function arr(?IFilesMetadata $m, string $key): array {
-        try {
-            return $m !== null && $m->hasKey($key) ? (array)$m->getArray($key) : [];
-        } catch (\Throwable $e) {
-            return [];
-        }
-    }
-
-    private static function str(?IFilesMetadata $m, string $key): ?string {
-        try {
-            if ($m === null || !$m->hasKey($key)) {
-                return null;
-            }
-            $v = (string)$m->getString($key);
-            return $v === '' ? null : $v;
-        } catch (\Throwable $e) {
-            return null;
-        }
-    }
-
-    private static function int(?IFilesMetadata $m, string $key): ?int {
-        try {
-            return $m !== null && $m->hasKey($key) ? (int)$m->getInt($key) : null;
-        } catch (\Throwable $e) {
-            return null;
-        }
     }
 
     // ------------------------------------------------------------------- mounts

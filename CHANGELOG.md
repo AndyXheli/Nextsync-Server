@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.10.0 - 2026-11-25
+- **NextSync reads everything itself.** It no longer uses the Photos app's data: location, date
+  taken, size, place name and Live Photo pairing all come from NextSync's own reading of the files,
+  so the results are the same whether or not the Photos app is installed or has finished its pass.
+  - **Width and height** of photos (JPEG, PNG, GIF, WebP, TIFF, HEIC/AVIF) and videos, as shown:
+    portrait photos and videos are reported portrait.
+  - **Place names**: the nearest town or city within 50 km, found offline in a built-in list of
+    every place with more than 1,000 people (GeoNames, CC BY 4.0).
+  - **Live Photo pairs**: a photo and a video in the same folder with the same base name
+    (`IMG_1234.HEIC` + `IMG_1234.MOV`, also `IMG_1234_HEVC.MOV`). When one half is added, moved or
+    deleted, the other half also comes through as a change.
+- After upgrading, every photo and video is read once more to get its size (only the start of a
+  photo, or a video's metadata box). Photos usually need only the first 256 KB.
+- Admin page and `occ nextsync:status`: "With a location" / "No location" and "With a date taken" /
+  "File time only", without the Nextcloud/NextSync split. Credit line for GeoNames.
+
 ## 1.9.0 - 2026-11-25
 - **Videos get their location and date taken.** NextSync reads the metadata phones store in MP4
   and QuickTime videos (.mov, .mp4, .m4v, .3gp):

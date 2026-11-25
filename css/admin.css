@@ -177,3 +177,4 @@
 #nextsync-admin .ns-why ul { margin: 6px 0 4px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
 #nextsync-admin .ns-why b { font-weight: 600; }
 #nextsync-admin .ns-why p { margin: 4px 0 0; }
+#nextsync-admin .ns-credit { margin-top: 28px; font-size: 12px; }

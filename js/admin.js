@@ -177,7 +177,7 @@
                 c.appendChild(tip)
                 map.appendChild(c)
             })
-            const withGps = loc.gps.nextcloud + loc.gps.exif
+            const withGps = loc.gps.found
             $('#ns-map-caption').textContent = t('{n} with a location, in {c} areas of about {g}°', { n: files(withGps), c: num(grid.length), g: size })
         }
 
@@ -206,8 +206,7 @@
             $('#ns-loc-age').textContent = t('Updated {ago}', { ago: ago(loc.computedAt) })
             renderMap(loc)
             stack('#ns-gps-bar', '#ns-gps-legend', [
-                [t('From Nextcloud'), loc.gps.nextcloud, 'ns-sw-a'],
-                [t('Read by NextSync'), loc.gps.exif, 'ns-sw-b'],
+                [t('With a location'), loc.gps.found, 'ns-sw-a'],
                 [t('No location'), loc.gps.none, 'ns-sw-n'],
             ], loc.total)
             const nl = loc.noLocation
@@ -227,9 +226,8 @@
             }
             $('#ns-why-box').hidden = !why.children.length
             stack('#ns-date-bar', '#ns-date-legend', [
-                [t('From Nextcloud'), loc.date.nextcloud, 'ns-sw-a'],
-                [t('Read by NextSync'), loc.date.exif, 'ns-sw-b'],
-                [t('File time only'), loc.date.fileTime + loc.date.none, 'ns-sw-n'],
+                [t('With a date taken'), loc.date.found, 'ns-sw-a'],
+                [t('File time only'), loc.date.none, 'ns-sw-n'],
             ], loc.total)
 
             const places = $('#ns-places')
@@ -243,7 +241,7 @@
                 li.appendChild(name); li.appendChild(track); li.appendChild(el('span', num(p.count), 'ns-muted'))
                 places.appendChild(li)
             })
-            if (!loc.places.length) places.appendChild(el('li', t('No place names yet. They come from the Photos app.'), 'ns-muted'))
+            if (!loc.places.length) places.appendChild(el('li', t('No place names yet. They appear once photos with a location are read.'), 'ns-muted'))
 
             const years = $('#ns-years')
             years.textContent = ''

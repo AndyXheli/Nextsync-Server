@@ -49,6 +49,20 @@ class HashService {
     ) {
     }
 
+    private static function metaDiffers(array $a, array $b): bool {
+        foreach (['lat', 'lon', 'taken', 'width', 'height'] as $k) {
+            $x = $a[$k] ?? null;
+            $y = $b[$k] ?? null;
+            if ($x === null && $y === null) {
+                continue;
+            }
+            if ($x === null || $y === null || abs((float)$x - (float)$y) > 1e-6) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Owner recorded with this file's hash, or null if we have no row. */
     public function ownerOf(int $fileId): ?string {
         $row = $this->row($fileId);
@@ -323,7 +337,7 @@ class HashService {
                     // Hashed before location/date reading existed: read only what's needed
                     // (the start of an image, the metadata box of a video), not the whole file.
                     $exif = $this->readLocation($node);
-                    $this->store($fileId, $row['sha1'], $mtime, $size, $owner, true, $exif ?? ['lat' => null, 'lon' => null, 'taken' => null]);
+                    $this->store($fileId, $row['sha1'], $mtime, $size, $owner, true, $exif ?? ['lat' => null, 'lon' => null, 'taken' => null, 'width' => null, 'height' => null]);
                     $this->activity->tick($node->getPath(), 0, true);
                     return self::EXIF;
                 }
@@ -353,7 +367,7 @@ class HashService {
             // GPS and date taken: images from EXIF (already in $head), videos from their metadata box.
             $exif = str_starts_with($node->getMimetype(), 'image/')
                 ? ExifReader::fromHead($head)
-                : ($this->readLocation($node) ?? ['lat' => null, 'lon' => null, 'taken' => null]);
+                : ($this->readLocation($node) ?? ['lat' => null, 'lon' => null, 'taken' => null, 'width' => null, 'height' => null]);
         } catch (\Throwable $e) {
             $this->logger->info('NextSync: could not hash file ' . $fileId . ': ' . $e->getMessage(), ['app' => 'nextsync']);
             $this->store($fileId, '', $mtime, $size, $owner, true, null, 'read: ' . mb_substr($e->getMessage() ?: get_class($e), 0, 240));
@@ -418,16 +432,27 @@ class HashService {
             if ($stream === false) {
                 return null;
             }
+            // Most photos keep EXIF and size in the first 256 KB; read further only if needed.
             $head = '';
-            while (!feof($stream) && strlen($head) < ExifReader::HEAD_BYTES) {
-                $chunk = fread($stream, min(1024 * 1024, ExifReader::HEAD_BYTES - strlen($head)));
-                if ($chunk === false || $chunk === '') {
+            $result = null;
+            foreach ([256 * 1024, ExifReader::HEAD_BYTES] as $limit) {
+                while (!feof($stream) && strlen($head) < $limit) {
+                    $chunk = fread($stream, min(1024 * 1024, $limit - strlen($head)));
+                    if ($chunk === false || $chunk === '') {
+                        break;
+                    }
+                    $head .= $chunk;
+                }
+                $result = ExifReader::fromHead($head);
+                $found = $result['lat'] !== null || $result['taken'] !== null;
+                // JPEG and PNG keep EXIF before the picture data: once the size is known, there's no more to find.
+                $exifFirst = str_starts_with($head, "\xFF\xD8") || str_starts_with($head, "\x89PNG");
+                if (feof($stream) || ($result['width'] !== null && ($found || $exifFirst))) {
                     break;
                 }
-                $head .= $chunk;
             }
             fclose($stream);
-            return ExifReader::fromHead($head);
+            return $result;
         } catch (\Throwable $e) {
             return null;
         }
@@ -464,7 +489,7 @@ class HashService {
 
     private function row(int $fileId): ?array {
         $qb = $this->db->getQueryBuilder();
-        $qb->select('sha1', 'mtime', 'size', 'user_id', 'verified', 'exif_lat', 'exif_lon', 'exif_taken', 'exif_state')->from(self::TABLE)
+        $qb->select('sha1', 'mtime', 'size', 'user_id', 'verified', 'exif_lat', 'exif_lon', 'exif_taken', 'exif_state', 'width', 'height')->from(self::TABLE)
             ->where($qb->expr()->eq('fileid', $qb->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)));
         $result = $qb->executeQuery();
         $row = $result->fetch();
@@ -479,6 +504,8 @@ class HashService {
             'lat' => $row['exif_lat'] === null ? null : (float)$row['exif_lat'],
             'lon' => $row['exif_lon'] === null ? null : (float)$row['exif_lon'],
             'taken' => $row['exif_taken'] === null ? null : (int)$row['exif_taken'],
+            'width' => $row['width'] === null ? null : (int)$row['width'],
+            'height' => $row['height'] === null ? null : (int)$row['height'],
         ];
         $row['exif_state'] = (int)($row['exif_state'] ?? 0);
         return $row;
@@ -489,8 +516,9 @@ class HashService {
      */
     private function store(int $fileId, string $sha1, int $mtime, int $size, string $userId, bool $verified = true, ?array $exif = null, ?string $failReason = null): void {
         $previous = $this->row($fileId);
-        $none = ['lat' => null, 'lon' => null, 'taken' => null];
+        $none = ['lat' => null, 'lon' => null, 'taken' => null, 'width' => null, 'height' => null];
         if ($exif !== null) {
+            $exif += $none;
             $exifState = 1;
         } elseif ($previous !== null) {
             $exif = $previous['exif'];
@@ -518,6 +546,8 @@ class HashService {
                 'exif_lon' => $qb->createNamedParameter($exif['lon']),
                 'exif_taken' => $qb->createNamedParameter($exif['taken'], $exif['taken'] === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT),
                 'exif_state' => $qb->createNamedParameter($exifState, IQueryBuilder::PARAM_INT),
+                'width' => $qb->createNamedParameter($exif['width'], $exif['width'] === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT),
+                'height' => $qb->createNamedParameter($exif['height'], $exif['height'] === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT),
                 'fail_reason' => $qb->createNamedParameter($sha1 === '' ? $failReason : null),
             ])->executeStatement();
             $this->db->commit();
@@ -525,12 +555,11 @@ class HashService {
             $this->db->rollBack();
             throw $e;
         }
-        // The media feed sends sha1 as a change once it arrives or is corrected, and EXIF
-        // GPS/date the first time we find them.
-        $hadExif = $previous !== null && ($previous['exif']['lat'] !== null || $previous['exif']['taken'] !== null);
-        $hasExif = $exif['lat'] !== null || $exif['taken'] !== null;
+        // The media feed sends a change when sha1 arrives or is corrected, and when location,
+        // date or size are found or change.
         $newSha1 = $sha1 !== '' && ($previous === null || $previous['sha1'] !== $sha1);
-        if ($newSha1 || ($sha1 !== '' && $hasExif && !$hadExif)) {
+        $metaChanged = $previous !== null && $sha1 !== '' && self::metaDiffers($previous['exif'], $exif);
+        if ($newSha1 || $metaChanged) {
             try {
                 $this->changes->logCurrent([$fileId]);
             } catch (\Throwable $e) {

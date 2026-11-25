@@ -20,9 +20,9 @@ class VideoMetaReader {
     private const MAX_MOOV = 64 * 1024 * 1024;
     private const MAC_EPOCH = 2082844800; // seconds from 1904-01-01 to 1970-01-01
 
-    /** @param resource $stream @return array{lat:?float, lon:?float, taken:?int} */
+    /** @param resource $stream @return array{lat:?float, lon:?float, taken:?int, width:?int, height:?int} */
     public static function fromStream($stream): array {
-        $none = ['lat' => null, 'lon' => null, 'taken' => null];
+        $none = ['lat' => null, 'lon' => null, 'taken' => null, 'width' => null, 'height' => null];
         $moov = self::findMoov($stream);
         return $moov === null ? $none : self::fromMoov($moov);
     }
@@ -112,7 +112,49 @@ class VideoMetaReader {
         if ($lat !== null && (abs($lat) > 90 || abs($lon) > 180 || ($lat == 0.0 && $lon == 0.0))) {
             $lat = $lon = null;
         }
-        return ['lat' => $lat === null ? null : round($lat, 7), 'lon' => $lon === null ? null : round($lon, 7), 'taken' => $taken];
+        [$w, $h] = self::videoSize($moov);
+        return ['lat' => $lat === null ? null : round($lat, 7), 'lon' => $lon === null ? null : round($lon, 7),
+            'taken' => $taken, 'width' => $w, 'height' => $h];
+    }
+
+    /**
+     * Size of the video track as shown: tkhd width/height (16.16), swapped when its matrix
+     * rotates the picture 90 or 270 degrees (portrait phone videos).
+     * @return array{0:?int, 1:?int}
+     */
+    private static function videoSize(string $moov): array {
+        foreach (self::children($moov) as [$t, $trak]) {
+            if ($t !== 'trak') {
+                continue;
+            }
+            $isVideo = false;
+            foreach (self::findBoxes($trak, 'hdlr') as $hdlr) {
+                if (substr($hdlr, 8, 4) === 'vide') {
+                    $isVideo = true;
+                }
+            }
+            $tkhd = self::findBoxes($trak, 'tkhd')[0] ?? null;
+            if (!$isVideo || $tkhd === null) {
+                continue;
+            }
+            $v1 = ord($tkhd[0]) === 1;
+            $matrixAt = $v1 ? 52 : 40;          // after version/flags, times, ids, duration, layer, volume...
+            $sizeAt = $matrixAt + 36;
+            if (strlen($tkhd) < $sizeAt + 8) {
+                continue;
+            }
+            $w = (int)round(unpack('N', substr($tkhd, $sizeAt, 4))[1] / 65536);
+            $h = (int)round(unpack('N', substr($tkhd, $sizeAt + 4, 4))[1] / 65536);
+            $a = unpack('N', substr($tkhd, $matrixAt, 4))[1];
+            $b = unpack('N', substr($tkhd, $matrixAt + 4, 4))[1];
+            if ($a === 0 && $b !== 0) {          // 90 or 270 degree rotation
+                [$w, $h] = [$h, $w];
+            }
+            if ($w > 0 && $h > 0) {
+                return [$w, $h];
+            }
+        }
+        return [null, null];
     }
 
     /** QuickTime "mdta" metadata: key name => string value. */

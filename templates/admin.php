@@ -157,6 +157,8 @@
         </details>
     </section>
 
+    <p class="ns-credit ns-muted"><?php p($l->t('Place names: GeoNames (geonames.org), CC BY 4.0.')); ?></p>
+
     <!-- Maintenance -->
     <footer class="ns-maint">
         <div>
