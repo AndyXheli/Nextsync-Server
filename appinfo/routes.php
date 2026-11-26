@@ -17,6 +17,7 @@ return [
     'ocs' => [
         ['name' => 'hash#status', 'url' => '/api/v1/status', 'verb' => 'GET'],
         ['name' => 'hash#check', 'url' => '/api/v1/check', 'verb' => 'POST'],
+        ['name' => 'hash#index', 'url' => '/api/v1/index', 'verb' => 'GET'],
         ['name' => 'feed#media', 'url' => '/api/v1/media', 'verb' => 'GET'],
     ],
 ];

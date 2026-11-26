@@ -75,7 +75,9 @@ first so Nextcloud knows about them.
   files and data done this run, speed, and time left. When nothing is running it says why and when the
   background job runs next.
 * **Statistics:** photos and videos hashed, data hashed, files waiting, upload jobs queued, unreadable
-  files, duplicate copies within each user and the space they use, a per-user table, hashes in the last hour and day, background job
+  files, duplicate copies within each user and the space they use, a per-user table (every account with
+  its status, and **Indexed for backup**: how many of their photos/videos have a usable hash, what's
+  left, and whether their phone is waiting and going first), hashes in the last hour and day, background job
   last and next run, and the last finished run.
 * **Where and when:** a map of where photos were taken, how many have a location and a date taken
   (from Nextcloud's metadata or NextSync's own EXIF read), top places, photos by year, and coverage
@@ -136,7 +138,30 @@ replaying a page gives the same result.
 ## API for the phone
 
 **Detect the app:** `GET /ocs/v2.php/cloud/capabilities` →
-`"nextsync": {"hashes": true, "algorithm": "sha1", "api-version": 1, "check-max": 5000}`
+`"nextsync": {"hashes": true, "algorithm": "sha1", "api-version": 1, "check-max": 5000, "index": 1, "feed": {...}}`
+
+`index` (1.12.0+) means the index progress endpoint below exists.
+
+**Index progress (wait for it before the first backup):**
+
+```
+GET /ocs/v2.php/apps/nextsync/api/v1/index
+OCS-APIRequest: true
+```
+
+```json
+{"ocs": {"data": {"total": 120000, "hashed": 42000, "pending": 77950, "failed": 50, "complete": false, "updated": 1795712345}}}
+```
+
+* Counts the signed-in user's own photos and videos: the same files `check` can return.
+* `pending`: no usable hash yet (never hashed, changed since, or moved in from another user).
+  `failed`: unreadable and unchanged since; these don't block. `complete` = `pending == 0`.
+  `hashed` = `total - pending - failed`. Hashes taken from an upload's `OC-Checksum` count as hashed.
+* `updated`: when the counts were computed (cached up to 60 s with a memory cache configured).
+  Fine to call every 30 s.
+* While `pending > 0`, that user's files go to the front of the background hash queue (oldest
+  waiting user first), so a new user isn't stuck behind everyone else's backfill. The background
+  job runs every 5 minutes for about 2 minutes; `occ nextsync:delta --user <id>` does it all now.
 
 **Bulk check (like Immich's bulk-upload-check):**
 
@@ -158,8 +183,8 @@ Content-Type: application/json
 ```
 
 * Hashes in `found` are already on the server: skip them (and the paths say where they are).
-* Anything missing isn't on the server **or isn't hashed yet**. Check `occ nextsync:status` after
-  install; once "Pending" is 0, a miss means it's really not there.
+* Anything missing isn't on the server **or isn't hashed yet**. Once `index` says `complete`, a miss
+  means it's really not there.
 * **Strictly per user.** Each hash is stored with the user who owns the file, and a user is only
   ever matched against their own files: never another user's, and never files shared with them.
   Files on storage with no single owner (group folders, shared external storage) are hashed but never

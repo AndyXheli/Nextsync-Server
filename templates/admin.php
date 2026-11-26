@@ -89,6 +89,7 @@
                 <thead><tr>
                     <th scope="col"><?php p($l->t('User')); ?></th>
                     <th scope="col"><?php p($l->t('Status')); ?></th>
+                    <th scope="col"><?php p($l->t('Indexed for backup')); ?></th>
                     <th scope="col" class="ns-num"><?php p($l->t('Photos')); ?></th>
                     <th scope="col" class="ns-num"><?php p($l->t('Videos')); ?></th>
                     <th scope="col" class="ns-num"><?php p($l->t('Data')); ?></th>

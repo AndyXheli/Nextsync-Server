@@ -281,6 +281,19 @@
                 const stCell = el('td')
                 if (st) stCell.appendChild(el('span', st, 'ns-status ns-status-' + (u.deleted ? 'deleted' : u.enabled ? 'on' : 'off')))
                 tr.appendChild(stCell)
+                // Index progress: photos/videos with a usable hash, out of all in their folders.
+                const ix = el('td')
+                const tot = u.indexTotal || 0
+                const pend = u.indexPending || 0
+                if (tot) {
+                    ix.appendChild(meter(tot - pend, tot))
+                    const note = pend === 0 ? t('Ready')
+                        : (u.waitingSince ? t('{n} left, phone waiting, going first', { n: num(pend) }) : t('{n} left', { n: num(pend) }))
+                    ix.appendChild(el('small', note, 'ns-index-note' + (pend === 0 ? ' ns-index-ready' : u.waitingSince ? ' ns-index-waiting' : '')))
+                } else if (u.user) {
+                    ix.appendChild(el('small', t('No photos or videos'), 'ns-index-note ns-muted'))
+                }
+                tr.appendChild(ix)
                 tr.appendChild(el('td', num(u.photos), 'ns-num'))
                 tr.appendChild(el('td', num(u.videos), 'ns-num'))
                 tr.appendChild(el('td', bytes(u.bytes), 'ns-num'))
@@ -289,7 +302,7 @@
                 tr.appendChild(el('td', num(u.duplicates), 'ns-num'))
                 body.appendChild(tr)
             })
-            if (!body.children.length) emptyRow(body, 8, t('No users.'))
+            if (!body.children.length) emptyRow(body, 9, t('No users.'))
         }
 
         // ------------------------------------------------------------ activity

@@ -15,7 +15,7 @@ computed once on the server and kept up to date when files change.
 * New and changed files are hashed in the background; existing files are backfilled by a
   background job or right away with `occ nextsync:hash`.
     ]]></description>
-    <version>1.11.3</version>
+    <version>1.12.0</version>
     <licence>agpl</licence>
     <author mail="andyxheli@gmail.com">Andy Xheli</author>
     <namespace>NextSync</namespace>

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.12.0 - 2026-11-26
+Backup requires the server app, part 1 (server). See `claude/backup-requires-server-app.md`.
+- New `GET /api/v1/index`: the signed-in user's fingerprinting progress
+  (`total`, `hashed`, `pending`, `failed`, `complete`, `updated`), counting the same files the
+  check can return. Failed files don't block `complete`. Cached up to 60 s.
+- Capability: `"index": 1` in the `nextsync` block.
+- A user whose phone asks for index progress while files are pending goes to the front of the hash
+  queue (background job and "Hash now"), oldest waiting first; they leave the line when done.
+- Admin page: per-user **Indexed for backup** progress, files left, and "phone waiting, going first".
+
 ## 1.11.3 - 2026-11-26
 - Per user table lists every Nextcloud account, enabled or disabled, including users with no
   photos or videos yet (new accounts, or after their files were moved to someone else). A new

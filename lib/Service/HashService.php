@@ -48,6 +48,7 @@ class HashService {
         private ActivityService $activity,
         private ChangeLogService $changes,
         private \OCP\IConfig $systemConfig,
+        private IndexPriorityService $priority,
     ) {
     }
 
@@ -146,8 +147,8 @@ class HashService {
      * File ids of photos/videos that have no hash yet, or whose mtime/size changed since hashing.
      * @return int[]
      */
-    public function pendingFileIds(int $limit): array {
-        $qb = $this->pendingQuery();
+    public function pendingFileIds(int $limit, ?string $userId = null, string $mode = self::MODE_DELTA): array {
+        $qb = $this->pendingQuery($mode, $userId);
         $qb->select('f.fileid')->orderBy('f.fileid', 'DESC')->setMaxResults($limit);
         $result = $qb->executeQuery();
         $ids = [];
@@ -156,6 +157,22 @@ class HashService {
         }
         $result->closeCursor();
         return $ids;
+    }
+
+    /**
+     * Next files for the background job and "Hash now": files of users waiting on their first
+     * index (a phone asked GET /api/v1/index) come first, then everyone else's.
+     * @return int[]
+     */
+    public function nextBatch(int $limit): array {
+        foreach ($this->priority->waiting() as $userId) {
+            $ids = $this->pendingFileIds($limit, $userId, self::MODE_INDEX);
+            if ($ids !== []) {
+                return $ids;
+            }
+            $this->priority->done($userId);
+        }
+        return $this->pendingFileIds($limit);
     }
 
     /** How many files a run in this mode would process. */
@@ -183,6 +200,64 @@ class HashService {
         }
         $result->closeCursor();
         return $ids;
+    }
+
+    /**
+     * Moved to another user's folder with the same file id (files:transfer-ownership, or data
+     * moved between users and rescanned): the row still names the old owner.
+     */
+    private function ownerChanged(IQueryBuilder $qb): string {
+        return (string)$qb->expr()->andX(
+            $qb->expr()->neq('s.id', $qb->func()->concat($qb->createNamedParameter('home::'), 'h.user_id')),
+            $qb->expr()->neq('s.id', $qb->func()->concat($qb->createNamedParameter('object::user:'), 'h.user_id')),
+        );
+    }
+
+    /**
+     * Index progress for one user, for GET /api/v1/index. Counts the same files the hash check
+     * can return (their own photos and videos).
+     * @return array{total:int, hashed:int, pending:int, failed:int, complete:bool, updated:int}
+     */
+    public function indexProgress(string $userId): array {
+        $total = $this->countForRun(self::MODE_FULL, $userId);
+        $pending = $this->countForRun(self::MODE_INDEX, $userId);
+        // Unreadable and unchanged since: retried only when the file changes, so it can't block.
+        $qb = $this->pendingQuery(self::MODE_FULL, $userId);
+        $qb->select($qb->func()->count('f.fileid', 'n'))
+            ->andWhere($qb->expr()->eq('h.sha1', $qb->createNamedParameter('')))
+            ->andWhere($qb->expr()->eq('h.mtime', 'f.mtime'))
+            ->andWhere($qb->expr()->eq('h.size', 'f.size'))
+            ->andWhere($qb->expr()->eq('h.user_id', $qb->createNamedParameter($userId)));
+        $failed = (int)$qb->executeQuery()->fetchOne();
+        return [
+            'total' => $total,
+            'hashed' => max(0, $total - $pending - $failed),
+            'pending' => $pending,
+            'failed' => $failed,
+            'complete' => $pending === 0,
+            'updated' => time(),
+        ];
+    }
+
+    /**
+     * Per-user counts for the admin page: photos/videos in each user's own folders, and how many
+     * of them have no usable hash yet.
+     * @return array<string, array{total:int, pending:int}>
+     */
+    public function indexByUser(): array {
+        $out = [];
+        foreach (['total' => self::MODE_FULL, 'pending' => self::MODE_INDEX] as $key => $mode) {
+            $qb = $this->pendingQuery($mode);
+            $qb->select('s.id')->selectAlias($qb->func()->count('f.fileid'), 'n')->groupBy('s.id');
+            $result = $qb->executeQuery();
+            while (($row = $result->fetch()) !== false) {
+                $u = self::ownerFromStorageId((string)$row['id']);
+                $out[$u] ??= ['total' => 0, 'pending' => 0];
+                $out[$u][$key] += (int)$row['n'];
+            }
+            $result->closeCursor();
+        }
+        return $out;
     }
 
     /** Stored sha1 for a file ('' if none or unreadable). */
@@ -246,6 +321,12 @@ class HashService {
     public const MODE_DELTA = 'delta';
     public const MODE_FULL = 'full';
     public const MODES = [self::MODE_DELTA, self::MODE_FULL];
+    /**
+     * Files with no usable hash yet, so the check can't find them: never hashed, changed since,
+     * or moved in from another user. Unlike delta, unconfirmed upload hashes and unread EXIF
+     * don't count (the hash is there and usable). Used for GET /api/v1/index; not an occ mode.
+     */
+    public const MODE_INDEX = 'index';
 
     /**
      * Photos/videos a run should process:
@@ -276,6 +357,14 @@ class HashService {
                 $qb->expr()->like('s.id', $qb->createNamedParameter('object::user:%')),
             ));
         }
+        if ($mode === self::MODE_INDEX) {
+            $qb->andWhere($qb->expr()->orX(
+                $qb->expr()->isNull('h.fileid'),
+                $qb->expr()->neq('h.mtime', 'f.mtime'),
+                $qb->expr()->neq('h.size', 'f.size'),
+                $this->ownerChanged($qb),
+            ));
+        }
         if ($mode === self::MODE_DELTA) {
             $qb->andWhere($qb->expr()->orX(
                 $qb->expr()->isNull('h.fileid'),
@@ -283,12 +372,7 @@ class HashService {
                 $qb->expr()->eq('h.exif_state', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)),
                 $qb->expr()->neq('h.mtime', 'f.mtime'),
                 $qb->expr()->neq('h.size', 'f.size'),
-                // Moved to another user's folder with the same file id (files:transfer-ownership,
-                // or data moved between users and rescanned): file it under its new owner.
-                $qb->expr()->andX(
-                    $qb->expr()->neq('s.id', $qb->func()->concat($qb->createNamedParameter('home::'), 'h.user_id')),
-                    $qb->expr()->neq('s.id', $qb->func()->concat($qb->createNamedParameter('object::user:'), 'h.user_id')),
-                ),
+                $this->ownerChanged($qb),
             ));
         }
         // Not escaped on purpose: SQLite has no default LIKE escape character, and '_' matching
@@ -603,7 +687,7 @@ class HashService {
 
     private function runLoop(int $start, int $seconds, int $batch, array &$tally): void {
         while (time() - $start < $seconds) {
-            $ids = $this->pendingFileIds($batch);
+            $ids = $this->nextBatch($batch);
             if ($ids === []) {
                 break;
             }

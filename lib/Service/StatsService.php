@@ -21,6 +21,7 @@ class StatsService {
         private LocationStatsService $location,
         private FullCheckService $fullCheck,
         private IUserManager $userManager,
+        private IndexPriorityService $priority,
     ) {
     }
 
@@ -193,6 +194,14 @@ class StatsService {
             $users[$u]['enabled'] = $user->isEnabled();
             $users[$u]['deleted'] = false;
         });
+        // Index progress: how many of each user's photos/videos have a usable hash.
+        $index = $this->hashes->indexByUser();
+        $waiting = $this->priority->all();
+        foreach ($users as $u => $row) {
+            $users[$u]['indexTotal'] = $index[$u]['total'] ?? 0;
+            $users[$u]['indexPending'] = $index[$u]['pending'] ?? 0;
+            $users[$u]['waitingSince'] = $waiting[$u] ?? 0;
+        }
         foreach ($users as $u => $row) {
             // Hashes left behind by an account that no longer exists.
             $users[$u] += ['name' => $u, 'lastLogin' => 0, 'enabled' => false, 'deleted' => $u !== ''];

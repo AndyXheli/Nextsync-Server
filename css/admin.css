@@ -199,3 +199,6 @@
 #nextsync-admin .ns-status-on { background: color-mix(in srgb, var(--color-success, #2d7b41) 18%, transparent); color: var(--color-success-text, #2d7b41); }
 #nextsync-admin .ns-status-off { background: var(--color-background-dark); color: var(--color-text-maxcontrast); }
 #nextsync-admin .ns-status-deleted { background: color-mix(in srgb, var(--color-error, #c9302c) 15%, transparent); color: var(--color-error-text, #c9302c); }
+#nextsync-admin .ns-index-note { display: block; font-size: 12px; color: var(--color-text-maxcontrast); margin-top: 2px; }
+#nextsync-admin .ns-index-ready { color: var(--color-success-text, #2d7b41); }
+#nextsync-admin .ns-index-waiting { color: var(--color-warning-text, #8a5a00); font-weight: 600; }

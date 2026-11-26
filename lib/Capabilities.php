@@ -17,6 +17,8 @@ class Capabilities implements ICapability {
                 'algorithm' => 'sha1',
                 'api-version' => 1,
                 'check-max' => Service\HashService::CHECK_MAX,
+                // GET /api/v1/index: the user's fingerprinting progress (backup waits for it).
+                'index' => 1,
                 'feed' => [
                     'version' => Service\FeedService::VERSION,
                     'page-max' => Service\FeedService::PAGE_MAX,
