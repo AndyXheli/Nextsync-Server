@@ -276,7 +276,11 @@
             ;(s.users || []).forEach((u) => {
                 const l = loc[u.user] || { total: 0, gps: 0, date: 0 }
                 const tr = el('tr')
-                tr.appendChild(el('td', u.user || t('Shared storage (no owner)'), u.user ? '' : 'ns-muted'))
+                tr.appendChild(el('td', u.user ? (u.name && u.name !== u.user ? u.name + ' (' + u.user + ')' : u.user) : t('Shared storage (no owner)'), u.user ? '' : 'ns-muted'))
+                const st = !u.user ? '' : u.deleted ? t('Deleted') : u.enabled ? t('Enabled') : t('Disabled')
+                const stCell = el('td')
+                if (st) stCell.appendChild(el('span', st, 'ns-status ns-status-' + (u.deleted ? 'deleted' : u.enabled ? 'on' : 'off')))
+                tr.appendChild(stCell)
                 tr.appendChild(el('td', num(u.photos), 'ns-num'))
                 tr.appendChild(el('td', num(u.videos), 'ns-num'))
                 tr.appendChild(el('td', bytes(u.bytes), 'ns-num'))
@@ -285,7 +289,7 @@
                 tr.appendChild(el('td', num(u.duplicates), 'ns-num'))
                 body.appendChild(tr)
             })
-            if (!body.children.length) emptyRow(body, 7, t('Nothing hashed yet.'))
+            if (!body.children.length) emptyRow(body, 8, t('No users.'))
         }
 
         // ------------------------------------------------------------ activity

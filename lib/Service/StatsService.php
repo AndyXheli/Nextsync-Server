@@ -8,6 +8,8 @@ use OCA\NextSync\BackgroundJob\BackfillJob;
 use OCA\NextSync\BackgroundJob\HashFileJob;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
+use OCP\IUser;
+use OCP\IUserManager;
 
 /** Numbers for the admin dashboard. */
 class StatsService {
@@ -18,6 +20,7 @@ class StatsService {
         private ChangeLogService $changes,
         private LocationStatsService $location,
         private FullCheckService $fullCheck,
+        private IUserManager $userManager,
     ) {
     }
 
@@ -180,7 +183,21 @@ class StatsService {
             }
         }
         $result->closeCursor();
-        ksort($users);
+
+        // Every account is listed, enabled or disabled, even with nothing hashed (new, or files moved away).
+        $this->userManager->callForAllUsers(function (IUser $user) use (&$users): void {
+            $u = $user->getUID();
+            $users[$u] ??= ['user' => $u, 'photos' => 0, 'videos' => 0, 'bytes' => 0, 'duplicates' => 0];
+            $users[$u]['name'] = $user->getDisplayName();
+            $users[$u]['lastLogin'] = $user->getLastLogin();
+            $users[$u]['enabled'] = $user->isEnabled();
+            $users[$u]['deleted'] = false;
+        });
+        foreach ($users as $u => $row) {
+            // Hashes left behind by an account that no longer exists.
+            $users[$u] += ['name' => $u, 'lastLogin' => 0, 'enabled' => false, 'deleted' => $u !== ''];
+        }
+        ksort($users, SORT_NATURAL | SORT_FLAG_CASE);
         return array_values($users);
     }
 

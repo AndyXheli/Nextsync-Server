@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.3 - 2026-11-26
+- Per user table lists every Nextcloud account, enabled or disabled, including users with no
+  photos or videos yet (new accounts, or after their files were moved to someone else). A new
+  Status column shows Enabled, Disabled, or Deleted (hashes left from an account that no longer
+  exists). Display names are shown next to user ids.
+
 ## 1.11.2 - 2026-11-26
 - Fixed: files moved to another user with the same file id (`occ files:transfer-ownership`, or a
   move that Nextcloud keeps the id for) stayed filed under the old owner. Delta now finds them,
