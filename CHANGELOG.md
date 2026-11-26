@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.2 - 2026-11-26
+- Fixed: files moved to another user with the same file id (`occ files:transfer-ownership`, or a
+  move that Nextcloud keeps the id for) stayed filed under the old owner. Delta now finds them,
+  files them under the new owner, sends a delete to the old owner's phones and an add to the new
+  owner's. Delta reports these as "moved".
+
 ## 1.11.1 - 2026-11-25
 - Fixed: "Update place list" did nothing when clicked. The button shared its id with the
   Top places list, so the click was wired to the list instead.

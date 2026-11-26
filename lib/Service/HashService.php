@@ -32,6 +32,8 @@ class HashService {
     public const FAILED = 'failed';
     /** File unchanged; only its EXIF was read (images hashed before EXIF reading existed). */
     public const EXIF = 'exif';
+    /** Already hashed, but now in another user's folder: re-filed under the new owner. */
+    public const MOVED = 'moved';
 
     /** Why a file has no hash (column fail_reason). Read errors are stored as "read: <message>". */
     public const REASON_SKIPPED = 'skipped';         // not a user's photo/video (e.g. a preview); never shown
@@ -281,6 +283,12 @@ class HashService {
                 $qb->expr()->eq('h.exif_state', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)),
                 $qb->expr()->neq('h.mtime', 'f.mtime'),
                 $qb->expr()->neq('h.size', 'f.size'),
+                // Moved to another user's folder with the same file id (files:transfer-ownership,
+                // or data moved between users and rescanned): file it under its new owner.
+                $qb->expr()->andX(
+                    $qb->expr()->neq('s.id', $qb->func()->concat($qb->createNamedParameter('home::'), 'h.user_id')),
+                    $qb->expr()->neq('s.id', $qb->func()->concat($qb->createNamedParameter('object::user:'), 'h.user_id')),
+                ),
             ));
         }
         // Not escaped on purpose: SQLite has no default LIKE escape character, and '_' matching
@@ -327,7 +335,8 @@ class HashService {
         if (!$force) {
             $row = $this->row($fileId);
             if ($row !== null && $row['verified'] && (int)$row['mtime'] === $mtime && (int)$row['size'] === $size) {
-                if ($row['user_id'] !== $owner) {
+                $moved = $row['user_id'] !== $owner;
+                if ($moved) {
                     $this->store($fileId, $row['sha1'], $mtime, $size, $owner);
                 }
                 if ($row['sha1'] !== '') {
@@ -341,7 +350,7 @@ class HashService {
                     $this->activity->tick($node->getPath(), 0, true);
                     return self::EXIF;
                 }
-                return self::UNCHANGED;
+                return $moved ? self::MOVED : self::UNCHANGED;
             }
         }
 
@@ -557,7 +566,15 @@ class HashService {
         }
         // The media feed sends a change when sha1 arrives or is corrected, and when location,
         // date or size are found or change.
-        $newSha1 = $sha1 !== '' && ($previous === null || $previous['sha1'] !== $sha1);
+        $moved = $previous !== null && $previous['user_id'] !== '' && $previous['user_id'] !== $userId;
+        if ($moved) {
+            // Now belongs to someone else: the old owner's phones drop it, the new owner's get it.
+            try {
+                $this->changes->logDelete($previous['user_id'], $fileId, null);
+            } catch (\Throwable $e) {
+            }
+        }
+        $newSha1 = $sha1 !== '' && ($moved || $previous === null || $previous['sha1'] !== $sha1);
         $metaChanged = $previous !== null && $sha1 !== '' && self::metaDiffers($previous['exif'], $exif);
         if ($newSha1 || $metaChanged) {
             try {
