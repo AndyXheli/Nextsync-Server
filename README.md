@@ -116,11 +116,18 @@ Accept: application/json
 * Errors: `400` bad root, limit or cursor; `404` root not found; `401` not signed in.
 
 Item fields: `fileId`, `path`, `size`, `mtime`, `etag`, `mime`, `sha1` (null until hashed; it then
-arrives as a change), `taken`, `lat`, `lon`, `place`, `width`, `height`, `livePhotoPeer`. The
+arrives as a change), `taken`, `lat`, `lon`, `place`, `width`, `height`, `livePhotoPeer`, `blurhash`. The
 fields come from NextSync's own reading of each file (no Photos app needed) and are `null` when
 not present: `taken`, `lat`/`lon`, `width`/`height` from the file; `place` is the nearest town
 within 50 km from a built-in GeoNames list; `livePhotoPeer` pairs a photo and a video with the
 same base name in the same folder.
+
+`blurhash` is Nextcloud's own blurred-placeholder string (files metadata key `blurhash`, the same
+value as WebDAV `nc:metadata-blurhash`); NextSync never computes one. It's `null` for videos and
+for images Nextcloud hasn't made one for yet; when Nextcloud makes or changes one, the item comes
+through the feed again. Nextcloud makes them for new uploads when previews are enabled. For photos
+uploaded before Nextcloud 28 (or before previews were on), generate them once with
+`occ files:scan --all --generate-metadata`; they then reach the phones on their own.
 
 Everything is read by NextSync while hashing (no Photos app needed). Photo dates use the photo's
 time-zone offset when it has one, else UTC; video dates use the iPhone's local time when present,

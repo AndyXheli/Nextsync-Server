@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace OCA\NextSync\AppInfo;
 
 use OCA\NextSync\Capabilities;
+use OCA\NextSync\Listener\BlurhashListener;
 use OCA\NextSync\Listener\FileChangedListener;
 use OCP\AppFramework\App;
+use OCP\FilesMetadata\Event\MetadataBackgroundEvent;
+use OCP\FilesMetadata\Event\MetadataLiveEvent;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
 use OCP\AppFramework\Bootstrap\IRegistrationContext;
@@ -33,6 +36,9 @@ class Application extends App implements IBootstrap {
         $context->registerEventListener(NodeRenamedEvent::class, FileChangedListener::class);
         // Restoring from the trash fires its own event, not a rename (string: trashbin may be disabled).
         $context->registerEventListener('OCA\\Files_Trashbin\\Events\\NodeRestoredEvent', FileChangedListener::class);
+        // Nextcloud's blurhash for a photo appears or changes: send the item through the feed again.
+        $context->registerEventListener(MetadataLiveEvent::class, BlurhashListener::class, BlurhashListener::PRIORITY);
+        $context->registerEventListener(MetadataBackgroundEvent::class, BlurhashListener::class, BlurhashListener::PRIORITY);
         $context->registerCapability(Capabilities::class);
     }
 

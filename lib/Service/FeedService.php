@@ -33,6 +33,7 @@ class FeedService {
         private LivePhotoService $livePhotos,
         private ChangeLogService $changes,
         private ITimeFactory $time,
+        private BlurhashService $blurhash,
     ) {
     }
 
@@ -217,6 +218,12 @@ class FeedService {
         $ids = array_map(static fn ($r) => (int)$r['fileid'], $rows);
         $own = $this->hashes($ids);
         $peers = $this->livePhotos->peers($rows);
+        $mimes = [];
+        foreach ($rows as $r) {
+            $mimes[(int)$r['fileid']] = (string)$r['mimetype'];
+        }
+        // Nextcloud's own blurhash (images only; our stored copy if Nextcloud's isn't saved yet).
+        $blur = $this->blurhash->forFiles($mimes, array_map(static fn ($h) => $h['blurhash'] ?? null, $own));
         $items = [];
         foreach ($rows as $r) {
             $id = (int)$r['fileid'];
@@ -238,6 +245,7 @@ class FeedService {
                 'width' => $h['width'] ?? null,
                 'height' => $h['height'] ?? null,
                 'livePhotoPeer' => $peers[$id] ?? null,
+                'blurhash' => $blur[$id] ?? null,
             ];
         }
         return $items;
@@ -251,7 +259,7 @@ class FeedService {
         $out = [];
         foreach (array_chunk($ids, 1000) as $chunk) {
             $qb = $this->db->getQueryBuilder();
-            $qb->select('fileid', 'sha1', 'exif_lat', 'exif_lon', 'exif_taken', 'width', 'height')->from(HashService::TABLE)
+            $qb->select('fileid', 'sha1', 'exif_lat', 'exif_lon', 'exif_taken', 'width', 'height', 'blurhash')->from(HashService::TABLE)
                 ->where($qb->expr()->in('fileid', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
             $result = $qb->executeQuery();
             while (($row = $result->fetch()) !== false) {
@@ -264,6 +272,7 @@ class FeedService {
                     'taken' => $row['exif_taken'] === null ? null : (int)$row['exif_taken'],
                     'width' => $row['width'] === null ? null : (int)$row['width'],
                     'height' => $row['height'] === null ? null : (int)$row['height'],
+                    'blurhash' => $row['blurhash'] === null ? null : (string)$row['blurhash'],
                 ];
             }
             $result->closeCursor();

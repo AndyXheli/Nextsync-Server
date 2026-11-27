@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\NextSync\BackgroundJob;
 
 use OCA\NextSync\Service\ActivityService;
+use OCA\NextSync\Service\BlurhashService;
 use OCA\NextSync\Service\FullCheckService;
 use OCA\NextSync\Service\HashService;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -26,6 +27,7 @@ class BackfillJob extends TimedJob {
         private HashService $hashes,
         private ActivityService $activity,
         private FullCheckService $fullCheck,
+        private BlurhashService $blurhash,
     ) {
         parent::__construct($time);
         $this->setInterval(300);
@@ -35,6 +37,10 @@ class BackfillJob extends TimedJob {
 
     protected function run($argument): void {
         $start = time();
+        // One-time pass after the 1.13.0 upgrade: existing images' blurhashes go to the phones.
+        if ($this->blurhash->backfillPending()) {
+            $this->blurhash->backfill(30);
+        }
         if ($this->hashes->pendingFileIds(1) === []) {
             $this->hashes->cleanupOrphans();
             if (!$this->fullCheck->state()['active']) {

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.13.0 - 2026-11-27
+- Media feed items have `blurhash`: Nextcloud's own value (files metadata key `blurhash`, read
+  through `IFilesMetadataManager`), never computed by NextSync. `null` for videos and for images
+  Nextcloud hasn't made one for yet.
+- When Nextcloud makes or changes a photo's blurhash, the item goes through the feed again
+  (listener on Nextcloud's metadata events, after Nextcloud's own blurhash step).
+- One-time pass after the upgrade: existing images that already have a blurhash come through the
+  feed as changes. Runs in the background job (30 s per run) or all at once with
+  `occ nextsync:delta`.
+- Photos uploaded before Nextcloud 28 have no blurhash until Nextcloud makes one:
+  `occ files:scan --all --generate-metadata`.
+
 ## 1.12.0 - 2026-11-26
 Backup requires the server app, part 1 (server). See `claude/backup-requires-server-app.md`.
 - New `GET /api/v1/index`: the signed-in user's fingerprinting progress

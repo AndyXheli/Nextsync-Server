@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\NextSync\Command;
 
 use OCA\NextSync\Service\ActivityService;
+use OCA\NextSync\Service\BlurhashService;
 use OCA\NextSync\Service\HashService;
 use OCP\IUserManager;
 use Symfony\Component\Console\Command\Command;
@@ -26,6 +27,7 @@ abstract class HashCommand extends Command {
         private HashService $hashes,
         private ActivityService $activity,
         private IUserManager $userManager,
+        private BlurhashService $blurhash,
     ) {
         parent::__construct();
     }
@@ -64,6 +66,11 @@ abstract class HashCommand extends Command {
             return self::SUCCESS;
         }
 
+        if ($this->blurhash->backfillPending()) {
+            $output->writeln('One-time blurhash pass (sends existing images\' blurhash to phones)...');
+            $sent = $this->blurhash->backfill(PHP_INT_MAX);
+            $output->writeln("Blurhash: $sent images sent as changes.");
+        }
         $removed = $this->hashes->cleanupOrphans(PHP_INT_MAX);
         if ($removed > 0) {
             $output->writeln("Removed $removed hashes of deleted files.");
