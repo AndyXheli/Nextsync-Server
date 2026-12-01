@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.13.1 - 2026-12-01
+- Fixed: Nextcloud logged "Value type is set to zero (0) in database" for `activity_now` when cron
+  and an upload were hashing at the same time. The "running now" status is now blanked at the end
+  of a run instead of deleted, so the row is never deleted and re-created under another writer.
+  Harmless before (nothing was lost); now it's quiet.
+
 ## 1.13.0 - 2026-11-27
 - Media feed items have `blurhash`: Nextcloud's own value (files metadata key `blurhash`, read
   through `IFilesMetadataManager`), never computed by NextSync. `null` for videos and for images

@@ -54,7 +54,9 @@ class ActivityService {
         }
         $r = $this->run;
         $this->run = null;
-        $this->config->deleteKey('nextsync', self::KEY_NOW);
+        // Blank it rather than delete it: deleting and re-creating the row while another process
+        // (cron and an upload at once) writes it makes Nextcloud log "Value type is set to zero".
+        $this->config->setValueString('nextsync', self::KEY_NOW, '', lazy: true);
 
         if ($r['source'] === 'upload') {
             // Single uploads would flood the history; just remember when the last one was hashed.
