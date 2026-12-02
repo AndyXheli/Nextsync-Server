@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.13.2 - 2026-12-01
+- `occ nextsync:full` (all users, no `--limit`) now drives the admin page's "Check everything":
+  it continues a check already in progress from where it is, or starts one, saves its place as it
+  goes, and marks it finished at the end. Before, the occ run did the same work but the page kept
+  showing the check where it was. `--user` runs don't touch the page's check.
+
 ## 1.13.1 - 2026-12-01
 - Fixed: Nextcloud logged "Value type is set to zero (0) in database" for `activity_now` when cron
   and an upload were hashing at the same time. The "running now" status is now blanked at the end

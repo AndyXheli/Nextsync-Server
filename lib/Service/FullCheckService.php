@@ -49,6 +49,20 @@ class FullCheckService {
         }
     }
 
+    /**
+     * For `occ nextsync:full` (all users, no limit): continue the admin page's check if one is
+     * running, else start one, so the page shows the occ run and ends up finished.
+     */
+    public function resumeOrStart(): array {
+        $s = $this->state();
+        return $s['active'] ? $s : $this->start();
+    }
+
+    /** Save progress made outside runFor() (the occ command). */
+    public function update(array $s): void {
+        $this->save($s);
+    }
+
     /** Check files for up to $seconds; returns the new state. */
     public function runFor(int $seconds, string $source): array {
         $s = $this->state();

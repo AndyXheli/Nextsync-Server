@@ -6,6 +6,7 @@ namespace OCA\NextSync\Command;
 
 use OCA\NextSync\Service\ActivityService;
 use OCA\NextSync\Service\BlurhashService;
+use OCA\NextSync\Service\FullCheckService;
 use OCA\NextSync\Service\HashService;
 use OCP\IUserManager;
 use Symfony\Component\Console\Command\Command;
@@ -28,6 +29,7 @@ abstract class HashCommand extends Command {
         private ActivityService $activity,
         private IUserManager $userManager,
         private BlurhashService $blurhash,
+        private FullCheckService $fullCheck,
     ) {
         parent::__construct();
     }
@@ -77,11 +79,30 @@ abstract class HashCommand extends Command {
         }
 
         $limit = max(0, (int)$input->getOption('limit'));
-        $total = $this->hashes->countForRun($mode, $user);
+        // A full run of everyone is the same work as the admin page's "Check everything": drive
+        // that check (resume where it is), so the page shows this run and ends up finished.
+        $check = null;
+        $after = 0;
+        if ($mode === HashService::MODE_FULL && $user === null && $limit === 0) {
+            $check = $this->fullCheck->resumeOrStart();
+            $after = (int)$check['after'];
+            if ($after > 0) {
+                $output->writeln(sprintf('Continuing the check started on the admin page (%s of %s already checked).',
+                    number_format((int)$check['done']), number_format((int)$check['total'])));
+            }
+        }
+        $total = $after > 0
+            ? max(0, (int)$check['total'] - (int)$check['done'])
+            : $this->hashes->countForRun($mode, $user);
         if ($limit > 0) {
             $total = min($total, $limit);
         }
         if ($total === 0) {
+            if ($check !== null) {
+                $check['active'] = false;
+                $check['finished'] = time();
+                $this->fullCheck->update($check);
+            }
             $output->writeln('Everything is already hashed (' . $scope . ').');
             return self::SUCCESS;
         }
@@ -90,7 +111,7 @@ abstract class HashCommand extends Command {
         $started = microtime(true);
         $this->activity->start('occ-' . $mode);
         try {
-            [$tally, $changed] = $this->hashFiles($output, $mode, $user, $total);
+            [$tally, $changed] = $this->hashFiles($output, $mode, $user, $total, $after, $check);
         } finally {
             $this->activity->finish();
         }
@@ -108,11 +129,10 @@ abstract class HashCommand extends Command {
     }
 
     /** @return array{0: array<string,int>, 1: int} result tally, hashes corrected */
-    private function hashFiles(OutputInterface $output, string $mode, ?string $user, int $total): array {
+    private function hashFiles(OutputInterface $output, string $mode, ?string $user, int $total, int $after = 0, ?array $check = null): array {
         $tally = [];
         $changed = 0;
         $done = 0;
-        $after = 0;
         $force = $mode === HashService::MODE_FULL;
         $progress = new ProgressBar($output, $total);
         $progress->start();
@@ -131,7 +151,23 @@ abstract class HashCommand extends Command {
                 $after = $id;
                 $done++;
                 $progress->advance();
+                if ($check !== null) {
+                    $check['after'] = $id;
+                    $check['done']++;
+                    $check['corrected'] = (int)$check['corrected'] + ($force && $before !== '' && $result === HashService::HASHED && $this->hashes->storedSha1($id) !== $before ? 1 : 0);
+                }
             }
+            if ($check !== null) {
+                $this->fullCheck->update($check); // keep the page's place after every batch
+            }
+        }
+        if ($check !== null) {
+            // Reached the end: the page's check is finished.
+            if ($this->hashes->fileIdsForRun($mode, null, $after, 1) === []) {
+                $check['active'] = false;
+                $check['finished'] = time();
+            }
+            $this->fullCheck->update($check);
         }
         $progress->finish();
         $output->writeln('');
