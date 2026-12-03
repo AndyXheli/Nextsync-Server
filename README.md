@@ -212,3 +212,21 @@ it downloads the public `cities.json` (GeoNames, about 17 MB) and rebuilds the l
 `<datadirectory>/appdata_<instanceid>/nextsync/places`, which survives app upgrades. Nothing is
 sent from the server. `scripts/build-places.py cities.json` rebuilds the list shipped in `data/`.
 Map outlines: [Natural Earth](https://www.naturalearthdata.com), public domain.
+
+## Releasing to the Nextcloud App Store
+
+One-time: request the app certificate for `nextsync` (key and CSR stay on your own machine,
+`~/.nextcloud/certificates/`), then register the app at https://apps.nextcloud.com/developer/apps/new.
+
+Each release:
+
+1. Bump `<version>` in `appinfo/info.xml` and add a matching `## x.y.z` entry to `CHANGELOG.md`.
+2. `scripts/build-zip.sh` builds `build/nextsync-<version>.tar.gz`.
+3. Attach it to a GitHub release (tag `v<version>`), so it has a public download URL.
+4. Sign it: `openssl dgst -sha512 -sign ~/.nextcloud/certificates/nextsync.key nextsync-<version>.tar.gz | openssl base64`
+5. Upload at https://apps.nextcloud.com/developer/apps/releases/new with the download URL and signature.
+
+## Licence
+
+AGPL-3.0-or-later (see `LICENSE`). Place names: GeoNames, CC BY 4.0 (see `data/README.md`).
+

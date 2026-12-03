@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Builds build/nextsync-<version>.zip with a top-level nextsync/ folder, ready to unzip into
-# /var/www/nextcloud/apps/ (or custom_apps/).
+# Builds build/nextsync-<version>.zip (to unzip into /var/www/nextcloud/apps/) and
+# build/nextsync-<version>.tar.gz (the Nextcloud App Store release archive), both with a single
+# top-level nextsync/ folder and no .git.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # Refuse to build if any PHP file (templates included) or the admin script has a syntax error.
@@ -13,6 +14,8 @@ if command -v node >/dev/null; then node --check js/admin.js || fail=1; fi
 
 version=$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' appinfo/info.xml)
 rm -rf build && mkdir -p build/nextsync
-cp -r appinfo lib templates js css img data README.md CHANGELOG.md build/nextsync/
+cp -r appinfo lib templates js css img data README.md CHANGELOG.md LICENSE build/nextsync/
 (cd build && zip -qr "nextsync-$version.zip" nextsync)
+(cd build && tar --owner=0 --group=0 -czf "nextsync-$version.tar.gz" nextsync)
 echo "build/nextsync-$version.zip"
+echo "build/nextsync-$version.tar.gz"

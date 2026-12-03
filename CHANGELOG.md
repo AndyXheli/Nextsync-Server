@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.13.3 - 2026-12-03
+- Ready for the Nextcloud App Store: licence `AGPL-3.0-or-later` with a `LICENSE` file, new
+  store description and summary, website, bug tracker and repository links, and a screenshot.
+  `info.xml` validates against the store's schema.
+- `scripts/build-zip.sh` also builds `nextsync-<version>.tar.gz`, the store's release archive.
+
 ## 1.13.2 - 2026-12-01
 - `occ nextsync:full` (all users, no `--limit`) now drives the admin page's "Check everything":
   it continues a check already in progress from where it is, or starts one, saves its place as it
