@@ -1,0 +1,60 @@
+# Releasing
+
+## One-time setup
+
+1. Create the signing key and certificate request (keep `nextsync.key` private and backed up):
+
+   ```bash
+   mkdir -p ~/.nextcloud/certificates && cd ~/.nextcloud/certificates
+   openssl req -nodes -newkey rsa:4096 -keyout nextsync.key -out nextsync.csr -subj "/CN=nextsync"
+   ```
+
+2. Request the certificate with a pull request to
+   [nextcloud/app-certificate-requests](https://github.com/nextcloud/app-certificate-requests)
+   adding `nextsync/nextsync.csr`. Follow that repo's README and PR template. Save the certificate
+   they post as `~/.nextcloud/certificates/nextsync.crt`.
+
+3. Register the app at <https://apps.nextcloud.com/developer/apps/new> with the certificate and
+   this signature:
+
+   ```bash
+   printf "nextsync" | openssl dgst -sha512 -sign ~/.nextcloud/certificates/nextsync.key | openssl base64
+   ```
+
+## Each release
+
+1. Bump `<version>` in `appinfo/info.xml` and add a matching `## x.y.z - date` entry at the top of
+   `CHANGELOG.md`. The App Store shows that entry as the release notes.
+2. Build:
+
+   ```bash
+   scripts/build-zip.sh
+   ```
+
+   This checks every PHP and JS file for syntax errors, then builds
+   `build/nextsync-<version>.tar.gz` (for the App Store) and `.zip`.
+3. Create a GitHub release tagged `v<version>` with the `.tar.gz` attached. Its download URL is
+   `https://github.com/AndyXheli/Nextsync-Server/releases/download/v<version>/nextsync-<version>.tar.gz`.
+4. Sign the archive:
+
+   ```bash
+   openssl dgst -sha512 -sign ~/.nextcloud/certificates/nextsync.key nextsync-<version>.tar.gz | openssl base64
+   ```
+
+5. Upload at <https://apps.nextcloud.com/developer/apps/releases/new> with the download URL and
+   signature. Leave **Nightly** unchecked.
+
+`appinfo/info.xml` must pass the App Store's schema. The store rejects a release whose version is
+already published, so every upload needs a new version number.
+
+## Place list
+
+`data/places.tsv` and `data/places-index.json` ship with the app. To rebuild them from a fresh
+GeoNames-based `cities.json`:
+
+```bash
+python3 scripts/build-places.py cities.json
+```
+
+Admins can also refresh the list on a running server with **Update place list** on the admin page;
+that copy is kept in Nextcloud's data folder and survives app updates.
