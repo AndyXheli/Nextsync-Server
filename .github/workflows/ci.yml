@@ -1,7 +1,7 @@
 name: CI
 
-# Every push and PR: lint + build the zip.
-# Push to main with a new <version> in appinfo/info.xml: tag vX.Y.Z and publish a release with the zip.
+# Every push and PR: lint + build the zip and the App Store tar.gz.
+# Push to main with a new <version> in appinfo/info.xml: tag vX.Y.Z and publish a release with both.
 
 on:
   push:
@@ -36,13 +36,20 @@ jobs:
           else
             echo "new=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Build zip
+      - name: Build zip and tar.gz
         id: build
-        run: echo "zip=$(scripts/build-zip.sh)" >> "$GITHUB_OUTPUT"
+        run: |
+          scripts/build-zip.sh
+          v='${{ steps.version.outputs.version }}'
+          test -f "build/nextsync-$v.zip" && test -f "build/nextsync-$v.tar.gz"
+          echo "zip=build/nextsync-$v.zip" >> "$GITHUB_OUTPUT"
+          echo "tgz=build/nextsync-$v.tar.gz" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: nextsync-${{ steps.version.outputs.version }}
-          path: ${{ steps.build.outputs.zip }}
+          path: |
+            ${{ steps.build.outputs.zip }}
+            ${{ steps.build.outputs.tgz }}
       - name: Release notes from CHANGELOG
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.version.outputs.new == 'true'
         run: |
@@ -50,13 +57,16 @@ jobs:
           awk -v v="$v" '$0 ~ "^## "v" " {on=1; next} /^## / && on {exit} on' CHANGELOG.md > notes.md
           cat >> notes.md <<EON
 
-          **Install:** download `nextsync-$v.zip`, then on the server:
+          **Install or update by hand:** download `nextsync-$v.tar.gz`, then on the server:
           ```
-          sudo unzip -q nextsync-$v.zip -d /var/www/nextcloud/apps/
-          sudo chown -R www-data:www-data /var/www/nextcloud/apps/nextsync
-          sudo -u www-data php /var/www/nextcloud/occ app:enable nextsync
-          sudo -u www-data php /var/www/nextcloud/occ upgrade
+          cd /var/www/nextcloud
+          sudo rm -rf apps/nextsync
+          sudo tar -xzf ~/nextsync-$v.tar.gz -C apps/
+          sudo chown -R www-data:www-data apps/nextsync
+          sudo -u www-data php occ app:enable nextsync
+          sudo -u www-data php occ upgrade
           ```
+          `nextsync-$v.tar.gz` is also the file for the Nextcloud App Store.
           EON
       - name: Publish release
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.version.outputs.new == 'true'
@@ -66,4 +76,6 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: NextSync Hashes ${{ steps.version.outputs.version }}
           body_path: notes.md
-          files: ${{ steps.build.outputs.zip }}
+          files: |
+            ${{ steps.build.outputs.zip }}
+            ${{ steps.build.outputs.tgz }}
