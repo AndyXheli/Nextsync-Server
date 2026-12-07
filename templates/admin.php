@@ -83,23 +83,11 @@
 
     <!-- Users -->
     <section aria-labelledby="ns-users-h">
-        <h3 id="ns-users-h"><?php p($l->t('Per user')); ?></h3>
-        <div class="ns-table-wrap">
-            <table class="ns-table">
-                <thead><tr>
-                    <th scope="col"><?php p($l->t('User')); ?></th>
-                    <th scope="col"><?php p($l->t('Status')); ?></th>
-                    <th scope="col"><?php p($l->t('Indexed for backup')); ?></th>
-                    <th scope="col" class="ns-num"><?php p($l->t('Photos')); ?></th>
-                    <th scope="col" class="ns-num"><?php p($l->t('Videos')); ?></th>
-                    <th scope="col" class="ns-num"><?php p($l->t('Data')); ?></th>
-                    <th scope="col"><?php p($l->t('With location')); ?></th>
-                    <th scope="col"><?php p($l->t('With date taken')); ?></th>
-                    <th scope="col" class="ns-num"><?php p($l->t('Duplicate copies')); ?></th>
-                </tr></thead>
-                <tbody id="ns-users"></tbody>
-            </table>
+        <div class="ns-section-head">
+            <h3 id="ns-users-h"><?php p($l->t('Per user')); ?></h3>
+            <span class="ns-muted" id="ns-users-count"></span>
         </div>
+        <div class="ns-people" id="ns-users"></div>
     </section>
 
     <!-- Activity -->

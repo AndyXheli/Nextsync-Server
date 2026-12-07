@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.14.0 - 2026-12-07
+- Per user on the admin page is now a card for each account, with the details from Nextcloud's
+  Users page and profile: profile picture, display name, user id, email, role and organisation,
+  groups, storage used and quota, and last login (plus the user backend when it isn't the local
+  database). Each card also shows backup readiness, photos, videos, media size, duplicates, and
+  how many have a location and a date taken. Disabled accounts are dimmed.
+- Works on narrow screens: cards stack in one column.
+
 ## 1.13.3 - 2026-12-03
 - Ready for the Nextcloud App Store: licence `AGPL-3.0-or-later` with a `LICENSE` file, new
   store description and summary, website, bug tracker and repository links, and a screenshot.

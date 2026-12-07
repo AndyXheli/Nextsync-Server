@@ -103,8 +103,9 @@ photos by year, and the top places.
 
 ![Where and when](screenshots/where-and-when.png)
 
-**Per user** lists every account with its status (Enabled or Disabled), how ready it is for its
-first backup, and its photos, videos, locations, dates and duplicates.
+**Per user** has a card for every account: profile picture, name, email, role and organisation,
+groups, status (Enabled or Disabled), storage used, last login, how ready it is for its first
+backup, and its photos, videos, locations, dates and duplicates.
 
 ![Per user](screenshots/per-user.png)
 
