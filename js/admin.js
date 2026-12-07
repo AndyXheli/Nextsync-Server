@@ -268,41 +268,142 @@
             m.title = num(n) + ' / ' + num(total)
             return m
         }
+        // "5 min ago" today, otherwise a short date ("Nov 26", or "Nov 26, 2025" in another year).
+        function when(ts) {
+            if (Date.now() / 1000 - ts < 86400) return ago(ts)
+            const d = new Date(ts * 1000)
+            const opts = { month: 'short', day: 'numeric' }
+            if (d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric'
+            return d.toLocaleDateString(undefined, opts)
+        }
+        function initials(name) {
+            const parts = String(name || '?').trim().split(/\s+/)
+            return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase()
+        }
+        function avatar(u) {
+            const box = el('div', null, 'ns-avatar')
+            box.appendChild(el('span', initials(u.name || u.user)))
+            if (u.avatar) {
+                const img = el('img')
+                img.alt = ''
+                img.loading = 'lazy'
+                img.src = u.avatar
+                img.onerror = () => img.remove()
+                box.appendChild(img)
+            }
+            return box
+        }
+        function fact(label, value, cls) {
+            const d = el('div', null, 'ns-count' + (cls ? ' ' + cls : ''))
+            d.appendChild(el('dt', label))
+            const dd = el('dd')
+            if (value instanceof Node) dd.appendChild(value); else dd.textContent = value
+            d.appendChild(dd)
+            return d
+        }
+
         function renderUsers(s) {
-            const body = $('#ns-users')
-            body.textContent = ''
+            const box = $('#ns-users')
+            box.textContent = ''
             const loc = {}
             ;((s.location && s.location.users) || []).forEach((u) => { loc[u.user] = u })
-            ;(s.users || []).forEach((u) => {
+            const users = s.users || []
+            const enabled = users.filter((u) => u.user && u.enabled).length
+            $('#ns-users-count').textContent = users.length
+                ? t('{n} accounts, {e} enabled', { n: num(users.filter((u) => u.user).length), e: num(enabled) })
+                : ''
+            users.forEach((u) => {
                 const l = loc[u.user] || { total: 0, gps: 0, date: 0 }
-                const tr = el('tr')
-                tr.appendChild(el('td', u.user ? (u.name && u.name !== u.user ? u.name + ' (' + u.user + ')' : u.user) : t('Shared storage (no owner)'), u.user ? '' : 'ns-muted'))
-                const st = !u.user ? '' : u.deleted ? t('Deleted') : u.enabled ? t('Enabled') : t('Disabled')
-                const stCell = el('td')
-                if (st) stCell.appendChild(el('span', st, 'ns-status ns-status-' + (u.deleted ? 'deleted' : u.enabled ? 'on' : 'off')))
-                tr.appendChild(stCell)
-                // Index progress: photos/videos with a usable hash, out of all in their folders.
-                const ix = el('td')
+                const card = el('article', null, 'ns-person' + (u.user && !u.enabled ? ' ns-person-off' : ''))
+
+                // Who: avatar, name, user id, email, role and organisation, groups.
+                const head = el('header', null, 'ns-person-head')
+                head.appendChild(avatar(u))
+                const who = el('div', null, 'ns-who')
+                const nameRow = el('div', null, 'ns-name-row')
+                nameRow.appendChild(el('strong', u.user ? (u.name || u.user) : t('Shared storage (no owner)'), 'ns-name'))
+                if (u.user) {
+                    const st = u.deleted ? t('Deleted') : u.enabled ? t('Enabled') : t('Disabled')
+                    nameRow.appendChild(el('span', st, 'ns-status ns-status-' + (u.deleted ? 'deleted' : u.enabled ? 'on' : 'off')))
+                }
+                who.appendChild(nameRow)
+                if (u.user) {
+                    const id = el('div', null, 'ns-id ns-muted')
+                    if (u.name && u.name !== u.user) id.appendChild(el('span', u.user))
+                    if (u.email) {
+                        const a = el('a', u.email)
+                        a.title = t('Email {name}', { name: u.name || u.user })
+                        a.href = 'mailto:' + u.email
+                        id.appendChild(a)
+                    }
+                    if (id.children.length) who.appendChild(id)
+                }
+                const work = [u.role, u.organisation].filter(Boolean)
+                if (work.length) who.appendChild(el('div', work.length === 2 ? t('{role} at {org}', { role: u.role, org: u.organisation }) : work[0], 'ns-work'))
+                if (u.groups && u.groups.length) {
+                    const g = el('ul', null, 'ns-groups')
+                    g.setAttribute('aria-label', t('Groups'))
+                    u.groups.forEach((name) => g.appendChild(el('li', name)))
+                    who.appendChild(g)
+                }
+                head.appendChild(who)
+                card.appendChild(head)
+
+                // Backup readiness.
+                const ix = el('div', null, 'ns-ready')
                 const tot = u.indexTotal || 0
                 const pend = u.indexPending || 0
+                ix.appendChild(el('span', t('Indexed for backup'), 'ns-label'))
                 if (tot) {
                     ix.appendChild(meter(tot - pend, tot))
                     const note = pend === 0 ? t('Ready')
                         : (u.waitingSince ? t('{n} left, phone waiting, going first', { n: num(pend) }) : t('{n} left', { n: num(pend) }))
                     ix.appendChild(el('small', note, 'ns-index-note' + (pend === 0 ? ' ns-index-ready' : u.waitingSince ? ' ns-index-waiting' : '')))
-                } else if (u.user) {
-                    ix.appendChild(el('small', t('No photos or videos'), 'ns-index-note ns-muted'))
+                } else {
+                    ix.appendChild(el('small', t('No photos or videos yet'), 'ns-index-note ns-muted'))
                 }
-                tr.appendChild(ix)
-                tr.appendChild(el('td', num(u.photos), 'ns-num'))
-                tr.appendChild(el('td', num(u.videos), 'ns-num'))
-                tr.appendChild(el('td', bytes(u.bytes), 'ns-num'))
-                const g = el('td'); g.appendChild(meter(l.gps, l.total)); tr.appendChild(g)
-                const d = el('td'); d.appendChild(meter(l.date, l.total)); tr.appendChild(d)
-                tr.appendChild(el('td', num(u.duplicates), 'ns-num'))
-                body.appendChild(tr)
+                card.appendChild(ix)
+
+                // Numbers.
+                const facts = el('dl', null, 'ns-counts')
+                facts.appendChild(fact(t('Photos'), num(u.photos)))
+                facts.appendChild(fact(t('Videos'), num(u.videos)))
+                facts.appendChild(fact(t('Media size'), bytes(u.bytes)))
+                facts.appendChild(fact(t('Duplicates'), num(u.duplicates), u.duplicates ? 'ns-count-warn' : ''))
+                card.appendChild(facts)
+
+                if (l.total) {
+                    const bars = el('div', null, 'ns-bars')
+                    const row = (label, n) => { const r = el('div', null, 'ns-bar-row'); r.appendChild(el('span', label, 'ns-label')); r.appendChild(meter(n, l.total)); return r }
+                    bars.appendChild(row(t('Location'), l.gps))
+                    bars.appendChild(row(t('Date taken'), l.date))
+                    card.appendChild(bars)
+                }
+
+                // Account: storage and last login, as on Nextcloud's Users page.
+                if (u.user) {
+                    const foot = el('footer', null, 'ns-person-foot')
+                    const used = u.used || 0
+                    const storage = el('div', null, 'ns-storage')
+                    if (u.quota) {
+                        const bar = el('span', null, 'ns-quota')
+                        const fill = el('i'); fill.style.width = Math.min(100, (used / u.quota) * 100) + '%'
+                        if (used / u.quota > 0.9) bar.classList.add('ns-quota-full')
+                        bar.appendChild(fill); storage.appendChild(bar)
+                        storage.appendChild(el('span', t('{used} of {quota}', { used: bytes(used), quota: bytes(u.quota) })))
+                    } else {
+                        storage.appendChild(el('span', t('{used} used, no limit', { used: bytes(used) })))
+                    }
+                    foot.appendChild(storage)
+                    const seen = u.deleted ? '' : u.lastLogin ? t('Last login {when}', { when: when(u.lastLogin) }) : t('Never signed in')
+                    const meta = el('div', seen, 'ns-muted')
+                    if (u.backend && u.backend !== 'Database') meta.textContent += (seen ? ', ' : '') + u.backend
+                    foot.appendChild(meta)
+                    card.appendChild(foot)
+                }
+                box.appendChild(card)
             })
-            if (!body.children.length) emptyRow(body, 9, t('No users.'))
+            if (!box.children.length) box.appendChild(el('p', t('No users.'), 'ns-muted'))
         }
 
         // ------------------------------------------------------------ activity

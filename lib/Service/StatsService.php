@@ -8,6 +8,9 @@ use OCA\NextSync\BackgroundJob\BackfillJob;
 use OCA\NextSync\BackgroundJob\HashFileJob;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
+use OCP\Accounts\IAccountManager;
+use OCP\IGroupManager;
+use OCP\IURLGenerator;
 use OCP\IUser;
 use OCP\IUserManager;
 
@@ -21,6 +24,9 @@ class StatsService {
         private LocationStatsService $location,
         private FullCheckService $fullCheck,
         private IUserManager $userManager,
+        private IGroupManager $groupManager,
+        private IAccountManager $accountManager,
+        private IURLGenerator $urlGenerator,
         private IndexPriorityService $priority,
     ) {
     }
@@ -193,7 +199,14 @@ class StatsService {
             $users[$u]['lastLogin'] = $user->getLastLogin();
             $users[$u]['enabled'] = $user->isEnabled();
             $users[$u]['deleted'] = false;
+            $users[$u] += $this->profile($user);
         });
+        // Storage used: size of each user's files/ folder, as on Nextcloud's Users page.
+        foreach ($this->filesSizes() as $u => $size) {
+            if (isset($users[$u])) {
+                $users[$u]['used'] = $size;
+            }
+        }
         // Index progress: how many of each user's photos/videos have a usable hash.
         $index = $this->hashes->indexByUser();
         $waiting = $this->priority->all();
@@ -204,10 +217,61 @@ class StatsService {
         }
         foreach ($users as $u => $row) {
             // Hashes left behind by an account that no longer exists.
-            $users[$u] += ['name' => $u, 'lastLogin' => 0, 'enabled' => false, 'deleted' => $u !== ''];
+            $users[$u] += ['name' => $u, 'lastLogin' => 0, 'enabled' => false, 'deleted' => $u !== '',
+                'email' => '', 'organisation' => '', 'role' => '', 'groups' => [], 'quota' => null,
+                'used' => $users[$u]['used'] ?? 0, 'backend' => '', 'avatar' => ''];
         }
         ksort($users, SORT_NATURAL | SORT_FLAG_CASE);
         return array_values($users);
+    }
+
+    /** Profile details shown on the admin page, the same as Nextcloud's Users page and profile. */
+    private function profile(IUser $user): array {
+        $organisation = $role = '';
+        try {
+            $account = $this->accountManager->getAccount($user);
+            $organisation = trim((string)$account->getProperty(IAccountManager::PROPERTY_ORGANISATION)->getValue());
+            $role = trim((string)$account->getProperty(IAccountManager::PROPERTY_ROLE)->getValue());
+        } catch (\Throwable) {
+            // Profile fields are optional (and missing on old servers): show what there is.
+        }
+        $groups = [];
+        foreach ($this->groupManager->getUserGroups($user) as $group) {
+            $groups[] = $group->getDisplayName();
+        }
+        natcasesort($groups);
+        $quota = $user->getQuota();
+        $quotaBytes = ($quota === 'none' || $quota === 'default' || $quota === '') ? null : \OCP\Util::computerFileSize($quota);
+        return [
+            'email' => (string)$user->getEMailAddress(),
+            'organisation' => $organisation,
+            'role' => $role,
+            'groups' => array_values($groups),
+            'quota' => $quotaBytes === false ? null : $quotaBytes,
+            'used' => 0,
+            'backend' => $user->getBackendClassName(),
+            'avatar' => $this->urlGenerator->linkToRoute('core.avatar.getAvatar', ['userId' => $user->getUID(), 'size' => 64]),
+        ];
+    }
+
+    /** @return array<string,int> user => bytes in their files/ folder */
+    private function filesSizes(): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('s.id', 'f.size')
+            ->from('filecache', 'f')
+            ->innerJoin('f', 'storages', 's', $qb->expr()->eq('s.numeric_id', 'f.storage'))
+            ->where($qb->expr()->eq('f.path_hash', $qb->createNamedParameter(md5('files'))))
+            ->andWhere($qb->expr()->orX(
+                $qb->expr()->like('s.id', $qb->createNamedParameter('home::%')),
+                $qb->expr()->like('s.id', $qb->createNamedParameter('object::user:%')),
+            ));
+        $out = [];
+        $result = $qb->executeQuery();
+        while (($row = $result->fetch()) !== false) {
+            $out[HashService::ownerFromStorageId((string)$row['id'])] = max(0, (int)$row['size']);
+        }
+        $result->closeCursor();
+        return $out;
     }
 
     private function recent(int $limit): array {
