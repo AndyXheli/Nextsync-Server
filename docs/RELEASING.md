@@ -25,23 +25,20 @@
 
 1. Bump `<version>` in `appinfo/info.xml` and add a matching `## x.y.z - date` entry at the top of
    `CHANGELOG.md`. The App Store shows that entry as the release notes.
-2. Build:
-
-   ```bash
-   scripts/build-zip.sh
-   ```
-
-   This checks every PHP and JS file for syntax errors, then builds
-   `build/nextsync-<version>.tar.gz` (for the App Store) and `.zip`.
-3. Create a GitHub release tagged `v<version>` with the `.tar.gz` attached. Its download URL is
+2. Open a pull request and merge it. On `main`, GitHub Actions checks every PHP and JS file, builds
+   `nextsync-<version>.zip` and `nextsync-<version>.tar.gz`, tags `v<version>` and publishes a
+   GitHub release with both attached and the CHANGELOG entry as its notes. Its App Store download
+   URL is
    `https://github.com/AndyXheli/Nextsync-Server/releases/download/v<version>/nextsync-<version>.tar.gz`.
-4. Sign the archive:
+
+   To build by hand instead, run `scripts/build-zip.sh`; the files land in `build/`.
+3. Download that `.tar.gz` and sign it:
 
    ```bash
    openssl dgst -sha512 -sign ~/.nextcloud/certificates/nextsync.key nextsync-<version>.tar.gz | openssl base64
    ```
 
-5. Upload at <https://apps.nextcloud.com/developer/apps/releases/new> with the download URL and
+4. Upload at <https://apps.nextcloud.com/developer/apps/releases/new> with the download URL and
    signature. Leave **Nightly** unchecked.
 
 `appinfo/info.xml` must pass the App Store's schema. The store rejects a release whose version is
