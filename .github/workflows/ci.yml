@@ -16,7 +16,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - uses: shivammathur/setup-php@v2
@@ -44,7 +44,7 @@ jobs:
           test -f "build/nextsync-$v.zip" && test -f "build/nextsync-$v.tar.gz"
           echo "zip=build/nextsync-$v.zip" >> "$GITHUB_OUTPUT"
           echo "tgz=build/nextsync-$v.tar.gz" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: nextsync-${{ steps.version.outputs.version }}
           path: |
@@ -70,7 +70,7 @@ jobs:
           EON
       - name: Publish release
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.version.outputs.new == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ steps.version.outputs.version }}
           target_commitish: ${{ github.sha }}
