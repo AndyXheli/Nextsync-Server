@@ -6,7 +6,7 @@ It gives every photo and video in your Nextcloud a fingerprint, reads where and 
 taken, and keeps a change feed, so the phones can tell what's already backed up without
 downloading or listing everything.
 
-![NextSync admin page](screenshots/admin.png)
+![NextSync admin page](screenshots/store/1-overview.png)
 
 ## What it does
 
