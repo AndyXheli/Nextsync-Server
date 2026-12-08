@@ -8,6 +8,7 @@ use OCA\NextSync\Service\ActivityService;
 use OCA\NextSync\Service\BlurhashService;
 use OCA\NextSync\Service\FullCheckService;
 use OCA\NextSync\Service\HashService;
+use OCA\NextSync\Service\LivePhotoTagService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\IJob;
 use OCP\BackgroundJob\TimedJob;
@@ -28,6 +29,7 @@ class BackfillJob extends TimedJob {
         private ActivityService $activity,
         private FullCheckService $fullCheck,
         private BlurhashService $blurhash,
+        private LivePhotoTagService $livePhotos,
     ) {
         parent::__construct($time);
         $this->setInterval(300);
@@ -40,6 +42,10 @@ class BackfillJob extends TimedJob {
         // One-time pass after the 1.13.0 upgrade: existing images' blurhashes go to the phones.
         if ($this->blurhash->backfillPending()) {
             $this->blurhash->backfill(30);
+        }
+        // One-time pass after the 1.15.0 upgrade: Live Photo pairs already on the server get tagged.
+        if ($this->livePhotos->backfillPending()) {
+            $this->livePhotos->backfill(30);
         }
         if ($this->hashes->pendingFileIds(1) === []) {
             $this->hashes->cleanupOrphans();
@@ -73,6 +79,7 @@ class BackfillJob extends TimedJob {
             }
             foreach ($ids as $id) {
                 $this->hashes->hashFileId($id);
+                $this->livePhotos->tagFile($id);
                 if (time() - $start >= self::TIME_BUDGET) {
                     return;
                 }
