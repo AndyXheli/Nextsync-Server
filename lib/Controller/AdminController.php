@@ -11,6 +11,7 @@ use OCA\NextSync\Service\StatsService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\DataResponse;
+use OCP\ICacheFactory;
 use OCP\IRequest;
 
 /**
@@ -29,12 +30,27 @@ class AdminController extends Controller {
         private StatsService $stats,
         private FullCheckService $fullCheck,
         private PlaceListService $placeList,
+        private ICacheFactory $cacheFactory,
     ) {
         parent::__construct($appName, $request);
     }
 
     public function status(): DataResponse {
         return new DataResponse($this->snapshot());
+    }
+
+    /**
+     * Every account for the user list, with profile, storage and photo statistics. Cached for a
+     * minute (with a memory cache configured); ?refresh=1 recomputes.
+     */
+    public function users(bool $refresh = false): DataResponse {
+        $cache = $this->cacheFactory->createDistributed('nextsync-admin');
+        $users = $refresh ? null : $cache->get('users');
+        if (!is_array($users)) {
+            $users = ['users' => $this->stats->users(), 'computedAt' => time()];
+            $cache->set('users', $users, 60);
+        }
+        return new DataResponse($users);
     }
 
     /** Recompute the (cached) location statistics now. */

@@ -293,117 +293,195 @@
             }
             return box
         }
-        function fact(label, value, cls) {
-            const d = el('div', null, 'ns-count' + (cls ? ' ' + cls : ''))
-            d.appendChild(el('dt', label))
-            const dd = el('dd')
-            if (value instanceof Node) dd.appendChild(value); else dd.textContent = value
-            d.appendChild(dd)
-            return d
+        // ------------------------------------------------------------ user list
+        // Loaded separately from the status (and cached on the server for a minute); searched,
+        // filtered, sorted and paged here.
+        const UL = { users: [], q: '', filter: 'all', sort: 'name', dir: 1, page: 0, sel: null, per: 25 }
+        const isReady = (u) => u.indexTotal > 0 && u.indexPending === 0
+        const nearQuota = (u) => u.quota > 0 && u.used / u.quota > 0.9
+        const ULF = {
+            all: [t('All'), () => true],
+            attention: [t('Needs attention'), (u) => !!(u.waitingSince || u.unreadable || nearQuota(u) || (u.user && !u.enabled && u.indexTotal))],
+            ready: [t('Ready'), isReady],
+            indexing: [t('Indexing'), (u) => u.indexPending > 0],
+            waiting: [t('Phone waiting'), (u) => !!u.waitingSince],
+            never: [t('Never signed in'), (u) => !!u.user && u.enabled && !u.lastLogin],
+            disabled: [t('Disabled'), (u) => !!u.user && !u.enabled],
         }
-
-        function renderUsers(s) {
-            const box = $('#ns-users')
+        const readyPct = (u) => (u.indexTotal ? (u.indexTotal - u.indexPending) / u.indexTotal : -1)
+        const ULS = {
+            name: (u) => (u.name || u.user || '').toLocaleLowerCase(),
+            ready: readyPct,
+            photos: (u) => (u.photos || 0) + (u.videos || 0),
+            used: (u) => u.used || 0,
+            login: (u) => u.lastLogin || 0,
+        }
+        function ulList() {
+            const q = UL.q
+            return UL.users
+                .filter(ULF[UL.filter][1])
+                .filter((u) => !q || [u.name, u.user, u.email, u.organisation, u.role, ...(u.groups || [])].join(' ').toLocaleLowerCase().includes(q))
+                .sort((a, b) => {
+                    const x = ULS[UL.sort](a), y = ULS[UL.sort](b)
+                    const c = typeof x === 'string' ? x.localeCompare(y, undefined, { numeric: true }) : (x > y ? 1 : x < y ? -1 : 0)
+                    return c * UL.dir || ULS.name(a).localeCompare(ULS.name(b), undefined, { numeric: true })
+                })
+        }
+        function ulChips() {
+            const box = $('#ns-ul-chips')
             box.textContent = ''
-            const loc = {}
-            ;((s.location && s.location.users) || []).forEach((u) => { loc[u.user] = u })
-            const users = s.users || []
+            for (const key in ULF) {
+                const n = UL.users.filter(ULF[key][1]).length
+                if (key !== 'all' && key !== 'attention' && n === 0) continue
+                const b = el('button', null, 'ns-chip' + (UL.filter === key ? ' ns-chip-on' : '') + (key === 'attention' && n ? ' ns-chip-warn' : ''))
+                b.type = 'button'
+                b.setAttribute('aria-pressed', String(UL.filter === key))
+                b.appendChild(el('span', ULF[key][0]))
+                b.appendChild(el('b', num(n)))
+                b.addEventListener('click', () => { UL.filter = key; UL.page = 0; renderUserList() })
+                box.appendChild(b)
+            }
+        }
+        function readyCell(u) {
+            const td = el('td')
+            if (!u.indexTotal) { td.appendChild(el('span', t('No photos'), 'ns-muted')); return td }
+            const done = u.indexTotal - u.indexPending
+            const bar = el('span', null, 'ns-ul-bar')
+            const fill = el('i'); fill.style.width = (done / u.indexTotal) * 100 + '%'
+            bar.appendChild(fill)
+            td.appendChild(bar)
+            const label = u.indexPending === 0 ? t('Ready') : pct(done, u.indexTotal)
+            td.appendChild(el('span', label, u.indexPending === 0 ? 'ns-index-ready' : u.waitingSince ? 'ns-index-waiting' : 'ns-muted'))
+            td.title = t('{done} of {total} photos and videos indexed', { done: num(done), total: num(u.indexTotal) })
+            return td
+        }
+        function renderUserList() {
+            const users = UL.users
             const enabled = users.filter((u) => u.user && u.enabled).length
             $('#ns-users-count').textContent = users.length
-                ? t('{n} accounts, {e} enabled', { n: num(users.filter((u) => u.user).length), e: num(enabled) })
-                : ''
-            users.forEach((u) => {
-                const l = loc[u.user] || { total: 0, gps: 0, date: 0 }
-                const card = el('article', null, 'ns-person' + (u.user && !u.enabled ? ' ns-person-off' : ''))
-
-                // Who: avatar, name, user id, email, role and organisation, groups.
-                const head = el('header', null, 'ns-person-head')
-                head.appendChild(avatar(u))
-                const who = el('div', null, 'ns-who')
-                const nameRow = el('div', null, 'ns-name-row')
-                nameRow.appendChild(el('strong', u.user ? (u.name || u.user) : t('Shared storage (no owner)'), 'ns-name'))
-                if (u.user) {
-                    const st = u.deleted ? t('Deleted') : u.enabled ? t('Enabled') : t('Disabled')
-                    nameRow.appendChild(el('span', st, 'ns-status ns-status-' + (u.deleted ? 'deleted' : u.enabled ? 'on' : 'off')))
-                }
-                who.appendChild(nameRow)
-                if (u.user) {
-                    const id = el('div', null, 'ns-id ns-muted')
-                    if (u.name && u.name !== u.user) id.appendChild(el('span', u.user))
-                    if (u.email) {
-                        const a = el('a', u.email)
-                        a.title = t('Email {name}', { name: u.name || u.user })
-                        a.href = 'mailto:' + u.email
-                        id.appendChild(a)
-                    }
-                    if (id.children.length) who.appendChild(id)
-                }
-                const work = [u.role, u.organisation].filter(Boolean)
-                if (work.length) who.appendChild(el('div', work.length === 2 ? t('{role} at {org}', { role: u.role, org: u.organisation }) : work[0], 'ns-work'))
-                if (u.groups && u.groups.length) {
-                    const g = el('ul', null, 'ns-groups')
-                    g.setAttribute('aria-label', t('Groups'))
-                    u.groups.forEach((name) => g.appendChild(el('li', name)))
-                    who.appendChild(g)
-                }
-                head.appendChild(who)
-                card.appendChild(head)
-
-                // Backup readiness.
-                const ix = el('div', null, 'ns-ready')
-                const tot = u.indexTotal || 0
-                const pend = u.indexPending || 0
-                ix.appendChild(el('span', t('Indexed for backup'), 'ns-label'))
-                if (tot) {
-                    ix.appendChild(meter(tot - pend, tot))
-                    const note = pend === 0 ? t('Ready')
-                        : (u.waitingSince ? t('{n} left, phone waiting, going first', { n: num(pend) }) : t('{n} left', { n: num(pend) }))
-                    ix.appendChild(el('small', note, 'ns-index-note' + (pend === 0 ? ' ns-index-ready' : u.waitingSince ? ' ns-index-waiting' : '')))
-                } else {
-                    ix.appendChild(el('small', t('No photos or videos yet'), 'ns-index-note ns-muted'))
-                }
-                card.appendChild(ix)
-
-                // Numbers.
-                const facts = el('dl', null, 'ns-counts')
-                facts.appendChild(fact(t('Photos'), num(u.photos)))
-                facts.appendChild(fact(t('Videos'), num(u.videos)))
-                facts.appendChild(fact(t('Media size'), bytes(u.bytes)))
-                facts.appendChild(fact(t('Duplicates'), num(u.duplicates), u.duplicates ? 'ns-count-warn' : ''))
-                card.appendChild(facts)
-
-                if (l.total) {
-                    const bars = el('div', null, 'ns-bars')
-                    const row = (label, n) => { const r = el('div', null, 'ns-bar-row'); r.appendChild(el('span', label, 'ns-label')); r.appendChild(meter(n, l.total)); return r }
-                    bars.appendChild(row(t('Location'), l.gps))
-                    bars.appendChild(row(t('Date taken'), l.date))
-                    card.appendChild(bars)
-                }
-
-                // Account: storage and last login, as on Nextcloud's Users page.
-                if (u.user) {
-                    const foot = el('footer', null, 'ns-person-foot')
-                    const used = u.used || 0
-                    const storage = el('div', null, 'ns-storage')
-                    if (u.quota) {
-                        const bar = el('span', null, 'ns-quota')
-                        const fill = el('i'); fill.style.width = Math.min(100, (used / u.quota) * 100) + '%'
-                        if (used / u.quota > 0.9) bar.classList.add('ns-quota-full')
-                        bar.appendChild(fill); storage.appendChild(bar)
-                        storage.appendChild(el('span', t('{used} of {quota}', { used: bytes(used), quota: bytes(u.quota) })))
-                    } else {
-                        storage.appendChild(el('span', t('{used} used, no limit', { used: bytes(used) })))
-                    }
-                    foot.appendChild(storage)
-                    const seen = u.deleted ? '' : u.lastLogin ? t('Last login {when}', { when: when(u.lastLogin) }) : t('Never signed in')
-                    const meta = el('div', seen, 'ns-muted')
-                    if (u.backend && u.backend !== 'Database') meta.textContent += (seen ? ', ' : '') + u.backend
-                    foot.appendChild(meta)
-                    card.appendChild(foot)
-                }
-                box.appendChild(card)
+                ? t('{n} accounts, {e} enabled', { n: num(users.filter((u) => u.user).length), e: num(enabled) }) : ''
+            ulChips()
+            root.querySelectorAll('.ns-ul-table th[data-sort]').forEach((th) => {
+                th.setAttribute('aria-sort', th.dataset.sort === UL.sort ? (UL.dir > 0 ? 'ascending' : 'descending') : 'none')
             })
-            if (!box.children.length) box.appendChild(el('p', t('No users.'), 'ns-muted'))
+            const list = ulList()
+            const pages = Math.max(1, Math.ceil(list.length / UL.per))
+            UL.page = Math.min(UL.page, pages - 1)
+            const body = $('#ns-users')
+            body.textContent = ''
+            list.slice(UL.page * UL.per, UL.page * UL.per + UL.per).forEach((u) => {
+                const tr = el('tr', null, 'ns-ul-row' + (u.user === UL.sel ? ' ns-ul-sel' : '') + (u.user && !u.enabled ? ' ns-person-off' : ''))
+                tr.tabIndex = 0
+                const who = el('td')
+                const wrap = el('div', null, 'ns-ul-who')
+                const av = avatar(u); av.classList.add('ns-avatar-sm')
+                wrap.appendChild(av)
+                const txt = el('div', null, 'ns-ul-txt')
+                txt.appendChild(el('span', u.user ? (u.name || u.user) : t('Shared storage (no owner)'), 'ns-ul-name'))
+                if (u.email || (u.name && u.name !== u.user)) txt.appendChild(el('span', u.email || u.user, 'ns-muted ns-ul-sub'))
+                wrap.appendChild(txt)
+                if (u.user && (u.deleted || !u.enabled)) wrap.appendChild(el('span', u.deleted ? t('Deleted') : t('Disabled'), 'ns-status ns-status-' + (u.deleted ? 'deleted' : 'off')))
+                if (u.unreadable) wrap.appendChild(el('span', t('{n} unreadable', { n: num(u.unreadable) }), 'ns-status ns-status-deleted'))
+                who.appendChild(wrap)
+                tr.appendChild(who)
+                tr.appendChild(readyCell(u))
+                tr.appendChild(el('td', num((u.photos || 0) + (u.videos || 0)), 'ns-num'))
+                const st = el('td', bytes(u.used || 0), 'ns-num' + (nearQuota(u) ? ' ns-danger' : ''))
+                if (u.quota) st.title = t('{used} of {quota}', { used: bytes(u.used || 0), quota: bytes(u.quota) })
+                tr.appendChild(st)
+                tr.appendChild(el('td', u.deleted ? '–' : u.lastLogin ? when(u.lastLogin) : t('Never'), 'ns-muted'))
+                const open = () => { UL.sel = u.user; renderUserList() }
+                tr.addEventListener('click', open)
+                tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open() } })
+                body.appendChild(tr)
+            })
+            if (!list.length) {
+                const tr = el('tr'); const td = el('td', UL.filter === 'attention' && !UL.q ? t('All users are fine.') : t('No users match.'), 'ns-muted')
+                td.colSpan = 5; tr.appendChild(td); body.appendChild(tr)
+            }
+            $('#ns-ul-range').textContent = list.length
+                ? t('{from}–{to} of {n}', { from: num(UL.page * UL.per + 1), to: num(Math.min(list.length, UL.page * UL.per + UL.per)), n: num(list.length) }) : ''
+            $('#ns-ul-prev').disabled = UL.page === 0
+            $('#ns-ul-next').disabled = UL.page >= pages - 1
+            renderUserPanel(UL.users.find((u) => u.user === UL.sel) || list[0])
+        }
+        function panelRow(box, label, value, cls) {
+            const d = el('div', null, 'ns-ul-fact')
+            d.appendChild(el('dt', label))
+            const dd = el('dd', null, cls || '')
+            if (value instanceof Node) dd.appendChild(value); else dd.textContent = value
+            d.appendChild(dd)
+            box.appendChild(d)
+        }
+        function renderUserPanel(u) {
+            const p = $('#ns-ul-panel')
+            p.textContent = ''
+            if (!u) { p.appendChild(el('p', t('Select a user to see their details.'), 'ns-muted')); return }
+            const head = el('div', null, 'ns-person-head')
+            head.appendChild(avatar(u))
+            const who = el('div', null, 'ns-who')
+            who.appendChild(el('strong', u.user ? (u.name || u.user) : t('Shared storage (no owner)'), 'ns-name'))
+            if (u.user && u.name && u.name !== u.user) who.appendChild(el('div', u.user, 'ns-muted ns-id'))
+            if (u.email) { const a = el('a', u.email, 'ns-ul-mail'); a.href = 'mailto:' + u.email; who.appendChild(a) }
+            const work = [u.role, u.organisation].filter(Boolean)
+            if (work.length) who.appendChild(el('div', work.length === 2 ? t('{role} at {org}', { role: u.role, org: u.organisation }) : work[0], 'ns-work'))
+            head.appendChild(who)
+            p.appendChild(head)
+            if (u.groups && u.groups.length) {
+                const g = el('ul', null, 'ns-groups'); g.setAttribute('aria-label', t('Groups'))
+                u.groups.forEach((n) => g.appendChild(el('li', n)))
+                p.appendChild(g)
+            }
+            const dl = el('dl', null, 'ns-ul-facts')
+            if (u.user) panelRow(dl, t('Status'), u.deleted ? t('Deleted') : u.enabled ? t('Enabled') : t('Disabled'))
+            const done = u.indexTotal - u.indexPending
+            panelRow(dl, t('Backup ready'), !u.indexTotal ? t('No photos or videos yet')
+                : u.indexPending === 0 ? t('Ready')
+                : t('{p}, {n} left', { p: pct(done, u.indexTotal), n: num(u.indexPending) }) + (u.waitingSince ? ', ' + t('phone waiting') : ''),
+                u.indexPending === 0 && u.indexTotal ? 'ns-index-ready' : u.waitingSince ? 'ns-index-waiting' : '')
+            panelRow(dl, t('Photos'), num(u.photos))
+            panelRow(dl, t('Videos'), num(u.videos))
+            panelRow(dl, t('Media size'), bytes(u.bytes))
+            if (u.withMeta) {
+                panelRow(dl, t('With location'), pct(u.gps, u.withMeta))
+                panelRow(dl, t('With date taken'), pct(u.date, u.withMeta))
+            }
+            panelRow(dl, t('Duplicates'), num(u.duplicates), u.duplicates ? 'ns-warn' : '')
+            panelRow(dl, t('Unreadable files'), num(u.unreadable), u.unreadable ? 'ns-danger' : '')
+            if (u.user) {
+                panelRow(dl, t('Storage'), u.quota ? t('{used} of {quota}', { used: bytes(u.used), quota: bytes(u.quota) }) : t('{used}, no limit', { used: bytes(u.used) }), nearQuota(u) ? 'ns-danger' : '')
+                if (!u.deleted) panelRow(dl, t('Last login'), u.lastLogin ? when(u.lastLogin) : t('Never signed in'))
+                if (u.backend && u.backend !== 'Database') panelRow(dl, t('Account source'), u.backend)
+            }
+            p.appendChild(dl)
+        }
+        function csvField(v) {
+            const s = String(v == null ? '' : v)
+            return /[",\n\r]/.test(s) || /^[=+\-@]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
+        }
+        function exportCsv() {
+            const head = ['User', 'Name', 'Email', 'Organisation', 'Role', 'Groups', 'Status', 'Photos', 'Videos', 'Media bytes', 'Indexed', 'Total', 'Duplicates', 'Unreadable', 'Storage bytes', 'Quota bytes', 'Last login']
+            const rows = ulList().map((u) => [u.user, u.name, u.email, u.organisation, u.role, (u.groups || []).join('; '),
+                u.deleted ? 'Deleted' : u.enabled ? 'Enabled' : 'Disabled', u.photos, u.videos, u.bytes,
+                u.indexTotal - u.indexPending, u.indexTotal, u.duplicates, u.unreadable, u.used, u.quota || '',
+                u.lastLogin ? new Date(u.lastLogin * 1000).toISOString() : ''])
+            const csv = [head, ...rows].map((r) => r.map(csvField).join(',')).join('\r\n')
+            const a = document.createElement('a')
+            a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }))
+            a.download = 'nextsync-users-' + new Date().toISOString().slice(0, 10) + '.csv'
+            document.body.appendChild(a); a.click(); a.remove()
+            setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+        }
+        async function loadUsers(refresh) {
+            try {
+                const res = await call('users' + (refresh ? '?refresh=1' : ''))
+                UL.users = res.users || []
+                renderUserList()
+            } catch (e) {
+                $('#ns-users').textContent = ''
+                const tr = el('tr'); const td = el('td', t('Could not load users: {e}', { e: e.message }), 'ns-danger'); td.colSpan = 5
+                tr.appendChild(td); $('#ns-users').appendChild(tr)
+            }
         }
 
         // ------------------------------------------------------------ activity
@@ -499,7 +577,6 @@
             })
             renderNow(s)
             renderWhere(s)
-            renderUsers(s)
             renderActivity(s)
             renderDetails(s)
             renderPlaceList(s.placeList)
@@ -544,9 +621,20 @@
             } catch (e) { fail(e); return }
             running = false
             refresh()
+            loadUsers(true)
         }
 
         $('#ns-run').addEventListener('click', runLoop)
+        $('#ns-ul-q').addEventListener('input', (e) => { UL.q = e.target.value.trim().toLocaleLowerCase(); UL.page = 0; renderUserList() })
+        root.querySelectorAll('.ns-ul-table th[data-sort] button').forEach((b) => b.addEventListener('click', () => {
+            const key = b.closest('th').dataset.sort
+            UL.dir = key === UL.sort ? -UL.dir : (key === 'name' ? 1 : -1)
+            UL.sort = key
+            renderUserList()
+        }))
+        $('#ns-ul-prev').addEventListener('click', () => { UL.page--; renderUserList() })
+        $('#ns-ul-next').addEventListener('click', () => { UL.page++; renderUserList() })
+        $('#ns-ul-csv').addEventListener('click', exportCsv)
         $('#ns-stop').addEventListener('click', () => {
             running = false
             $('#ns-now-title').textContent = t('Stopping after the current batch…')
@@ -626,6 +714,8 @@
         }))
 
         refresh()
+        loadUsers(false)
+        setInterval(() => { if (!document.hidden) loadUsers(false) }, 60000)
         // Faster refresh while something is hashing, slower when idle.
         let timer
         const schedule = () => {

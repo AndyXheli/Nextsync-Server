@@ -64,7 +64,8 @@ class StatsService {
             'activity' => $this->activity->get(),
             'recent' => $this->recent(15),
             'topDuplicates' => $this->topDuplicates(10),
-            'users' => $this->perUser(),
+            // The per-user list is fetched separately (AdminController::users), so this status
+            // call, made every few seconds, stays cheap on servers with many accounts.
             'failedFiles' => $this->hashes->failedFiles(50),
         ];
     }
@@ -153,7 +154,49 @@ class StatsService {
         return $out;
     }
 
-    /** Per-user totals for the admin page. */
+    /**
+     * Every account with its profile, storage and photo statistics, for the admin page's user list.
+     * Location and date coverage come from the location statistics (cached separately).
+     */
+    public function users(): array {
+        $users = $this->perUser();
+        $loc = [];
+        foreach (($this->location->get()['users'] ?? []) as $row) {
+            $loc[(string)$row['user']] = $row;
+        }
+        $unreadable = $this->unreadableByUser();
+        foreach ($users as &$u) {
+            $l = $loc[$u['user']] ?? ['total' => 0, 'gps' => 0, 'date' => 0];
+            $u['withMeta'] = (int)$l['total'];
+            $u['gps'] = (int)$l['gps'];
+            $u['date'] = (int)$l['date'];
+            $u['unreadable'] = $unreadable[$u['user']] ?? 0;
+        }
+        unset($u);
+        return $users;
+    }
+
+    /** @return array<string,int> user => files that couldn't be read (and still exist) */
+    private function unreadableByUser(): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('h.user_id')->selectAlias($qb->func()->count('h.fileid'), 'n')
+            ->from(HashService::TABLE, 'h')
+            ->innerJoin('h', 'filecache', 'f', $qb->expr()->eq('f.fileid', 'h.fileid'))
+            ->where($qb->expr()->eq('h.sha1', $qb->createNamedParameter('')))
+            ->andWhere($qb->expr()->orX(
+                $qb->expr()->isNull('h.fail_reason'),
+                $qb->expr()->neq('h.fail_reason', $qb->createNamedParameter(HashService::REASON_SKIPPED)),
+            ))
+            ->groupBy('h.user_id');
+        $out = [];
+        $result = $qb->executeQuery();
+        while (($row = $result->fetch()) !== false) {
+            $out[(string)$row['user_id']] = (int)$row['n'];
+        }
+        $result->closeCursor();
+        return $out;
+    }
+
     private function perUser(): array {
         $qb = $this->db->getQueryBuilder();
         $qb->select('h.user_id', 'm.mimetype')

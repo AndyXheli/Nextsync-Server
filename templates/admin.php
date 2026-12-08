@@ -87,10 +87,41 @@
     <!-- Users -->
     <section aria-labelledby="ns-users-h">
         <div class="ns-section-head">
-            <h3 id="ns-users-h"><?php p($l->t('Per user')); ?></h3>
+            <h3 id="ns-users-h"><?php p($l->t('Users')); ?></h3>
             <span class="ns-muted" id="ns-users-count"></span>
         </div>
-        <div class="ns-people" id="ns-users"></div>
+        <div class="ns-ul-tools">
+            <label class="ns-ul-search">
+                <span class="hidden-visually"><?php p($l->t('Search users')); ?></span>
+                <input type="search" id="ns-ul-q" placeholder="<?php p($l->t('Search name, email, group or organisation')); ?>" autocomplete="off">
+            </label>
+            <button type="button" class="button" id="ns-ul-csv"><?php p($l->t('Export CSV')); ?></button>
+        </div>
+        <div class="ns-chips" id="ns-ul-chips" role="group" aria-label="<?php p($l->t('Filter users')); ?>"></div>
+        <div class="ns-ul">
+            <div class="ns-ul-main">
+                <div class="ns-table-wrap">
+                    <table class="ns-table ns-ul-table">
+                        <thead><tr>
+                            <th scope="col" data-sort="name" aria-sort="ascending"><button type="button"><?php p($l->t('User')); ?></button></th>
+                            <th scope="col" data-sort="ready"><button type="button"><?php p($l->t('Backup ready')); ?></button></th>
+                            <th scope="col" data-sort="photos" class="ns-num"><button type="button"><?php p($l->t('Photos')); ?></button></th>
+                            <th scope="col" data-sort="used" class="ns-num"><button type="button"><?php p($l->t('Storage')); ?></button></th>
+                            <th scope="col" data-sort="login"><button type="button"><?php p($l->t('Last login')); ?></button></th>
+                        </tr></thead>
+                        <tbody id="ns-users"></tbody>
+                    </table>
+                </div>
+                <div class="ns-ul-pager">
+                    <span class="ns-muted" id="ns-ul-range"></span>
+                    <span>
+                        <button type="button" class="button ns-small" id="ns-ul-prev" aria-label="<?php p($l->t('Previous page')); ?>">‹</button>
+                        <button type="button" class="button ns-small" id="ns-ul-next" aria-label="<?php p($l->t('Next page')); ?>">›</button>
+                    </span>
+                </div>
+            </div>
+            <aside class="ns-ul-panel" id="ns-ul-panel" aria-live="polite"></aside>
+        </div>
     </section>
 
     <!-- Activity -->

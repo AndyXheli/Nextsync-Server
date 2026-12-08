@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.16.0 - 2026-12-08
+- **Now needs Nextcloud 34 or 35.** Servers on older versions keep the version they have.
+- The admin page's user section is now a compact **Users** list for servers with many accounts:
+  - search by name, user id, email, group, role or organisation
+  - filter chips with counts: Needs attention (phone waiting, unreadable files, almost out of
+    space, or disabled with photos), Ready, Indexing, Phone waiting, Never signed in, Disabled
+  - sort by user, backup readiness, photos, storage or last login; 25 per page
+  - a side panel with the selected user's profile, groups and statistics, including unreadable
+    files
+  - **Export CSV** of the list as filtered and sorted
+- The user list loads separately from the status and is cached for a minute, so the page stays
+  fast with thousands of accounts. It refreshes every minute and after "Hash now".
+
 ## 1.15.3 - 2026-12-08
 - New icon: the NextSync flower from the phone apps. Full colour next to the heading on the admin
   page; a single-colour outline in the settings sidebar and on the Apps page, where Nextcloud
