@@ -16,12 +16,16 @@ included.
 ```json
 "nextsync": {
   "hashes": true, "algorithm": "sha1", "api-version": 1, "check-max": 5000, "index": 1,
+  "live-photo-tagging": 1,
   "feed": { "version": 1, "page-max": 5000, "retention-days": 30 }
 }
 ```
 
 - No `nextsync` block: the server app isn't installed.
 - `index` (1.12.0+): the index progress endpoint exists.
+- `live-photo-tagging` (1.15.0+): the server tags Live Photo pairs in Nextcloud itself (files
+  metadata `files-live-photo` on both files, value = the other file's id), new uploads included.
+  Clients don't need to PROPPATCH `nc:metadata-files-live-photo` themselves.
 - `feed.version == 1`: the media feed is available. Clients ignore higher versions they don't know.
 
 ## Bulk check

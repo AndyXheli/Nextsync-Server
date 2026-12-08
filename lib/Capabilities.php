@@ -19,6 +19,9 @@ class Capabilities implements ICapability {
                 'check-max' => Service\HashService::CHECK_MAX,
                 // GET /api/v1/index: the user's fingerprinting progress (backup waits for it).
                 'index' => 1,
+                // The server tags Live Photo pairs in Nextcloud itself (files-live-photo metadata),
+                // new uploads included: phones skip their own tagging when this is set.
+                'live-photo-tagging' => 1,
                 'feed' => [
                     'version' => Service\FeedService::VERSION,
                     'page-max' => Service\FeedService::PAGE_MAX,

@@ -16,6 +16,8 @@ what is already backed up without downloading or listing everything.
 * **Media feed.** One paged change feed with each photo's fingerprint, date taken, location, place
   name, size, Live Photo partner and blurred placeholder (Nextcloud's own blurhash). After the
   first sync, phones only fetch what changed.
+* **Live Photos as one item.** Live Photo pairs (photo + video with the same name in the same
+  folder) are tagged in Nextcloud, so Files and Photos on the web show each as one item.
 * **Index progress.** Phones can wait until a new user's library is fingerprinted before their
   first backup; that user's files are fingerprinted first.
 
@@ -37,7 +39,7 @@ what is already backed up without downloading or listing everything.
 
 Place names: [GeoNames](https://www.geonames.org), CC BY 4.0.
     ]]></description>
-    <version>1.14.0</version>
+    <version>1.15.0</version>
     <licence>AGPL-3.0-or-later</licence>
     <author mail="andyxheli@gmail.com" homepage="https://github.com/AndyXheli">Andy Xheli</author>
     <namespace>NextSync</namespace>

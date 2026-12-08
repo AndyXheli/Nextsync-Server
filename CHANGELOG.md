@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.15.0 - 2026-12-08
+- Live Photos show as one item in Nextcloud Files and Photos on the web: the server now tags each
+  pair (a photo and a video with the same name in the same folder, `IMG_1234.HEIC` +
+  `IMG_1234.MOV` or `IMG_1234_HEVC.MOV`) with Nextcloud's own `files-live-photo` metadata, the
+  same tag Nextcloud's phone apps write. New uploads are tagged right after they're fingerprinted;
+  pairs already on the server are tagged by a one-time background pass (or right away with
+  `occ nextsync:delta`). Only users' own photos and videos; a file that already has a tag is left
+  alone.
+- New capability `live-photo-tagging`: the NextSync phone apps skip their own Live Photo tagging
+  when the server does it.
+
 ## 1.14.0 - 2026-12-07
 - Per user on the admin page is now a card for each account, with the details from Nextcloud's
   Users page and profile: profile picture, display name, user id, email, role and organisation,

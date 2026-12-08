@@ -8,6 +8,7 @@ use OCA\NextSync\Service\ActivityService;
 use OCA\NextSync\Service\BlurhashService;
 use OCA\NextSync\Service\FullCheckService;
 use OCA\NextSync\Service\HashService;
+use OCA\NextSync\Service\LivePhotoTagService;
 use OCP\IUserManager;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\ProgressBar;
@@ -30,6 +31,7 @@ abstract class HashCommand extends Command {
         private IUserManager $userManager,
         private BlurhashService $blurhash,
         private FullCheckService $fullCheck,
+        private LivePhotoTagService $livePhotos,
     ) {
         parent::__construct();
     }
@@ -72,6 +74,11 @@ abstract class HashCommand extends Command {
             $output->writeln('One-time blurhash pass (sends existing images\' blurhash to phones)...');
             $sent = $this->blurhash->backfill(PHP_INT_MAX);
             $output->writeln("Blurhash: $sent images sent as changes.");
+        }
+        if ($this->livePhotos->backfillPending()) {
+            $output->writeln('One-time Live Photo pass (tags existing pairs so Nextcloud shows them as one)...');
+            $tagged = $this->livePhotos->backfill(PHP_INT_MAX);
+            $output->writeln("Live Photos: $tagged pairs tagged.");
         }
         $removed = $this->hashes->cleanupOrphans(PHP_INT_MAX);
         if ($removed > 0) {
