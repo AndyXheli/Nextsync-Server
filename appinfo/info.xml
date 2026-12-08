@@ -2,10 +2,10 @@
 <info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
     <id>nextsync</id>
-    <name>NextSync Hashes</name>
+    <name>NextSync</name>
     <summary>Server side for the NextSync photo backup apps: per-user fingerprints, duplicate check and a media feed</summary>
     <description><![CDATA[
-**NextSync Hashes** is the server side of the NextSync photo backup apps for iOS and Android. It
+**NextSync** is the server side of the NextSync photo backup apps for iOS and Android. It
 fingerprints every photo and video in each user's own Nextcloud folder, so the phones can tell
 what is already backed up without downloading or listing everything.
 
@@ -39,7 +39,7 @@ what is already backed up without downloading or listing everything.
 
 Place names: [GeoNames](https://www.geonames.org), CC BY 4.0.
     ]]></description>
-    <version>1.15.0</version>
+    <version>1.15.1</version>
     <licence>AGPL-3.0-or-later</licence>
     <author mail="andyxheli@gmail.com" homepage="https://github.com/AndyXheli">Andy Xheli</author>
     <namespace>NextSync</namespace>

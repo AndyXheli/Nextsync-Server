@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.1 - 2026-12-08
+- Renamed to **NextSync** (was "NextSync Hashes") in the App Store, the Apps page and the docs.
+  The app id stays `nextsync`, so existing installs update as usual.
+
 ## 1.15.0 - 2026-12-08
 - Live Photos show as one item in Nextcloud Files and Photos on the web: the server now tags each
   pair (a photo and a video with the same name in the same folder, `IMG_1234.HEIC` +
