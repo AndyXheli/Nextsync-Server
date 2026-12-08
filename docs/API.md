@@ -1,4 +1,4 @@
-# NextSync Hashes: phone API
+# NextSync: phone API
 
 Everything the NextSync phone apps use. All endpoints are OCS endpoints: send
 `OCS-APIRequest: true` and `Accept: application/json`, signed in as the user (an app password is

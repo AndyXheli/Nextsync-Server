@@ -1,4 +1,4 @@
-# NextSync Hashes
+# NextSync
 
 The Nextcloud server app for the **NextSync** photo backup apps on iOS and Android.
 
@@ -35,7 +35,7 @@ downloading or listing everything.
 
 ## Install
 
-**From the App Store** (once it's listed): Apps → search **NextSync Hashes** → Download and enable.
+**From the App Store:** Apps → search **NextSync** → Download and enable.
 
 **By hand:** download `nextsync-<version>.tar.gz` from the
 [latest release](https://github.com/AndyXheli/Nextsync-Server/releases/latest), then on the server:
