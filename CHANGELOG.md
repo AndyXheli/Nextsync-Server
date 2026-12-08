@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.15.3 - 2026-12-08
+- New icon: the NextSync flower from the phone apps. Full colour next to the heading on the admin
+  page; a single-colour outline in the settings sidebar and on the Apps page, where Nextcloud
+  recolours it to match the theme. (The light and dark icons were also the wrong way round.)
+- The admin page heading now says **NextSync**.
+
 ## 1.15.2 - 2026-12-08
 - App Store: three smaller screenshots (overview, where and when, per user) with thumbnails, in
   place of one very large full-page screenshot.
