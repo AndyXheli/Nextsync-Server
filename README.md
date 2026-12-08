@@ -28,7 +28,7 @@ downloading or listing everything.
 
 ## Requirements
 
-- Nextcloud 29 to 35
+- Nextcloud 34 or 35
 - PHP 8.1 or newer
 - Background jobs set to **Cron** (Administration settings → Basic settings), so the library keeps
   getting caught up
@@ -103,11 +103,13 @@ photos by year, and the top places.
 
 ![Where and when](screenshots/where-and-when.png)
 
-**Per user** has a card for every account: profile picture, name, email, role and organisation,
-groups, status (Enabled or Disabled), storage used, last login, how ready it is for its first
-backup, and its photos, videos, locations, dates and duplicates.
+**Users** lists every account in a compact list you can search (name, email, group or
+organisation), filter (Needs attention, Ready, Indexing, Phone waiting, Never signed in,
+Disabled), sort by any column and page through. Click a user to see their profile, groups,
+backup readiness, photos, locations, duplicates, unreadable files, storage and last login.
+**Export CSV** downloads the list as shown.
 
-![Per user](screenshots/per-user.png)
+![Users](screenshots/per-user.png)
 
 **Activity** shows when cron and the background job last ran, and the last runs.
 

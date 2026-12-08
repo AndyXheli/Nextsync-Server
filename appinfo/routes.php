@@ -7,6 +7,7 @@ return [
     // Admin settings page (admin-only: these controller methods have no #[NoAdminRequired])
     'routes' => [
         ['name' => 'admin#status', 'url' => '/admin/status', 'verb' => 'GET'],
+        ['name' => 'admin#users', 'url' => '/admin/users', 'verb' => 'GET'],
         ['name' => 'admin#run', 'url' => '/admin/run', 'verb' => 'POST'],
         ['name' => 'admin#retryFailed', 'url' => '/admin/retry-failed', 'verb' => 'POST'],
         ['name' => 'admin#startFullCheck', 'url' => '/admin/full-check', 'verb' => 'POST'],
