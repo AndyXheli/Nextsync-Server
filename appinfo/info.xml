@@ -39,7 +39,7 @@ what is already backed up without downloading or listing everything.
 
 Place names: [GeoNames](https://www.geonames.org), CC BY 4.0.
     ]]></description>
-    <version>1.15.1</version>
+    <version>1.15.2</version>
     <licence>AGPL-3.0-or-later</licence>
     <author mail="andyxheli@gmail.com" homepage="https://github.com/AndyXheli">Andy Xheli</author>
     <namespace>NextSync</namespace>
@@ -48,7 +48,9 @@ Place names: [GeoNames](https://www.geonames.org), CC BY 4.0.
     <website>https://github.com/AndyXheli/Nextsync-Server</website>
     <bugs>https://github.com/AndyXheli/Nextsync-Server/issues</bugs>
     <repository type="git">https://github.com/AndyXheli/Nextsync-Server.git</repository>
-    <screenshot>https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/admin.png</screenshot>
+    <screenshot small-thumbnail="https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/store/1-overview-thumb.png">https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/store/1-overview.png</screenshot>
+    <screenshot small-thumbnail="https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/store/2-where-and-when-thumb.png">https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/store/2-where-and-when.png</screenshot>
+    <screenshot small-thumbnail="https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/store/3-per-user-thumb.png">https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/store/3-per-user.png</screenshot>
     <dependencies>
         <php min-version="8.1"/>
         <nextcloud min-version="29" max-version="35"/>

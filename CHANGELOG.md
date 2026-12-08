@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.2 - 2026-12-08
+- App Store: three smaller screenshots (overview, where and when, per user) with thumbnails, in
+  place of one very large full-page screenshot.
+
 ## 1.15.1 - 2026-12-08
 - Renamed to **NextSync** (was "NextSync Hashes") in the App Store, the Apps page and the docs.
   The app id stays `nextsync`, so existing installs update as usual.
