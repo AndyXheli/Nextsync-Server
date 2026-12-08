@@ -39,7 +39,7 @@ what is already backed up without downloading or listing everything.
 
 Place names: [GeoNames](https://www.geonames.org), CC BY 4.0.
     ]]></description>
-    <version>1.15.2</version>
+    <version>1.15.3</version>
     <licence>AGPL-3.0-or-later</licence>
     <author mail="andyxheli@gmail.com" homepage="https://github.com/AndyXheli">Andy Xheli</author>
     <namespace>NextSync</namespace>
