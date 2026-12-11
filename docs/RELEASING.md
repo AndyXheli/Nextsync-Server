@@ -42,6 +42,24 @@
    and upload at <https://apps.nextcloud.com/developer/apps/releases/new> with the download URL and
    signature. Leave **Nightly** unchecked.
 
+## Beta releases
+
+Try changes on the `beta` branch before they reach `main`.
+
+1. Branch from `beta` and open pull requests into `beta` (not `main`).
+2. Give each beta a pre-release version in `appinfo/info.xml`, with a matching CHANGELOG entry:
+   `1.19.0-beta.1`, `1.19.0-beta.2`, then `1.19.0-rc.1` when it's nearly done. CI refuses a plain
+   version on `beta`.
+3. Each merge into `beta` with a new version publishes a GitHub **Pre-release**
+   (`v1.19.0-beta.1`) with the zip and tar.gz. It isn't marked Latest and never goes to the App
+   Store. Install it by hand with the commands in its release notes.
+4. When the beta is good: on `beta`, set the plain version (`1.19.0`) and a `## 1.19.0` CHANGELOG
+   entry, then open a pull request from `beta` into `main`. CI refuses a pre-release version on
+   `main`.
+
+Nextcloud upgrades in order: 1.18.0 → 1.19.0-beta.1 → 1.19.0-beta.2 → 1.19.0-rc.1 → 1.19.0. It
+can't go back to an older version, so back up the server before installing a beta.
+
 `appinfo/info.xml` must pass the App Store's schema. The store rejects a release whose version is
 already published, so every upload needs a new version number.
 
