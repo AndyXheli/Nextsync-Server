@@ -15,7 +15,7 @@ downloading or listing everything.
 - **Answers "is this already backed up?"** in bulk: a phone sends up to 5,000 fingerprints and gets
   back the ones that are already there.
 - **Reads each file's details itself:** date taken, GPS location, size and Live Photo pairs, from
-  photos (JPEG, HEIC, PNG and more) and videos (iPhone and Android). No Photos app needed.
+  photos (JPEG, HEIC, PNG and more) and videos (iPhone and Android). No extra apps needed.
 - **Names places offline:** the nearest town within 50 km, from a built-in GeoNames list.
 - **Sends phones only what changed** through a media feed, after one full sync.
 

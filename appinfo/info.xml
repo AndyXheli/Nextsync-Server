@@ -19,7 +19,7 @@ what is already backed up without downloading or listing everything.
 * **Live Photos as one item.** Live Photo pairs (photo + video with the same name in the same
   folder) are tagged in Nextcloud, so Files and Photos on the web show each as one item.
 * **Smooth video playback.** Videos are turned into a smaller stream (H.264, up to 1080p) when a
-  phone plays them, like Memories does, so they don't stutter on slower connections. Needs ffmpeg
+  phone plays them, so they don't stutter on slower connections. Needs ffmpeg
   on the server; copies are reused and kept within a size budget.
 * **Index progress.** Phones can wait until a new user's library is fingerprinted before their
   first backup; that user's files are fingerprinted first.
@@ -42,7 +42,7 @@ what is already backed up without downloading or listing everything.
 
 Place names: [GeoNames](https://www.geonames.org), CC BY 4.0.
     ]]></description>
-    <version>1.17.0</version>
+    <version>1.17.1</version>
     <licence>AGPL-3.0-or-later</licence>
     <author mail="andyxheli@gmail.com" homepage="https://github.com/AndyXheli">Andy Xheli</author>
     <namespace>NextSync</namespace>

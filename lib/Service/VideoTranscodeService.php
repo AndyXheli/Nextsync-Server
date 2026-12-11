@@ -11,14 +11,14 @@ use OCP\IConfig;
 use Psr\Log\LoggerInterface;
 
 /**
- * Smaller, streamable copies of videos for the phones (like Google Photos): when a phone plays a
+ * Smaller, streamable copies of videos for the phones: when a phone plays a
  * video, ffmpeg turns it into an HLS stream (H.264, at most 1080p, ~5 Mbit/s) that the phone can
  * start playing after the first few seconds are ready. The copies are kept and reused, and trimmed
  * to a size budget (oldest-watched first).
  *
  * Needs ffmpeg on the server. Turn off with `occ config:app:set nextsync video_transcode --value=no`.
  * ffmpeg's path can be set with `occ config:system:set nextsync.ffmpeg --value=/path/to/ffmpeg`
- * (Memories' `memories.vod.ffmpeg` is used too when set).
+ * (an ffmpeg path already set in `memories.vod.ffmpeg` is used too).
  */
 class VideoTranscodeService {
     /** At most this many ffmpeg processes at once (a server is not a render farm). */
