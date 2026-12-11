@@ -32,11 +32,8 @@
    `https://github.com/AndyXheli/Nextsync-Server/releases/download/v<version>/nextsync-<version>.tar.gz`.
 
    To build by hand instead, run `scripts/build-zip.sh`; the files land in `build/`.
-3. **App Store:** if the `appstore` environment has its secrets (below), the `appstore` job signs
-   that `.tar.gz` and uploads it to the App Store right after the release. Check the job's log for
-   "Published NextSync x.y.z on the App Store."
-
-   Without the secrets, upload by hand: download the `.tar.gz`, sign it
+3. **App Store (by hand, optional):** nothing is uploaded automatically. To publish a version,
+   download the `.tar.gz` from the GitHub release, sign it
 
    ```bash
    openssl dgst -sha512 -sign ~/.nextcloud/certificates/nextsync.key nextsync-<version>.tar.gz | openssl base64
@@ -44,20 +41,6 @@
 
    and upload at <https://apps.nextcloud.com/developer/apps/releases/new> with the download URL and
    signature. Leave **Nightly** unchecked.
-
-### Automatic App Store upload (one-time setup)
-
-In the repo's **Settings → Environments**, create an environment named `appstore`:
-
-- **Deployment branches and tags:** *Selected branches and tags* → add `main`. Only workflows
-  running on `main` can then use its secrets; pull request runs can't.
-- **Environment secrets:**
-  - `APPSTORE_TOKEN`: your API token from <https://apps.nextcloud.com/account/token>
-  - `APP_PRIVATE_KEY`: the whole contents of `~/.nextcloud/certificates/nextsync.key`, including
-    the `BEGIN` and `END` lines
-
-GitHub never shows a secret again after it's saved. To stop automatic uploads, delete the secrets.
-If the key is ever exposed, request a new certificate from Nextcloud.
 
 `appinfo/info.xml` must pass the App Store's schema. The store rejects a release whose version is
 already published, so every upload needs a new version number.
