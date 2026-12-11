@@ -17,8 +17,8 @@ use Psr\Log\LoggerInterface;
  * to a size budget (oldest-watched first).
  *
  * Needs ffmpeg on the server. Turn off with `occ config:app:set nextsync video_transcode --value=no`.
- * ffmpeg's path can be set with `occ config:system:set nextsync.ffmpeg --value=/path/to/ffmpeg`
- * (an ffmpeg path already set in `memories.vod.ffmpeg` is used too).
+ * ffmpeg's path can be set with `occ config:system:set nextsync.ffmpeg --value=/path/to/ffmpeg`,
+ * or on the admin page.
  */
 class VideoTranscodeService {
     /** At most this many ffmpeg processes at once (a server is not a render farm). */
@@ -36,6 +36,68 @@ class VideoTranscodeService {
         private IRootFolder $rootFolder,
         private LoggerInterface $logger,
     ) {
+    }
+
+    public function enabled(): bool {
+        return $this->appConfig->getValueString('nextsync', 'video_transcode', 'yes') !== 'no';
+    }
+
+    public function budgetGb(): int {
+        return max(1, (int)$this->appConfig->getValueString('nextsync', 'video_cache_gb', (string)self::DEFAULT_BUDGET_GB));
+    }
+
+    /** Admin page: turn conversion on/off and set the space for the copies. */
+    public function configure(bool $enabled, int $budgetGb): void {
+        $this->appConfig->setValueString('nextsync', 'video_transcode', $enabled ? 'yes' : 'no');
+        $this->appConfig->setValueString('nextsync', 'video_cache_gb', (string)max(1, min(10000, $budgetGb)));
+    }
+
+    /** Admin page: ffmpeg's path ('' = find it automatically). @throws \InvalidArgumentException */
+    public function setFfmpegPath(string $path): void {
+        $path = trim($path);
+        if ($path === '') {
+            $this->config->deleteSystemValue('nextsync.ffmpeg');
+        } elseif (!@is_file($path) || !@is_executable($path)) {
+            throw new \InvalidArgumentException('No program at ' . $path);
+        } else {
+            $this->config->setSystemValue('nextsync.ffmpeg', $path);
+        }
+        $this->ffmpegChecked = false;
+        $this->ffmpeg = null;
+    }
+
+    public function configuredPath(): string {
+        return $this->config->getSystemValueString('nextsync.ffmpeg', '');
+    }
+
+    public function execAllowed(): bool {
+        return function_exists('exec') && function_exists('proc_open');
+    }
+
+    /** First line of `ffmpeg -version`, e.g. "ffmpeg version 6.1.1". */
+    public function ffmpegVersion(): ?string {
+        $path = $this->ffmpegPath();
+        if ($path === null || !function_exists('exec')) {
+            return null;
+        }
+        $out = [];
+        @exec(escapeshellarg($path) . ' -version 2>/dev/null', $out);
+        if (!isset($out[0]) || !preg_match('/^ffmpeg version (\S+)/', $out[0], $m)) {
+            return null;
+        }
+        return $m[1];
+    }
+
+    /** Delete every stored copy that isn't being made right now. @return int copies deleted */
+    public function clear(): int {
+        $n = 0;
+        foreach (glob($this->root() . '/*', GLOB_ONLYDIR) ?: [] as $dir) {
+            if (!$this->running($dir)) {
+                $this->remove($dir);
+                $n++;
+            }
+        }
+        return $n;
     }
 
     /** Whether the server can transcode (ffmpeg found, exec allowed, not turned off). */
@@ -56,7 +118,6 @@ class VideoTranscodeService {
         $this->ffmpegChecked = true;
         $candidates = array_filter([
             $this->config->getSystemValueString('nextsync.ffmpeg', ''),
-            $this->config->getSystemValueString('memories.vod.ffmpeg', ''),
             '/usr/bin/ffmpeg',
             '/usr/local/bin/ffmpeg',
             '/opt/homebrew/bin/ffmpeg',
@@ -145,8 +206,7 @@ class VideoTranscodeService {
         if (!is_dir($root)) {
             return;
         }
-        $budget = max(1, (int)$this->appConfig->getValueString('nextsync', 'video_cache_gb', (string)self::DEFAULT_BUDGET_GB))
-            * 1024 * 1024 * 1024;
+        $budget = $this->budgetGb() * 1024 * 1024 * 1024;
         $dirs = [];
         $total = 0;
         foreach (glob($root . '/*', GLOB_ONLYDIR) ?: [] as $dir) {
@@ -186,7 +246,11 @@ class VideoTranscodeService {
                 $bytes += (int)@filesize($f);
             }
         }
-        return ['available' => $this->available(), 'ffmpeg' => $this->ffmpegPath(), 'copies' => $copies, 'bytes' => $bytes];
+        return [
+            'available' => $this->available(), 'enabled' => $this->enabled(), 'ffmpeg' => $this->ffmpegPath(),
+            'version' => $this->ffmpegVersion(), 'exec' => $this->execAllowed(), 'copies' => $copies, 'bytes' => $bytes,
+            'budgetGb' => $this->budgetGb(), 'running' => $this->runningCount(), 'path' => $this->configuredPath(),
+        ];
     }
 
     // MARK: - Internals

@@ -46,6 +46,14 @@ downloading or listing everything.
 - Background jobs set to **Cron** (Administration settings → Basic settings), so the library keeps
   getting caught up
 
+For the web app (all optional; the admin page's **Web app and server** section checks each one):
+
+- **ffmpeg** for smooth video playback (`sudo apt install ffmpeg`)
+- Nextcloud previews for **HEIC** (iPhone photos) and **videos**: add `OC\Preview\HEIC` and
+  `OC\Preview\Movie` to `enabledPreviewProviders` in `config.php`
+- A memory cache (**APCu**, `memcache.local`) so big libraries load quickly
+- Nextcloud's **Recognize** app for People and Things
+
 ## Install
 
 **From the App Store:** Apps → search **NextSync** → Download and enable.
@@ -60,6 +68,10 @@ sudo chown -R www-data:www-data apps/nextsync
 sudo -u www-data php occ app:enable nextsync
 ```
 
+**Beta versions** are on the [releases page](https://github.com/AndyXheli/Nextsync-Server/releases)
+marked *Pre-release* (for example `v1.19.0-beta.2`). Install them by hand the same way. Back up
+the server first: Nextcloud can't go back to an older version.
+
 **To update by hand,** replace the folder and run the upgrade:
 
 ```bash
@@ -69,6 +81,21 @@ sudo tar -xzf ~/nextsync-<version>.tar.gz -C apps/
 sudo chown -R www-data:www-data apps/nextsync
 sudo -u www-data php occ upgrade
 ```
+
+## Using it
+
+Everyone gets **NextSync** in Nextcloud's top bar:
+
+- **Photos, Videos, Archive:** newest first, grouped by day; the year bar on the right jumps
+  anywhere. Click a photo to view it; **i** shows its details.
+- **Select** photos (the circle on each one; shift-click for a range, or the circle next to a day)
+  to add them to an album, change their date or place, archive, download or delete them.
+- **Albums:** **Share** an album with people on this Nextcloud (they can look and download) or
+  create a **public link**. The public page doesn't show where photos were taken.
+- **Map**, **People** and **Things** (with Recognize), and **Folders**.
+
+Changed dates and places are kept by NextSync, not written into the files, and the phone apps get
+them too.
 
 ## First run
 
@@ -125,6 +152,12 @@ backup readiness, photos, locations, duplicates, unreadable files, storage and l
 ![Users](screenshots/per-user.png)
 
 **Activity** shows when cron and the background job last ran, and the last runs.
+
+**Web app and server** checks what the web app uses on this server and how to fix what's missing:
+video conversion (ffmpeg found, its version, copies stored), thumbnails for photos, HEIC and
+videos, the memory cache, Recognize (faces and objects, people found) and PHP. It also has the
+**video conversion** settings (on/off, space for converted copies, ffmpeg's path, delete copies)
+and how the web app is used: albums, shares, public links, corrected and archived photos.
 
 **Maintenance:**
 
