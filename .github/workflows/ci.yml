@@ -1,8 +1,8 @@
 name: CI
 
 # Every push and PR: lint + build the zip and the App Store tar.gz.
-# Push to main with a new <version> in appinfo/info.xml: tag vX.Y.Z, publish a GitHub release with
-# both, then sign the tar.gz and upload it to the Nextcloud App Store (job "appstore").
+# Push to main with a new <version> in appinfo/info.xml: tag vX.Y.Z and publish a GitHub release with
+# both. Nothing is uploaded to the Nextcloud App Store; do that by hand (docs/RELEASING.md).
 
 on:
   push:
@@ -83,44 +83,3 @@ jobs:
           files: |
             ${{ steps.build.outputs.zip }}
             ${{ steps.build.outputs.tgz }}
-
-  # Signs the released tar.gz and publishes it on apps.nextcloud.com. Runs only for a new version on
-  # main, in the "appstore" environment (limited to main), whose secrets pull request runs can't read:
-  #   APPSTORE_TOKEN   API token from https://apps.nextcloud.com/account/token
-  #   APP_PRIVATE_KEY  the whole of ~/.nextcloud/certificates/nextsync.key
-  # Without them the job does nothing; upload by hand as in docs/RELEASING.md.
-  appstore:
-    needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.outputs.new == 'true'
-    runs-on: ubuntu-latest
-    environment: appstore
-    permissions:
-      contents: read
-    steps:
-      - name: Sign and upload to the Nextcloud App Store
-        env:
-          APPSTORE_TOKEN: ${{ secrets.APPSTORE_TOKEN }}
-          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
-          VERSION: ${{ needs.build.outputs.version }}
-          REPO: ${{ github.repository }}
-        run: |
-          if [ -z "$APPSTORE_TOKEN" ] || [ -z "$APP_PRIVATE_KEY" ]; then
-            echo "::notice::App Store secrets aren't set, so $VERSION wasn't uploaded. Upload it by hand (docs/RELEASING.md)."
-            exit 0
-          fi
-          url="https://github.com/$REPO/releases/download/v$VERSION/nextsync-$VERSION.tar.gz"
-          # Sign exactly the file the store will download.
-          curl -fsSL --retry 5 --retry-delay 5 -o app.tar.gz "$url"
-          umask 077
-          printf '%s\n' "$APP_PRIVATE_KEY" > key.pem
-          sig=$(openssl dgst -sha512 -sign key.pem app.tar.gz | openssl base64 -A)
-          rm -f key.pem
-          body=$(jq -n --arg d "$url" --arg s "$sig" '{download: $d, signature: $s, nightly: false}')
-          code=$(curl -sS -o resp.txt -w '%{http_code}' -X POST https://apps.nextcloud.com/api/v1/apps/releases \
-            -H "Authorization: Token $APPSTORE_TOKEN" -H 'Content-Type: application/json' -d "$body")
-          cat resp.txt; echo
-          case "$code" in
-            201) echo "Published NextSync $VERSION on the App Store." ;;
-            200) echo "NextSync $VERSION was already on the App Store; updated it." ;;
-            *) echo "::error::App Store upload failed (HTTP $code). See the response above."; exit 1 ;;
-          esac
