@@ -7,7 +7,7 @@
             <img class="ns-logo" src="<?php p(image_path('nextsync', 'logo.svg')); ?>" alt="" width="48" height="48">
             <div>
             <h2><?php p($l->t('NextSync')); ?></h2>
-            <p class="ns-lede"><?php p($l->t('Fingerprints, locations and dates for every photo and video, so the NextSync apps know what is already backed up. Only files in each user\'s own folder are included (not external storage or group folders), and each user is only ever matched against their own files.')); ?></p>
+            <p class="ns-lede"><?php p($l->t('Photos by date, albums, map and people for every user (NextSync in the top bar), and fingerprints, locations and dates so the NextSync phone apps know what is already backed up. Only files in each user\'s own folder are included (not external storage or group folders), and each user is only ever matched against their own files.')); ?></p>
             </div>
         </div>
         <div class="ns-head-actions">
@@ -150,6 +150,48 @@
                     </tr></thead>
                     <tbody id="ns-history"></tbody>
                 </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- Web app and server -->
+    <section class="ns-setup" aria-labelledby="ns-setup-h">
+        <div class="ns-section-head">
+            <h3 id="ns-setup-h"><?php p($l->t('Web app and server')); ?></h3>
+            <button id="ns-setup-refresh" class="button ns-small"><?php p($l->t('Check again')); ?></button>
+        </div>
+        <p class="ns-muted ns-setup-lede"><?php p($l->t('What the NextSync web app uses on this server, and whether it is set up. Everything runs here; nothing is sent to other services.')); ?></p>
+        <div class="ns-setup-grid">
+            <ul class="ns-checks" id="ns-checks" aria-live="polite">
+                <li class="ns-muted"><?php p($l->t('Checking…')); ?></li>
+            </ul>
+            <div class="ns-setup-side">
+                <form class="ns-card" id="ns-video-form">
+                    <h4><?php p($l->t('Video conversion')); ?></h4>
+                    <p class="ns-muted"><?php p($l->t('When a video is played in the web app or the phone apps, ffmpeg makes a smaller stream (H.264, up to 1080p) so it starts quickly and doesn\'t stutter. Copies are kept for the next play and trimmed to the space below, least recently watched first.')); ?></p>
+                    <label class="ns-switch">
+                        <input type="checkbox" id="ns-video-on">
+                        <span><?php p($l->t('Convert videos for smooth playback')); ?></span>
+                    </label>
+                    <label class="ns-field">
+                        <span><?php p($l->t('Space for converted copies (GB)')); ?></span>
+                        <input type="number" id="ns-video-gb" min="1" max="10000" step="1">
+                    </label>
+                    <label class="ns-field">
+                        <span><?php p($l->t('ffmpeg program')); ?></span>
+                        <input type="text" id="ns-video-path" placeholder="<?php p($l->t('Found automatically')); ?>" autocomplete="off" spellcheck="false">
+                    </label>
+                    <p class="ns-muted ns-video-usage" id="ns-video-usage"></p>
+                    <div class="ns-card-actions">
+                        <button type="submit" class="button primary" id="ns-video-save"><?php p($l->t('Save')); ?></button>
+                        <button type="button" class="button" id="ns-video-clear"><?php p($l->t('Delete converted copies')); ?></button>
+                    </div>
+                    <p class="ns-form-msg" id="ns-video-msg" role="status" aria-live="polite" hidden></p>
+                </form>
+                <div class="ns-card">
+                    <h4><?php p($l->t('Web app use')); ?></h4>
+                    <dl class="ns-usage" id="ns-usage"></dl>
+                </div>
             </div>
         </div>
     </section>

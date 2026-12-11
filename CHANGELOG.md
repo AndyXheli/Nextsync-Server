@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.19.0-beta.2 - 2026-12-11
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Admin page: new "Web app and server" section.** Checks what the web app needs on this
+  server, each with what to do when it's missing:
+  - video conversion: ffmpeg found, its version, how many converted copies are stored
+  - thumbnails for photos, iPhone HEIC photos and videos
+  - the memory cache, Recognize (faces and objects on, people found) and PHP
+- **Video conversion settings on the admin page:** turn it on or off, set the space for converted
+  copies, set ffmpeg's path (or leave it to be found automatically), and delete the stored copies.
+- **Web app use** on the admin page: albums, photos in albums, shared albums, public links, and
+  corrected and archived photos.
+- ffmpeg is now only looked for in the usual places and in `nextsync.ffmpeg`.
+- README: how to use the web app, what it needs, and installing betas.
+
 ## 1.19.0-beta.1 - 2026-12-11
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
@@ -52,8 +67,8 @@ Beta: for testing. Back up first; Nextcloud can't go back to an older version.
   starts once the first few seconds are ready, instead of stuttering through the full-size
   original on slower connections.
   - Needs **ffmpeg** on the server (found in the usual places, or set
-    `occ config:system:set nextsync.ffmpeg --value=/path/to/ffmpeg`; an ffmpeg path already set
-    in `memories.vod.ffmpeg` is used too). Without it, phones play the original as before.
+    `occ config:system:set nextsync.ffmpeg --value=/path/to/ffmpeg`). Without it, phones play the
+    original as before.
   - At most 2 videos are converted at once, at low priority. Copies are reused and kept within
     20 GB by default (`occ config:app:set nextsync video_cache_gb --value=40`), oldest-watched
     removed first, by a daily job.

@@ -22,6 +22,9 @@ return [
         ['name' => 'admin#stopFullCheck', 'url' => '/admin/full-check/stop', 'verb' => 'POST'],
         ['name' => 'admin#refreshLocation', 'url' => '/admin/location', 'verb' => 'POST'],
         ['name' => 'admin#updatePlaces', 'url' => '/admin/places', 'verb' => 'POST'],
+        ['name' => 'admin#setup', 'url' => '/admin/setup', 'verb' => 'GET'],
+        ['name' => 'admin#saveVideo', 'url' => '/admin/video', 'verb' => 'POST'],
+        ['name' => 'admin#clearVideo', 'url' => '/admin/video/clear', 'verb' => 'POST'],
 
         // Smaller HLS copies of the user's own videos (web app and phones)
         ['name' => 'video#playlist', 'url' => '/video/{fileId}/index.m3u8', 'verb' => 'GET', 'requirements' => ['fileId' => '\d+']],

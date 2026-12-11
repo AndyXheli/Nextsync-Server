@@ -713,7 +713,143 @@
             if (last) renderMap(last.location)
         }))
 
+        // ------------------------------------------------------------ web app and server
+        const occ = (cmd) => 'sudo -u www-data php occ ' + cmd
+        function check(list, state, title, detail, fix) {
+            const li = el('li', null, 'ns-check ns-check-' + state)
+            const mark = el('span', null, 'ns-check-mark')
+            mark.setAttribute('aria-label', { ok: t('OK'), warn: t('Needs attention'), off: t('Off'), info: t('Info') }[state])
+            li.appendChild(mark)
+            const body = el('div', null, 'ns-check-body')
+            body.appendChild(el('strong', title))
+            if (detail) body.appendChild(el('span', detail, 'ns-muted'))
+            if (fix) {
+                const code = el('code', fix, 'ns-check-fix')
+                code.title = t('Click to copy')
+                code.addEventListener('click', () => { navigator.clipboard && navigator.clipboard.writeText(fix) })
+                body.appendChild(code)
+            }
+            li.appendChild(body)
+            list.appendChild(li)
+        }
+        function renderSetup(x) {
+            const list = $('#ns-checks')
+            list.textContent = ''
+            const v = x.video
+            if (!v.enabled) {
+                check(list, 'off', t('Video conversion is off'), t('Videos play as the original files. Turn it on under Video conversion.'))
+            } else if (!v.exec) {
+                check(list, 'warn', t('Video conversion can\'t run'), t('PHP isn\'t allowed to start programs (exec and proc_open are disabled in php.ini).'))
+            } else if (!v.ffmpeg) {
+                check(list, 'warn', t('ffmpeg not found'), t('Videos play as the original files. Install ffmpeg, or enter its path under Video conversion.'), 'sudo apt install ffmpeg')
+            } else {
+                check(list, 'ok', t('Video conversion is ready'),
+                    t('ffmpeg {v} at {p}', { v: v.version || '', p: v.ffmpeg }) + ' · ' + t('{n} stored, {s} of {gb} GB', { n: num(v.copies), s: bytes(v.bytes), gb: num(v.budgetGb) })
+                    + (v.running ? ' · ' + t('{n} converting now', { n: v.running }) : ''))
+            }
+            const p = x.previews
+            if (!p.enabled) {
+                check(list, 'warn', t('Previews are turned off'), t('The web app shows no thumbnails.'), occ('config:system:set enable_previews --value=true --type=boolean'))
+            } else {
+                check(list, p.jpeg ? 'ok' : 'warn', t('Photo thumbnails (JPEG, PNG, WebP)'), p.jpeg ? t('On. Largest preview {x} × {y}.', { x: p.maxX, y: p.maxY }) : t('The JPEG preview provider is off, so most photos have no thumbnail.'))
+                if (p.heic && p.heicSupported) {
+                    check(list, 'ok', t('iPhone photos (HEIC)'), t('Thumbnails on.'))
+                } else if (p.heic) {
+                    check(list, 'warn', t('iPhone photos (HEIC)'), t('The HEIC provider is on, but PHP\'s Imagick here can\'t read HEIC. Install ImageMagick with HEIC support (libheif).'))
+                } else {
+                    check(list, 'warn', t('iPhone photos (HEIC)'), t('No thumbnails for HEIC photos. Add OC\\Preview\\HEIC to enabledPreviewProviders (check the current list first).'), occ('config:system:get enabledPreviewProviders'))
+                }
+                if (p.movie) {
+                    check(list, p.ffmpegForPreviews ? 'ok' : 'warn', t('Video thumbnails'), p.ffmpegForPreviews ? t('On.') : t('The movie provider is on, but Nextcloud can\'t find ffmpeg.'))
+                } else {
+                    check(list, 'warn', t('Video thumbnails'), t('Videos show an icon instead of a frame. Add OC\\Preview\\Movie to enabledPreviewProviders (check the current list first).'), occ('config:system:get enabledPreviewProviders'))
+                }
+            }
+            const m = x.memcache
+            if (m.available && m.local) {
+                check(list, 'ok', t('Memory cache'), t('{c}: each user\'s photo list is kept in memory between requests.', { c: m.local.replace(/^OC\\Memcache\\/, '') }))
+            } else {
+                check(list, 'warn', t('No memory cache'), t('Each page of the web app rebuilds the user\'s photo list, which is slow for big libraries. Install APCu and set memcache.local.'), occ('config:system:set memcache.local --value="\\OC\\Memcache\\APCu"'))
+            }
+            const r = x.recognize
+            if (!r.installed || !r.enabled) {
+                check(list, 'info', t('Recognize (People and Things)'), t('Not installed. People and Things stay empty until it is; it runs on this server. Install it from Apps, then turn on face and object recognition in its settings.'))
+            } else {
+                const what = [r.faces ? t('faces on') : t('faces off'), r.objects ? t('objects on') : t('objects off')].join(', ')
+                check(list, r.faces ? 'ok' : 'warn', t('Recognize {v}', { v: r.version || '' }),
+                    what + ' · ' + t('{p} people, {d} faces found', { p: num(r.people), d: num(r.detections) }))
+            }
+            check(list, 'info', t('PHP {v}', { v: x.php.version }), x.php.memoryLimit === '-1' ? t('No memory limit') : t('Memory limit {m}', { m: x.php.memoryLimit }))
+
+            // form
+            if (!$('#ns-video-form').dataset.dirty) {
+                $('#ns-video-on').checked = !!v.enabled
+                $('#ns-video-gb').value = v.budgetGb
+                $('#ns-video-path').value = v.path || ''
+                $('#ns-video-path').placeholder = v.ffmpeg && !v.path ? t('Found: {p}', { p: v.ffmpeg }) : t('Found automatically')
+            }
+            $('#ns-video-usage').textContent = v.copies === 1
+                ? t('1 converted video uses {s}.', { s: bytes(v.bytes) })
+                : t('{n} converted videos use {s}.', { n: num(v.copies), s: bytes(v.bytes) })
+            $('#ns-video-clear').disabled = !v.copies
+
+            const u = x.usage
+            const dl = $('#ns-usage')
+            dl.textContent = ''
+            ;[
+                [t('Albums'), num(u.albums) + (u.albumUsers ? ' · ' + t('by {n} users', { n: num(u.albumUsers) }) : '')],
+                [t('Photos in albums'), num(u.albumPhotos)],
+                [t('Shared with users'), num(u.sharedAlbums)],
+                [t('Public links'), num(u.publicLinks)],
+                [t('Date or place corrected'), num(u.corrected)],
+                [t('Archived'), num(u.archived)],
+            ].forEach(([k, val]) => {
+                const row = el('div')
+                row.appendChild(el('dt', k))
+                row.appendChild(el('dd', val))
+                dl.appendChild(row)
+            })
+        }
+        async function loadSetup() {
+            try { renderSetup(await call('setup')) } catch (e) {
+                $('#ns-checks').textContent = t('Could not check: {e}', { e: e.message })
+            }
+        }
+        function videoMsg(text, kind) {
+            const m = $('#ns-video-msg')
+            m.hidden = !text
+            m.textContent = text || ''
+            m.dataset.kind = kind || ''
+        }
+        $('#ns-video-form').addEventListener('input', () => { $('#ns-video-form').dataset.dirty = '1' })
+        $('#ns-video-form').addEventListener('submit', async (ev) => {
+            ev.preventDefault()
+            const btn = $('#ns-video-save')
+            btn.disabled = true
+            try {
+                const res = await fetch(url('video'), {
+                    method: 'POST',
+                    headers: { requesttoken: OC.requestToken, Accept: 'application/json', 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ enabled: $('#ns-video-on').checked, cacheGb: parseInt($('#ns-video-gb').value, 10) || 20, ffmpeg: $('#ns-video-path').value.trim() }),
+                })
+                const body = await res.json().catch(() => ({}))
+                if (!res.ok) throw new Error(body.error || ('HTTP ' + res.status))
+                delete $('#ns-video-form').dataset.dirty
+                renderSetup(body)
+                videoMsg(t('Saved.'), 'ok')
+            } catch (e) {
+                videoMsg(t('Not saved: {e}', { e: e.message }), 'error')
+            }
+            btn.disabled = false
+        })
+        $('#ns-video-clear').addEventListener('click', async () => {
+            if (!window.confirm(t('Delete all converted video copies? They are made again the next time each video is played.'))) return
+            try { renderSetup(await call('video/clear', 'POST')); videoMsg(t('Converted copies deleted.'), 'ok') } catch (e) { videoMsg(e.message, 'error') }
+        })
+        $('#ns-setup-refresh').addEventListener('click', loadSetup)
+
         refresh()
+        loadSetup()
         loadUsers(false)
         setInterval(() => { if (!document.hidden) loadUsers(false) }, 60000)
         // Faster refresh while something is hashing, slower when idle.
