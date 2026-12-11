@@ -1,6 +1,7 @@
 # NextSync
 
-The Nextcloud server app for the **NextSync** photo backup apps on iOS and Android.
+Your photos and videos in Nextcloud by date, with albums, a map, people and folders, and the
+server app for the **NextSync** photo backup apps on iOS and Android.
 
 It gives every photo and video in your Nextcloud a fingerprint, reads where and when each one was
 taken, and keeps a change feed, so the phones can tell what's already backed up without
@@ -9,6 +10,18 @@ downloading or listing everything.
 ![NextSync admin page](screenshots/store/1-overview.png)
 
 ## What it does
+
+**In the browser** (NextSync in Nextcloud's top bar, for every user)
+
+- **Photos:** everything by date taken, grouped by day, with a year bar to jump anywhere; also
+  Videos and Archive.
+- **Albums:** share with people on your Nextcloud or with a public link.
+- **Map:** where photos were taken, with no map service involved.
+- **People and Things:** from Nextcloud's Recognize app, if installed.
+- **Folders**, and **changing the date or place** of one photo or many (files aren't rewritten).
+- **Smooth video playback:** smaller streams made with ffmpeg on the server.
+
+**For the phone apps**
 
 - **Fingerprints every photo and video** (SHA-1), once, on the server. New uploads are done as they
   arrive and your existing library is caught up in the background.
@@ -161,7 +174,8 @@ The admin page's **Activity** section shows when cron and the job last ran.
 
 ## For developers
 
-- [Phone API](docs/API.md): capability, bulk check, index progress and the media feed.
+- [API](docs/API.md): capability, bulk check, index progress, the media feed, the library and
+  albums.
 - [Releasing](docs/RELEASING.md): building, signing and publishing to the App Store.
 - `scripts/build-zip.sh` builds `build/nextsync-<version>.tar.gz` (and a `.zip`), after checking
   every PHP and JS file for syntax errors.
@@ -172,3 +186,5 @@ AGPL-3.0-or-later (see [LICENSE](LICENSE)).
 
 Place names: [GeoNames](https://www.geonames.org), CC BY 4.0 (see [data/README.md](data/README.md)).
 Map outlines: [Natural Earth](https://www.naturalearthdata.com), public domain.
+Video streaming in the browser: [hls.js](https://github.com/video-dev/hls.js), Apache-2.0
+(see [js/vendor/hls.LICENSE](js/vendor/hls.LICENSE)).

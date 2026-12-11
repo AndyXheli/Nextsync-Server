@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.19.0-beta.1 - 2026-12-11
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **A NextSync web app** in Nextcloud's top bar, for every user. Everything the app did before
+  stays as it was.
+  - **Photos:** all your photos and videos by date taken, newest first, grouped by day and month,
+    with a year bar down the right edge to jump anywhere. Live Photos show as one item. Also
+    **Videos** and **Archive** views.
+  - **Viewer:** full screen, arrow keys or swipe, click to see full size, details (date, place,
+    size, folder, people), Live Photo playback, download.
+  - **Select** photos (shift-click for a range, or a whole day) to add them to an album, change
+    their date or place, archive, download or delete them.
+  - **Albums:** create, rename, choose the cover, add and remove photos. **Share** an album with
+    people on your Nextcloud (they can look and download) or with a **public link** (no sign-in;
+    the page doesn't show where photos were taken).
+  - **Map:** where your photos were taken, grouped by area; click to zoom in or see the photos.
+    Drawn from the outlines that ship with the app, so no map service is used.
+  - **People and Things:** faces and tags from Nextcloud's Recognize app, if it's installed. Name
+    the people you know.
+  - **Folders:** browse photos the way they're stored.
+  - **Change date and place:** set a date, shift by days, hours and minutes (camera clock off),
+    set a place by clicking a map or typing coordinates, or remove it; undo back to the file's
+    own values. NextSync keeps these corrections itself; files aren't rewritten.
+  - **Archive:** keeps photos out of the timeline without deleting them.
+  - Only each user's own folder, as before: no external storage, group folders or shares.
+- **Smooth video playback is back** (removed in 1.18.0): videos play as a smaller stream
+  (H.264, up to 1080p) in the web app and the phone apps. Needs ffmpeg on the server; turn it off
+  with `occ config:app:set nextsync video_transcode --value=no`, size budget
+  `occ config:app:set nextsync video_cache_gb --value=20`.
+- **Phone apps:** the media feed now sends corrected dates and places, and a new `archived` field.
+  New capabilities `library` and `albums`; new endpoints in docs/API.md (Library, Albums).
+- Video thumbnails come from Nextcloud's previews: turn on its movie previews
+  (`OC\Preview\Movie` in `enabledPreviewProviders`) to see them.
+- New tables `nextsync_edits`, `nextsync_albums`, `nextsync_album_files`, `nextsync_album_shares`.
+  Albums and edits of deleted files are cleaned up daily; a deleted user's albums go with them.
+
 ## 1.18.0 - 2026-12-11
 - **Video conversion removed.** The smaller video streams added in 1.17.0 are gone: phones play
   the original videos, as before 1.17.0. The `video-transcode` capability and the video stream

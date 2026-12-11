@@ -217,6 +217,7 @@ class FeedService {
         }
         $ids = array_map(static fn ($r) => (int)$r['fileid'], $rows);
         $own = $this->hashes($ids);
+        $edits = $this->edits($ids);
         $peers = $this->livePhotos->peers($rows);
         $mimes = [];
         foreach ($rows as $r) {
@@ -230,6 +231,20 @@ class FeedService {
             $h = $own[$id] ?? [];
             $lat = $h['lat'] ?? null;
             $lon = $h['lon'] ?? null;
+            $taken = $h['taken'] ?? null;
+            // Corrections made in the web app win over what the file says.
+            $e = $edits[$id] ?? null;
+            if ($e !== null) {
+                if ($e['taken'] !== null) {
+                    $taken = (int)$e['taken'];
+                }
+                if ((int)$e['no_location'] === 1) {
+                    $lat = $lon = null;
+                } elseif ($e['lat'] !== null && $e['lon'] !== null) {
+                    $lat = (float)$e['lat'];
+                    $lon = (float)$e['lon'];
+                }
+            }
             $items[] = [
                 'fileId' => $id,
                 'path' => (string)ChangeLogService::relativePath((string)$r['path']),
@@ -238,7 +253,7 @@ class FeedService {
                 'etag' => (string)$r['etag'],
                 'mime' => (string)$r['mimetype'],
                 'sha1' => $h['sha1'] ?? null,
-                'taken' => $h['taken'] ?? null,
+                'taken' => $taken,
                 'lat' => $lat,
                 'lon' => $lon,
                 'place' => $this->places->find($lat, $lon),
@@ -246,6 +261,7 @@ class FeedService {
                 'height' => $h['height'] ?? null,
                 'livePhotoPeer' => $peers[$id] ?? null,
                 'blurhash' => $blur[$id] ?? null,
+                'archived' => $e !== null && (int)$e['archived'] === 1,
             ];
         }
         return $items;
@@ -274,6 +290,22 @@ class FeedService {
                     'height' => $row['height'] === null ? null : (int)$row['height'],
                     'blurhash' => $row['blurhash'] === null ? null : (string)$row['blurhash'],
                 ];
+            }
+            $result->closeCursor();
+        }
+        return $out;
+    }
+
+    /** Dates, locations and archive state set in the web app (nextsync_edits), by file id. */
+    private function edits(array $ids): array {
+        $out = [];
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('fileid', 'taken', 'lat', 'lon', 'no_location', 'archived')->from(LibraryService::EDITS)
+                ->where($qb->expr()->in('fileid', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+            $result = $qb->executeQuery();
+            while (($row = $result->fetch()) !== false) {
+                $out[(int)$row['fileid']] = $row;
             }
             $result->closeCursor();
         }

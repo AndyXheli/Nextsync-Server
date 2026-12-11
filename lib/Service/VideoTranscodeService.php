@@ -1,0 +1,286 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCA\NextSync\Service;
+
+use OCP\Files\File;
+use OCP\Files\IRootFolder;
+use OCP\IAppConfig;
+use OCP\IConfig;
+use Psr\Log\LoggerInterface;
+
+/**
+ * Smaller, streamable copies of videos for the phones: when a phone plays a
+ * video, ffmpeg turns it into an HLS stream (H.264, at most 1080p, ~5 Mbit/s) that the phone can
+ * start playing after the first few seconds are ready. The copies are kept and reused, and trimmed
+ * to a size budget (oldest-watched first).
+ *
+ * Needs ffmpeg on the server. Turn off with `occ config:app:set nextsync video_transcode --value=no`.
+ * ffmpeg's path can be set with `occ config:system:set nextsync.ffmpeg --value=/path/to/ffmpeg`
+ * (an ffmpeg path already set in `memories.vod.ffmpeg` is used too).
+ */
+class VideoTranscodeService {
+    /** At most this many ffmpeg processes at once (a server is not a render farm). */
+    private const MAX_RUNNING = 2;
+    /** Default space for the copies; `occ config:app:set nextsync video_cache_gb --value=40`. */
+    private const DEFAULT_BUDGET_GB = 20;
+    private const SEGMENT = '/^s\d{5}\.ts$/';
+
+    private ?string $ffmpeg = null;
+    private bool $ffmpegChecked = false;
+
+    public function __construct(
+        private IConfig $config,
+        private IAppConfig $appConfig,
+        private IRootFolder $rootFolder,
+        private LoggerInterface $logger,
+    ) {
+    }
+
+    /** Whether the server can transcode (ffmpeg found, exec allowed, not turned off). */
+    public function available(): bool {
+        if ($this->appConfig->getValueString('nextsync', 'video_transcode', 'yes') === 'no') {
+            return false;
+        }
+        if (!function_exists('exec') || !function_exists('proc_open')) {
+            return false;
+        }
+        return $this->ffmpegPath() !== null;
+    }
+
+    public function ffmpegPath(): ?string {
+        if ($this->ffmpegChecked) {
+            return $this->ffmpeg;
+        }
+        $this->ffmpegChecked = true;
+        $candidates = array_filter([
+            $this->config->getSystemValueString('nextsync.ffmpeg', ''),
+            $this->config->getSystemValueString('memories.vod.ffmpeg', ''),
+            '/usr/bin/ffmpeg',
+            '/usr/local/bin/ffmpeg',
+            '/opt/homebrew/bin/ffmpeg',
+            '/var/snap/nextcloud/current/bin/ffmpeg',
+        ]);
+        foreach ($candidates as $path) {
+            if (@is_file($path) && @is_executable($path)) {
+                return $this->ffmpeg = $path;
+            }
+        }
+        if (function_exists('exec')) {
+            $out = [];
+            @exec('command -v ffmpeg 2>/dev/null', $out);
+            $found = trim($out[0] ?? '');
+            if ($found !== '' && @is_executable($found)) {
+                return $this->ffmpeg = $found;
+            }
+        }
+        return null;
+    }
+
+    /** The signed-in user's own video with this file id, or null. */
+    public function userVideo(string $userId, int $fileId): ?File {
+        try {
+            $node = $this->rootFolder->getUserFolder($userId)->getFirstNodeById($fileId);
+        } catch (\Throwable) {
+            return null;
+        }
+        if (!($node instanceof File) || !str_starts_with($node->getMimetype(), 'video/')) {
+            return null;
+        }
+        return $node;
+    }
+
+    /**
+     * The HLS playlist for a video, starting the transcode if needed. Waits up to $waitSeconds for
+     * the first segments. Returns null when it couldn't be started (or failed).
+     */
+    public function playlist(File $file, int $waitSeconds = 12): ?string {
+        $dir = $this->dirFor($file);
+        $playlist = $dir . '/index.m3u8';
+        if (!$this->finished($dir) && !$this->running($dir)) {
+            if (is_file($dir . '/failed')) {
+                return null;
+            }
+            if (!$this->start($file, $dir)) {
+                return null;
+            }
+        }
+        $deadline = microtime(true) + $waitSeconds;
+        while (microtime(true) < $deadline) {
+            $text = @file_get_contents($playlist);
+            // Ready once two segments are listed (or the whole thing is done).
+            if ($text !== false && (substr_count($text, '#EXTINF') >= 2 || str_contains($text, '#EXT-X-ENDLIST'))) {
+                @touch($dir . '/used');
+                return $text;
+            }
+            if (!$this->running($dir)) {
+                $text = @file_get_contents($playlist);
+                if ($text !== false && str_contains($text, '#EXT-X-ENDLIST')) {
+                    @touch($dir . '/used');
+                    return $text;
+                }
+                @touch($dir . '/failed');
+                $this->logger->warning('NextSync: transcoding failed for file ' . $file->getId()
+                    . ': ' . trim((string)@file_get_contents($dir . '/ffmpeg.log', false, null, 0, 4000)));
+                return null;
+            }
+            usleep(250000);
+        }
+        return null;
+    }
+
+    /** A segment file of a video's stream, or null. */
+    public function segmentPath(File $file, string $name): ?string {
+        if (!preg_match(self::SEGMENT, $name)) {
+            return null;
+        }
+        $path = $this->dirFor($file) . '/' . $name;
+        return is_file($path) ? $path : null;
+    }
+
+    /** Deletes the oldest-watched copies until they fit the budget. Called by the daily job. */
+    public function trim(): void {
+        $root = $this->root();
+        if (!is_dir($root)) {
+            return;
+        }
+        $budget = max(1, (int)$this->appConfig->getValueString('nextsync', 'video_cache_gb', (string)self::DEFAULT_BUDGET_GB))
+            * 1024 * 1024 * 1024;
+        $dirs = [];
+        $total = 0;
+        foreach (glob($root . '/*', GLOB_ONLYDIR) ?: [] as $dir) {
+            if ($this->running($dir)) {
+                continue;
+            }
+            $size = 0;
+            foreach (glob($dir . '/*') ?: [] as $f) {
+                $size += (int)@filesize($f);
+            }
+            $used = (int)(@filemtime($dir . '/used') ?: @filemtime($dir));
+            // Failed attempts are retried after a day (ffmpeg may have been fixed/updated).
+            if (is_file($dir . '/failed') && time() - (int)@filemtime($dir . '/failed') > 86400) {
+                $this->remove($dir);
+                continue;
+            }
+            $dirs[] = ['dir' => $dir, 'size' => $size, 'used' => $used];
+            $total += $size;
+        }
+        usort($dirs, fn ($a, $b) => $a['used'] <=> $b['used']);
+        foreach ($dirs as $d) {
+            if ($total <= $budget) {
+                break;
+            }
+            $this->remove($d['dir']);
+            $total -= $d['size'];
+        }
+    }
+
+    /** @return array{available:bool, ffmpeg:?string, copies:int, bytes:int} for occ / admin. */
+    public function stats(): array {
+        $copies = 0;
+        $bytes = 0;
+        foreach (glob($this->root() . '/*', GLOB_ONLYDIR) ?: [] as $dir) {
+            $copies++;
+            foreach (glob($dir . '/*') ?: [] as $f) {
+                $bytes += (int)@filesize($f);
+            }
+        }
+        return ['available' => $this->available(), 'ffmpeg' => $this->ffmpegPath(), 'copies' => $copies, 'bytes' => $bytes];
+    }
+
+    // MARK: - Internals
+
+    private function root(): string {
+        return rtrim($this->config->getSystemValueString('datadirectory', \OC::$SERVERROOT . '/data'), '/')
+            . '/appdata_' . $this->config->getSystemValueString('instanceid') . '/nextsync/video';
+    }
+
+    /** One folder per file version (id + modification time), so an edited video gets a new copy. */
+    private function dirFor(File $file): string {
+        return $this->root() . '/' . $file->getId() . '-' . $file->getMTime();
+    }
+
+    private function finished(string $dir): bool {
+        $text = @file_get_contents($dir . '/index.m3u8');
+        return $text !== false && str_contains($text, '#EXT-X-ENDLIST');
+    }
+
+    private function running(string $dir): bool {
+        $pid = (int)@file_get_contents($dir . '/pid');
+        if ($pid <= 0) {
+            return false;
+        }
+        if (function_exists('posix_kill')) {
+            return @posix_kill($pid, 0);
+        }
+        return is_dir('/proc/' . $pid);
+    }
+
+    private function runningCount(): int {
+        $n = 0;
+        foreach (glob($this->root() . '/*/pid') ?: [] as $pidFile) {
+            if ($this->running(dirname($pidFile))) {
+                $n++;
+            }
+        }
+        return $n;
+    }
+
+    private function start(File $file, string $dir): bool {
+        $ffmpeg = $this->ffmpegPath();
+        if ($ffmpeg === null || $this->runningCount() >= self::MAX_RUNNING) {
+            return false;
+        }
+        try {
+            // Local storage: the file itself. Other storage: a local temporary copy.
+            $source = $file->getStorage()->getLocalFile($file->getInternalPath());
+        } catch (\Throwable $e) {
+            $this->logger->warning('NextSync: no local copy for transcoding file ' . $file->getId() . ': ' . $e->getMessage());
+            return false;
+        }
+        if (!is_string($source) || !is_file($source)) {
+            return false;
+        }
+        if (is_dir($dir)) {
+            $this->remove($dir);       // a stopped, unfinished attempt: start over
+        }
+        if (!@mkdir($dir, 0770, true) && !is_dir($dir)) {
+            return false;
+        }
+        // At most 1080p (either way round), H.264 + AAC, ~5 Mbit/s, 4-second HLS segments.
+        $scale = "scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease"
+            . ':force_divisible_by=2,format=yuv420p';
+        $args = [
+            $ffmpeg, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
+            '-i', $source,
+            '-map', '0:v:0', '-map', '0:a:0?',
+            '-vf', $scale,
+            '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-maxrate', '5M', '-bufsize', '10M',
+            '-profile:v', 'high', '-g', '60', '-keyint_min', '60', '-sc_threshold', '0',
+            '-c:a', 'aac', '-b:a', '128k', '-ac', '2',
+            '-f', 'hls', '-hls_time', '4', '-hls_playlist_type', 'event', '-hls_list_size', '0',
+            '-hls_segment_filename', $dir . '/s%05d.ts',
+            $dir . '/index.m3u8',
+        ];
+        $cmd = 'nohup nice -n 10 ' . implode(' ', array_map('escapeshellarg', $args))
+            . ' > ' . escapeshellarg($dir . '/ffmpeg.log') . ' 2>&1 & echo $!';
+        $out = [];
+        @exec($cmd, $out);
+        $pid = (int)trim($out[0] ?? '');
+        if ($pid <= 0) {
+            @file_put_contents($dir . '/failed', 'could not start ffmpeg');
+            return false;
+        }
+        file_put_contents($dir . '/pid', (string)$pid);
+        @touch($dir . '/used');
+        return true;
+    }
+
+    private function remove(string $dir): void {
+        foreach (glob($dir . '/*') ?: [] as $f) {
+            @unlink($f);
+        }
+        @rmdir($dir);
+    }
+}
