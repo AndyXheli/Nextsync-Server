@@ -14,7 +14,7 @@ use OCP\IDBConnection;
 use Psr\Log\LoggerInterface;
 
 /**
- * Server-side equivalent of Immich's hash job: SHA-1 of every photo/video, stored once,
+ * SHA-1 fingerprint of every photo/video, computed once on the server and stored,
  * refreshed when the file's mtime or size changes.
  */
 class HashService {
@@ -821,8 +821,7 @@ class HashService {
 
     /**
      * Which of these hashes does THIS user already have in their own files?
-     * Like Immich's bulk-upload-check, but strictly per user: other users' files and files
-     * shared with this user are never matched.
+     * Strictly per user: other users' files and files shared with this user are never matched.
      *
      * @param string[] $hashes lowercase hex SHA-1
      * @return array<string, list<array{fileId:int, path:string, size:int, mtime:int}>>
