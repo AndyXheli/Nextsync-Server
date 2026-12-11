@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.17.0 - 2026-12-11
+- **Smooth video playback on the phones**, like Memories: when a phone plays a video, the server
+  turns it into a smaller HLS stream (H.264, at most 1080p, about 5 Mbit/s) with ffmpeg. Playback
+  starts once the first few seconds are ready, instead of stuttering through the full-size
+  original on slower connections.
+  - Needs **ffmpeg** on the server (found in the usual places, or set
+    `occ config:system:set nextsync.ffmpeg --value=/path/to/ffmpeg`; Memories' `memories.vod.ffmpeg`
+    is used too). Without it, phones play the original as before.
+  - At most 2 videos are converted at once, at low priority. Copies are reused and kept within
+    20 GB by default (`occ config:app:set nextsync video_cache_gb --value=40`), oldest-watched
+    removed first, by a daily job.
+  - Turn it off with `occ config:app:set nextsync video_transcode --value=no`.
+  - New capability `video-transcode`; new endpoints `/index.php/apps/nextsync/video/{fileId}/index.m3u8`
+    and its segments. Only the signed-in user's own videos.
+
 ## 1.16.0 - 2026-12-08
 - **Now needs Nextcloud 34 or 35.** Servers on older versions keep the version they have.
 - The admin page's user section is now a compact **Users** list for servers with many accounts:

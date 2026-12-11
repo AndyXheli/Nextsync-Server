@@ -10,6 +10,9 @@ use OCP\Capabilities\ICapability;
  * Shows up in /ocs/v1.php/cloud/capabilities so the phone can tell the server app is installed.
  */
 class Capabilities implements ICapability {
+    public function __construct(private Service\VideoTranscodeService $videos) {
+    }
+
     public function getCapabilities(): array {
         return [
             'nextsync' => [
@@ -22,6 +25,9 @@ class Capabilities implements ICapability {
                 // The server tags Live Photo pairs in Nextcloud itself (files-live-photo metadata),
                 // new uploads included: phones skip their own tagging when this is set.
                 'live-photo-tagging' => 1,
+                // GET /index.php/apps/nextsync/video/{fileId}/index.m3u8: a smaller HLS copy of a
+                // video (needs ffmpeg on the server; 0 when it isn't there or is turned off).
+                'video-transcode' => $this->videos->available() ? 1 : 0,
                 'feed' => [
                     'version' => Service\FeedService::VERSION,
                     'page-max' => Service\FeedService::PAGE_MAX,
