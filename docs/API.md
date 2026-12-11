@@ -16,7 +16,7 @@ included.
 ```json
 "nextsync": {
   "hashes": true, "algorithm": "sha1", "api-version": 1, "check-max": 5000, "index": 1,
-  "live-photo-tagging": 1, "video-transcode": 1,
+  "live-photo-tagging": 1,
   "feed": { "version": 1, "page-max": 5000, "retention-days": 30 }
 }
 ```
@@ -26,8 +26,6 @@ included.
 - `live-photo-tagging` (1.15.0+): the server tags Live Photo pairs in Nextcloud itself (files
   metadata `files-live-photo` on both files, value = the other file's id), new uploads included.
   Clients don't need to PROPPATCH `nc:metadata-files-live-photo` themselves.
-- `video-transcode` (1.17.0+): 1 when the server can stream smaller copies of videos (ffmpeg found
-  and not turned off), see [Video streams](#video-streams); 0 otherwise.
 - `feed.version == 1`: the media feed is available. Clients ignore higher versions they don't know.
 
 ## Bulk check
@@ -138,19 +136,6 @@ known.
 **Values can arrive later.** When a fingerprint, date, location, size or blurhash is found or
 changes, the file comes through the feed again as a change. When half of a Live Photo pair is
 added, moved or deleted, the other half comes through too.
-
-## Video streams
-
-`GET /index.php/apps/nextsync/video/{fileId}/index.m3u8` (basic auth with the app password)
-
-An HLS playlist of a smaller copy of the user's own video (H.264 + AAC, long edge at most 1920 px,
-~5 Mbit/s, 4-second segments). The first request starts ffmpeg and waits up to ~12 s for the first
-two segments; while it's still converting the playlist is an `EVENT` playlist that grows (players
-reload it), and it ends with `#EXT-X-ENDLIST` once done. Later plays reuse the finished copy.
-Segments: `GET /index.php/apps/nextsync/video/{fileId}/s00000.ts` etc. (relative URLs in the playlist).
-
-- `404`: no such video for this user. `501`: transcoding isn't available. `503`: busy (2 videos
-  already converting), not ready in time, or ffmpeg failed — play the original file instead.
 
 ## How changes are tracked
 
