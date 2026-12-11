@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.18.0 - 2026-12-11
+- **Video conversion removed.** The smaller video streams added in 1.17.0 are gone: phones play
+  the original videos, as before 1.17.0. The `video-transcode` capability and the video stream
+  addresses are removed.
+- The update cleans up after it: it deletes the converted video copies in the app's data folder,
+  the daily video cache job and the `video_transcode` / `video_cache_gb` settings.
+
 ## 1.17.1 - 2026-12-11
 - Wording: the App Store description, README and code no longer compare NextSync to other apps.
 
