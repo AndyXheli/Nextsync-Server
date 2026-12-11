@@ -1,6 +1,6 @@
-# NextSync: phone API
+# NextSync: API
 
-Everything the NextSync phone apps use. All endpoints are OCS endpoints: send
+Everything the NextSync phone apps and the web app use. All endpoints are OCS endpoints: send
 `OCS-APIRequest: true` and `Accept: application/json`, signed in as the user (an app password is
 best). The full shared contract for the media feed lives in the NextSync project doc
 "NextSync media feed - API contract (v1)".
@@ -16,7 +16,7 @@ included.
 ```json
 "nextsync": {
   "hashes": true, "algorithm": "sha1", "api-version": 1, "check-max": 5000, "index": 1,
-  "live-photo-tagging": 1,
+  "live-photo-tagging": 1, "video-transcode": 1, "library": 1, "albums": 1,
   "feed": { "version": 1, "page-max": 5000, "retention-days": 30 }
 }
 ```
@@ -26,6 +26,10 @@ included.
 - `live-photo-tagging` (1.15.0+): the server tags Live Photo pairs in Nextcloud itself (files
   metadata `files-live-photo` on both files, value = the other file's id), new uploads included.
   Clients don't need to PROPPATCH `nc:metadata-files-live-photo` themselves.
+- `video-transcode` (1.17.0+): 1 when the server can stream smaller copies of videos (ffmpeg found
+  and not turned off), see [Video streams](#video-streams); 0 otherwise.
+- `library`, `albums` (1.19.0+): the [Library](#library) and [Albums](#albums) endpoints exist,
+  and feed items carry the user's corrected `taken`/`lat`/`lon` and `archived`.
 - `feed.version == 1`: the media feed is available. Clients ignore higher versions they don't know.
 
 ## Bulk check
@@ -132,10 +136,107 @@ known.
 | `width`, `height` | Pixels as shown: rotated photos and portrait videos are reported portrait. |
 | `livePhotoPeer` | `fileId` of the Live Photo partner: a photo and a video with the same name in the same folder (`IMG_1234.HEIC` + `IMG_1234.MOV`). Set on both. |
 | `blurhash` | Nextcloud's own blurred placeholder (files metadata `blurhash`, the same as WebDAV `nc:metadata-blurhash`). `null` for videos and images without one. |
+| `archived` | 1.19.0+: `true` when the user archived it in the web app (kept out of the timeline). |
+
+**Corrections win.** From 1.19.0, when the user changed a photo's date or place in the web app,
+`taken`, `lat`, `lon` and `place` are the corrected values (the file itself isn't changed).
 
 **Values can arrive later.** When a fingerprint, date, location, size or blurhash is found or
-changes, the file comes through the feed again as a change. When half of a Live Photo pair is
+changes (or the user corrects the date or place, or archives it), the file comes through the feed
+again as a change. When half of a Live Photo pair is
 added, moved or deleted, the other half comes through too.
+
+## Video streams
+
+`GET /index.php/apps/nextsync/video/{fileId}/index.m3u8` (basic auth with the app password)
+
+An HLS playlist of a smaller copy of the user's own video (H.264 + AAC, long edge at most 1920 px,
+~5 Mbit/s, 4-second segments). The first request starts ffmpeg and waits up to ~12 s for the first
+two segments; while it's still converting the playlist is an `EVENT` playlist that grows (players
+reload it), and it ends with `#EXT-X-ENDLIST` once done. Later plays reuse the finished copy.
+Segments: `GET /index.php/apps/nextsync/video/{fileId}/s00000.ts` etc. (relative URLs in the playlist).
+
+- `404`: no such video for this user. `501`: transcoding isn't available. `503`: busy (2 videos
+  already converting), not ready in time, or ffmpeg failed — play the original file instead.
+
+## Library
+
+The web app's view of the signed-in user's photos and videos (their own folder only), newest first
+by date taken. Phones can use it too. All under `/ocs/v2.php/apps/nextsync/api/v1/`.
+
+**Views.** Several endpoints take `view`:
+
+| `view` | Photos and videos |
+|---|---|
+| `timeline` | Everything not archived. The video half of a Live Photo is left out (it plays with its photo). |
+| `videos` | Videos not archived. |
+| `archive` | Archived ones. |
+| `folder:<fileId>` | Directly in that folder (`fileId` from `folders`). |
+| `album:<id>` | In an album you own or that's shared with you. |
+| `person:<id>` | With that person in them (Recognize). |
+| `tag:<id>` | With that tag, not archived. |
+
+| Endpoint | What it does |
+|---|---|
+| `GET photos/days?view=&tz=` | `{view, tz, total, days: [["2026-12-11", 14], …]}`, newest day first. Days are in `tz` (an IANA name; default: the user's Nextcloud time zone). |
+| `GET photos?view=&offset=&limit=` | One page: `{total, offset, items}`. `limit` 1-1,000 (default 200). The sum of `days` counts before a day is that day's `offset`. |
+| `GET photos/items?ids=1,2,3` | Details of up to 1,000 of your own files, each with `people: [{id, name}]`. |
+| `POST photos/edit` | Change date and/or place, see below. Returns `{changed}`. |
+| `POST photos/archive` `{fileIds, archived}` | Archive (`true`) or bring back (`false`). Returns `{changed}`. |
+| `GET map` | `{points: [[fileId, lat, lon], …]}` for every timeline photo with a place. |
+| `GET folders?path=` | `{path, fileId, name, count, folders: [{fileId, name, path, count, cover}]}`: sub-folders that have photos somewhere inside, with how many and a cover `fileId`. `count` is the photos directly in `path`. |
+| `GET people` | `{available, people: [{id, name, count, cover: {fileId, x, y, w, h}}]}`. `available` is `false` without Recognize. The cover is the largest face, as fractions (0-1) of the photo. |
+| `PUT people/{id}` `{name}` | Name a person (updates Recognize's name, so it's the same everywhere). |
+| `GET tags` | `{tags: [{id, name, count, cover}]}`: visible tags on your photos (Recognize's object tags and any others). |
+
+**Items** have the same fields as the media feed (without `sha1`), plus `name`, `owner`,
+`dateSource` (`edited`, `file` or `modified` when the file has no date and its last-change time is
+used), `archived` and `edited`. `path` is `null` for other people's photos (shared albums).
+
+**Changing date and place** (`POST photos/edit`): only your own files, up to 5,000 at once.
+
+```json
+{"fileIds": [1, 2], "taken": 1795448400}      set this date (Unix seconds) on all of them
+{"fileIds": [1, 2], "shift": -3600}           move each one's date by this many seconds
+{"fileIds": [1, 2], "resetDate": true}        back to the file's own date
+{"fileIds": [1, 2], "lat": 41.88, "lon": -87.63}   set this place
+{"fileIds": [1, 2], "noLocation": true}       remove the place
+{"fileIds": [1, 2], "resetLocation": true}    back to the file's own place
+```
+
+A date and a place change can go in one request. NextSync keeps the corrections in its own table;
+files are never rewritten.
+
+**Your own originals:** `GET /index.php/apps/nextsync/file/{fileId}` (Range supported, `?download=1`
+to download). Previews: Nextcloud's `/index.php/core/preview?fileId=…`.
+
+## Albums
+
+Under `/ocs/v2.php/apps/nextsync/api/v1/albums`. An album holds the owner's own photos and videos.
+Shared users can see and download them; only the owner changes the album.
+
+| Endpoint | What it does |
+|---|---|
+| `GET albums` | `{own: [album], shared: [album]}` |
+| `POST albums` `{name, fileIds?}` | Create (optionally with photos). Returns the album. |
+| `GET albums/{id}` | One album you own or that's shared with you. |
+| `PUT albums/{id}` `{name?, cover?}` | Rename; set the cover (a `fileId` in the album). |
+| `DELETE albums/{id}` | Your album: delete it (the photos stay). Shared with you: leave it. |
+| `POST albums/{id}/files` `{fileIds}` | Add your own photos. Returns `{added, album}`. |
+| `POST albums/{id}/files/remove` `{fileIds}` | Take photos out. Returns `{removed, album}`. |
+| `PUT albums/{id}/shares` `{users}` | Share with exactly these user IDs (replaces the list). |
+| `POST albums/{id}/link` / `DELETE albums/{id}/link` | Create or remove the public link. |
+
+Album: `{id, name, count, cover, start, end, updated, owner, ownerName, shares, link}`. `shares`
+(`[{user, name}]`) and `link` (the token) are only filled in for the owner. Photos: `GET photos?view=album:<id>`.
+
+**Shared albums** (signed in, the album shared with you):
+`/index.php/apps/nextsync/album/{id}/preview/{fileId}?x=&y=&a=` and `…/album/{id}/file/{fileId}`.
+
+**Public links** (no sign-in; wrong tokens are throttled): the page is
+`/index.php/apps/nextsync/s/{token}`; JSON at `…/s/{token}/album`, `…/s/{token}/days?tz=`,
+`…/s/{token}/photos?offset=&limit=`; images at `…/s/{token}/preview/{fileId}` and
+`…/s/{token}/file/{fileId}`. Items on public links have no location.
 
 ## How changes are tracked
 

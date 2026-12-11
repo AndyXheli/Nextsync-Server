@@ -3,11 +3,28 @@
       xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
     <id>nextsync</id>
     <name>NextSync</name>
-    <summary>Server side for the NextSync photo backup apps: per-user fingerprints, duplicate check and a media feed</summary>
+    <summary>Your photos and videos by date, albums, map, people and folders in Nextcloud, plus the server side for the NextSync phone apps</summary>
     <description><![CDATA[
-**NextSync** is the server side of the NextSync photo backup apps for iOS and Android. It
-fingerprints every photo and video in each user's own Nextcloud folder, so the phones can tell
-what is already backed up without downloading or listing everything.
+**NextSync** shows every photo and video in your Nextcloud by date, and is the server side of the
+NextSync photo backup apps for iOS and Android.
+
+**In your browser**
+
+* **Timeline.** All your photos and videos, newest first, grouped by day, with a scroll bar that
+  jumps straight to any month or year.
+* **Albums.** Make albums, pick their cover, share them with other people on your Nextcloud, or
+  with anyone through a public link.
+* **Map.** Where your photos were taken, drawn from the locations in the files. No map service is
+  used: nothing about your photos leaves the server.
+* **People and tags.** Faces and things found by Nextcloud's Recognize app, if it's installed.
+  Name the people you know.
+* **Folders.** Browse your photos the way they're stored.
+* **Fix dates and places.** Correct the date or location of one photo or many at once (set a
+  date, shift by hours or days, set or remove a location). Your files are not rewritten.
+* **Archive.** Keep photos out of the timeline without deleting them.
+* **Smooth video playback.** Videos are turned into a smaller stream (H.264, up to 1080p) when
+  played, so they don't stutter on slower connections. Needs ffmpeg on the server; copies are
+  reused and kept within a size budget.
 
 **For the phone apps**
 
@@ -39,7 +56,7 @@ what is already backed up without downloading or listing everything.
 
 Place names: [GeoNames](https://www.geonames.org), CC BY 4.0.
     ]]></description>
-    <version>1.18.0</version>
+    <version>1.19.0-beta.1</version>
     <licence>AGPL-3.0-or-later</licence>
     <author mail="andyxheli@gmail.com" homepage="https://github.com/AndyXheli">Andy Xheli</author>
     <namespace>NextSync</namespace>
@@ -58,12 +75,21 @@ Place names: [GeoNames](https://www.geonames.org), CC BY 4.0.
     <background-jobs>
         <job>OCA\NextSync\BackgroundJob\BackfillJob</job>
         <job>OCA\NextSync\BackgroundJob\PruneChangesJob</job>
+        <job>OCA\NextSync\BackgroundJob\VideoCacheJob</job>
     </background-jobs>
     <commands>
         <command>OCA\NextSync\Command\DeltaCommand</command>
         <command>OCA\NextSync\Command\FullCommand</command>
         <command>OCA\NextSync\Command\StatusCommand</command>
     </commands>
+    <navigations>
+        <navigation>
+            <name>NextSync</name>
+            <route>nextsync.page.index</route>
+            <icon>app.svg</icon>
+            <order>4</order>
+        </navigation>
+    </navigations>
     <settings>
         <admin>OCA\NextSync\Settings\Admin</admin>
         <admin-section>OCA\NextSync\Settings\AdminSection</admin-section>

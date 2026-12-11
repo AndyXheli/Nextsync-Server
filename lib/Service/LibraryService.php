@@ -1,0 +1,696 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCA\NextSync\Service;
+
+use OCP\AppFramework\Http;
+use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\Files\File;
+use OCP\Files\Folder;
+use OCP\Files\IRootFolder;
+use OCP\Files\NotFoundException;
+use OCP\ICache;
+use OCP\ICacheFactory;
+use OCP\IConfig;
+use OCP\IDBConnection;
+
+/**
+ * The web app's view of a user's photos and videos: their own folder only (no external storage,
+ * group folders or shares), newest first, by date taken.
+ *
+ * Every view is built from one per-user index: [fileId, date, parent, flags] for each photo and
+ * video, cached until anything changes. Dates and locations the user corrected (nextsync_edits)
+ * win over what was read from the file; files are never rewritten.
+ */
+class LibraryService {
+    public const EDITS = 'nextsync_edits';
+    public const PAGE_MAX = 1000;
+    public const ITEMS_MAX = 1000;
+    public const EDIT_MAX = 5000;
+
+    // Index entry flags
+    public const F_ARCHIVED = 1;
+    public const F_VIDEO = 2;
+
+    private const IDX = 0;
+    private const TS = 1;
+    private const PARENT = 2;
+    private const FLAGS = 3;
+
+    private ?ICache $cache;
+    /** @var array<string, array> */
+    private array $memo = [];
+
+    public function __construct(
+        private IDBConnection $db,
+        private IRootFolder $rootFolder,
+        private IConfig $config,
+        private ITimeFactory $time,
+        private PlaceFinder $places,
+        private LivePhotoService $livePhotos,
+        private ChangeLogService $changes,
+        private BlurhashService $blurhash,
+        ICacheFactory $cacheFactory,
+    ) {
+        $this->cache = $cacheFactory->isLocalCacheAvailable() ? $cacheFactory->createLocal('nextsync-lib') : null;
+    }
+
+    // ------------------------------------------------------------------- index
+
+    /** Numeric id of the user's own home storage, or null if they have none. */
+    public function homeStorage(string $userId): ?int {
+        try {
+            $storage = $this->rootFolder->getUserFolder($userId)->getStorage();
+            if (HashService::ownerFromStorageId((string)$storage->getId()) !== $userId) {
+                return null;
+            }
+            return (int)$storage->getCache()->getNumericStorageId();
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Every photo and video in the user's own folder: list of [fileId, date, parentId, flags],
+     * newest first. The video half of a Live Photo is left out (it plays with its photo).
+     */
+    public function index(string $userId): array {
+        $storage = $this->homeStorage($userId);
+        if ($storage === null) {
+            return [];
+        }
+        $version = $this->changes->maxId() . ':' . $this->editsVersion($userId);
+        $key = $userId . ':' . $storage;
+        if (isset($this->memo[$key]) && $this->memo[$key]['v'] === $version) {
+            return $this->memo[$key]['e'];
+        }
+        $cached = $this->cache?->get('idx:' . $key);
+        if (is_array($cached) && ($cached['v'] ?? null) === $version) {
+            $entries = $this->unpack($cached['e']);
+        } else {
+            $entries = $this->buildIndex($storage);
+            $this->cache?->set('idx:' . $key, ['v' => $version, 'e' => $this->pack($entries)], 86400);
+        }
+        $this->memo[$key] = ['v' => $version, 'e' => $entries];
+        return $entries;
+    }
+
+    private function buildIndex(int $storage): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('f.fileid', 'f.parent', 'f.name', 'f.mtime', 'm.mimetype', 'h.exif_taken', 'e.taken', 'e.archived')
+            ->from('filecache', 'f')
+            ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
+            ->leftJoin('f', HashService::TABLE, 'h', $qb->expr()->eq('h.fileid', 'f.fileid'))
+            ->leftJoin('f', self::EDITS, 'e', $qb->expr()->eq('e.fileid', 'f.fileid'))
+            ->where($qb->expr()->eq('f.storage', $qb->createNamedParameter($storage, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->like('f.path', $qb->createNamedParameter('files/%')))
+            ->andWhere($qb->expr()->orX(
+                $qb->expr()->like('m.mimetype', $qb->createNamedParameter('image/%')),
+                $qb->expr()->like('m.mimetype', $qb->createNamedParameter('video/%')),
+            ));
+        $result = $qb->executeQuery();
+        $rows = [];
+        $groups = [];
+        while (($r = $result->fetch()) !== false) {
+            $mime = (string)$r['mimetype'];
+            if (!self::showable($mime)) {
+                continue;
+            }
+            $id = (int)$r['fileid'];
+            $video = str_starts_with($mime, 'video/');
+            $ts = $r['taken'] !== null ? (int)$r['taken'] : ($r['exif_taken'] !== null ? (int)$r['exif_taken'] : (int)$r['mtime']);
+            $flags = ($video ? self::F_VIDEO : 0) | ((int)($r['archived'] ?? 0) === 1 ? self::F_ARCHIVED : 0);
+            $rows[$id] = [$id, $ts, (int)$r['parent'], $flags];
+            $gk = $r['parent'] . '|' . LivePhotoService::stem((string)$r['name']);
+            $kind = $video ? 'v' : 'i';
+            $groups[$gk][$kind] = isset($groups[$gk][$kind]) ? -1 : $id;
+        }
+        $result->closeCursor();
+        // Live Photos: exactly one photo and one video with the same name -> hide the video.
+        foreach ($groups as $g) {
+            if (($g['i'] ?? 0) > 0 && ($g['v'] ?? 0) > 0) {
+                unset($rows[$g['v']]);
+            }
+        }
+        $entries = array_values($rows);
+        usort($entries, static fn ($a, $b) => [$b[self::TS], $b[self::IDX]] <=> [$a[self::TS], $a[self::IDX]]);
+        return $entries;
+    }
+
+    /** Image types a browser can show through Nextcloud's previews; icons and vector art are left out. */
+    public static function showable(string $mime): bool {
+        if (str_starts_with($mime, 'video/')) {
+            return true;
+        }
+        return str_starts_with($mime, 'image/') && !in_array($mime, ['image/svg+xml', 'image/x-icon', 'image/vnd.microsoft.icon'], true);
+    }
+
+    private function editsVersion(string $userId): string {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select($qb->func()->count('*', 'n'))->selectAlias($qb->func()->max('updated_at'), 'm')
+            ->from(self::EDITS)
+            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
+        $row = $qb->executeQuery()->fetch();
+        return ($row['n'] ?? 0) . '.' . ($row['m'] ?? 0);
+    }
+
+    private function pack(array $entries): string {
+        $flat = [];
+        foreach ($entries as $e) {
+            array_push($flat, $e[0], $e[1], $e[2], $e[3]);
+        }
+        return pack('q*', ...$flat);
+    }
+
+    private function unpack(string $bin): array {
+        if ($bin === '') {
+            return [];
+        }
+        $flat = array_values(unpack('q*', $bin));
+        return array_chunk($flat, 4);
+    }
+
+    // ------------------------------------------------------------------- views
+
+    /**
+     * Entries for a view of $userId's library. Views:
+     *   timeline, archive, videos, folder:<fileId>, person:<id>, tag:<id>
+     * (Albums: see AlbumService, which filters its owner's index.)
+     * @throws FeedException
+     */
+    public function viewEntries(string $userId, string $view): array {
+        $entries = $this->index($userId);
+        [$kind, $arg] = array_pad(explode(':', $view, 2), 2, '');
+        switch ($kind) {
+            case 'timeline':
+                return array_values(array_filter($entries, static fn ($e) => ($e[self::FLAGS] & self::F_ARCHIVED) === 0));
+            case 'archive':
+                return array_values(array_filter($entries, static fn ($e) => ($e[self::FLAGS] & self::F_ARCHIVED) !== 0));
+            case 'videos':
+                return array_values(array_filter($entries, static fn ($e) => ($e[self::FLAGS] & (self::F_VIDEO | self::F_ARCHIVED)) === self::F_VIDEO));
+            case 'folder':
+                if (!ctype_digit($arg)) {
+                    throw new FeedException('Bad folder', Http::STATUS_BAD_REQUEST);
+                }
+                $parent = (int)$arg;
+                return array_values(array_filter($entries, static fn ($e) => $e[self::PARENT] === $parent));
+            default:
+                throw new FeedException('Unknown view', Http::STATUS_BAD_REQUEST);
+        }
+    }
+
+    /** Keep only entries whose file id is in $ids (order of the index). */
+    public static function onlyIds(array $entries, array $ids): array {
+        $set = array_flip(array_map('intval', $ids));
+        return array_values(array_filter($entries, static fn ($e) => isset($set[$e[self::IDX]])));
+    }
+
+    /**
+     * [[day, count], ...] newest first, days in the viewer's time zone.
+     */
+    public function days(array $entries, string $tz): array {
+        $zone = $this->zone($tz);
+        $dt = new \DateTime('@0');
+        $dt->setTimezone($zone);
+        $out = [];
+        $last = null;
+        foreach ($entries as $e) {
+            $dt->setTimestamp($e[self::TS]);
+            $day = $dt->format('Y-m-d');
+            if ($day === $last) {
+                $out[count($out) - 1][1]++;
+            } else {
+                $out[] = [$day, 1];
+                $last = $day;
+            }
+        }
+        return $out;
+    }
+
+    public function page(array $entries, int $offset, int $limit, ?string $viewer, bool $public = false): array {
+        if ($offset < 0 || $limit < 1 || $limit > self::PAGE_MAX) {
+            throw new FeedException('offset must be 0 or more and limit 1-' . self::PAGE_MAX, Http::STATUS_BAD_REQUEST);
+        }
+        $slice = array_slice($entries, $offset, $limit);
+        $items = $this->items(array_map(static fn ($e) => $e[self::IDX], $slice), $viewer, $public);
+        return ['total' => count($entries), 'offset' => $offset, 'items' => $items];
+    }
+
+    public function zone(string $tz): \DateTimeZone {
+        try {
+            return new \DateTimeZone($tz === '' ? 'UTC' : $tz);
+        } catch (\Throwable $e) {
+            throw new FeedException('Unknown time zone', Http::STATUS_BAD_REQUEST);
+        }
+    }
+
+    public function userZone(string $userId): string {
+        return $this->config->getUserValue($userId, 'core', 'timezone', 'UTC') ?: 'UTC';
+    }
+
+    // ------------------------------------------------------------------- items
+
+    /**
+     * Details for these files, in the order given. $viewer: who is looking (null for a public
+     * link). Paths are only included for the viewer's own files.
+     * @param int[] $ids
+     */
+    public function items(array $ids, ?string $viewer, bool $public = false): array {
+        if ($ids === []) {
+            return [];
+        }
+        $rows = $this->detailRows($ids);
+        $peers = $this->livePhotos->peers(array_values($rows));
+        $mimes = [];
+        foreach ($rows as $id => $r) {
+            $mimes[$id] = (string)$r['mimetype'];
+        }
+        $blur = $this->blurhash->forFiles($mimes, array_map(static fn ($r) => $r['blurhash'] === null ? null : (string)$r['blurhash'], $rows));
+        $out = [];
+        foreach ($ids as $id) {
+            $id = (int)$id;
+            if (!isset($rows[$id])) {
+                continue;
+            }
+            $r = $rows[$id];
+            $owner = (string)$r['owner'];
+            $own = $viewer !== null && $owner === $viewer;
+            $m = self::effective($r);
+            if ($public) {
+                // People with a public link don't get to see where photos were taken.
+                $m['lat'] = $m['lon'] = null;
+            }
+            $out[] = [
+                'fileId' => $id,
+                'name' => (string)$r['name'],
+                'path' => $own ? ChangeLogService::relativePath((string)$r['path']) : null,
+                'owner' => $public ? null : $owner,
+                'mime' => (string)$r['mimetype'],
+                'size' => (int)$r['size'],
+                'mtime' => (int)$r['mtime'],
+                'etag' => (string)$r['etag'],
+                'taken' => $m['taken'],
+                'dateSource' => $m['dateSource'],
+                'lat' => $m['lat'],
+                'lon' => $m['lon'],
+                'place' => $this->places->find($m['lat'], $m['lon']),
+                'width' => $r['width'] === null ? null : (int)$r['width'],
+                'height' => $r['height'] === null ? null : (int)$r['height'],
+                'blurhash' => $blur[$id] ?? null,
+                'livePhotoPeer' => $peers[$id] ?? null,
+                'archived' => (int)($r['archived'] ?? 0) === 1,
+                'edited' => $r['e_fileid'] !== null && ($r['e_taken'] !== null || $r['e_lat'] !== null || (int)$r['no_location'] === 1),
+            ];
+        }
+        return $out;
+    }
+
+    /** filecache + our reading + the user's edits, for these file ids. */
+    private function detailRows(array $ids): array {
+        $out = [];
+        foreach (array_chunk(array_values(array_unique(array_map('intval', $ids))), 1000) as $chunk) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('f.fileid', 'f.path', 'f.name', 'f.size', 'f.mtime', 'f.etag', 'f.parent', 'm.mimetype', 's.id')
+                ->selectAlias('h.exif_taken', 'exif_taken')->selectAlias('h.exif_lat', 'exif_lat')->selectAlias('h.exif_lon', 'exif_lon')
+                ->selectAlias('h.width', 'width')->selectAlias('h.height', 'height')->selectAlias('h.blurhash', 'blurhash')
+                ->selectAlias('e.fileid', 'e_fileid')->selectAlias('e.taken', 'e_taken')->selectAlias('e.lat', 'e_lat')
+                ->selectAlias('e.lon', 'e_lon')->selectAlias('e.no_location', 'no_location')->selectAlias('e.archived', 'archived')
+                ->from('filecache', 'f')
+                ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
+                ->innerJoin('f', 'storages', 's', $qb->expr()->eq('s.numeric_id', 'f.storage'))
+                ->leftJoin('f', HashService::TABLE, 'h', $qb->expr()->eq('h.fileid', 'f.fileid'))
+                ->leftJoin('f', self::EDITS, 'e', $qb->expr()->eq('e.fileid', 'f.fileid'))
+                ->where($qb->expr()->in('f.fileid', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+            $result = $qb->executeQuery();
+            while (($r = $result->fetch()) !== false) {
+                $owner = HashService::ownerFromStorageId((string)$r['id']);
+                if ($owner === '' || !str_starts_with((string)$r['path'], 'files/') || !self::showable((string)$r['mimetype'])) {
+                    continue;
+                }
+                $r['owner'] = $owner;
+                $out[(int)$r['fileid']] = $r;
+            }
+            $result->closeCursor();
+        }
+        return $out;
+    }
+
+    /** Date and location after the user's corrections. */
+    public static function effective(array $r): array {
+        if (($r['e_taken'] ?? null) !== null) {
+            $taken = (int)$r['e_taken'];
+            $source = 'edited';
+        } elseif (($r['exif_taken'] ?? null) !== null) {
+            $taken = (int)$r['exif_taken'];
+            $source = 'file';
+        } else {
+            $taken = (int)$r['mtime'];
+            $source = 'modified';
+        }
+        if ((int)($r['no_location'] ?? 0) === 1) {
+            $lat = $lon = null;
+        } elseif (($r['e_lat'] ?? null) !== null && ($r['e_lon'] ?? null) !== null) {
+            $lat = (float)$r['e_lat'];
+            $lon = (float)$r['e_lon'];
+        } elseif (($r['exif_lat'] ?? null) !== null && ($r['exif_lon'] ?? null) !== null) {
+            $lat = (float)$r['exif_lat'];
+            $lon = (float)$r['exif_lon'];
+        } else {
+            $lat = $lon = null;
+        }
+        return ['taken' => $taken, 'dateSource' => $source, 'lat' => $lat, 'lon' => $lon];
+    }
+
+    /**
+     * Location of every photo and video in the timeline that has one: [[fileId, lat, lon], ...].
+     */
+    public function mapPoints(string $userId): array {
+        $entries = $this->viewEntries($userId, 'timeline');
+        $want = array_flip(array_map(static fn ($e) => $e[self::IDX], $entries));
+        $storage = $this->homeStorage($userId);
+        if ($storage === null) {
+            return [];
+        }
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('h.fileid', 'h.exif_lat', 'h.exif_lon')
+            ->selectAlias('e.lat', 'e_lat')->selectAlias('e.lon', 'e_lon')->selectAlias('e.no_location', 'no_location')
+            ->from(HashService::TABLE, 'h')
+            ->leftJoin('h', self::EDITS, 'e', $qb->expr()->eq('e.fileid', 'h.fileid'))
+            ->where($qb->expr()->eq('h.user_id', $qb->createNamedParameter($userId)));
+        $points = [];
+        $seen = [];
+        $result = $qb->executeQuery();
+        while (($r = $result->fetch()) !== false) {
+            $id = (int)$r['fileid'];
+            if (!isset($want[$id])) {
+                continue;
+            }
+            $m = self::effective($r + ['mtime' => 0]);
+            if ($m['lat'] !== null) {
+                $points[] = [$id, round($m['lat'], 5), round($m['lon'], 5)];
+            }
+            $seen[$id] = true;
+        }
+        $result->closeCursor();
+        // Locations only set by hand on files we haven't read yet.
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('fileid', 'lat', 'lon')->from(self::EDITS)
+            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+            ->andWhere($qb->expr()->isNotNull('lat'))
+            ->andWhere($qb->expr()->eq('no_location', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)));
+        $result = $qb->executeQuery();
+        while (($r = $result->fetch()) !== false) {
+            $id = (int)$r['fileid'];
+            if (isset($want[$id]) && !isset($seen[$id]) && $r['lon'] !== null) {
+                $points[] = [$id, round((float)$r['lat'], 5), round((float)$r['lon'], 5)];
+            }
+        }
+        $result->closeCursor();
+        return $points;
+    }
+
+    // ------------------------------------------------------------------- folders
+
+    /**
+     * Sub-folders of a folder in the user's own files (shares, group folders and external
+     * storage are left out), and the folder's id for the folder:<id> view.
+     * @throws FeedException
+     */
+    public function folder(string $userId, string $path): array {
+        if (!FeedService::validRoot($path)) {
+            throw new FeedException('Bad path', Http::STATUS_BAD_REQUEST);
+        }
+        $home = $this->homeStorage($userId);
+        $userFolder = $this->rootFolder->getUserFolder($userId);
+        try {
+            $node = $path === '' ? $userFolder : $userFolder->get($path);
+        } catch (NotFoundException $e) {
+            throw new FeedException('Folder not found', Http::STATUS_NOT_FOUND);
+        }
+        if (!($node instanceof Folder) || (int)$node->getStorage()->getCache()->getNumericStorageId() !== $home) {
+            throw new FeedException('Folder not found', Http::STATUS_NOT_FOUND);
+        }
+        // Per parent folder: how many photos, and its newest photo (and newest video, if no photo).
+        $perParent = [];
+        foreach ($this->index($userId) as $e) {
+            $p = $e[self::PARENT];
+            if (!isset($perParent[$p])) {
+                $perParent[$p] = ['n' => 0, 'photo' => null, 'any' => [$e[self::TS], $e[self::IDX]]];
+            }
+            $perParent[$p]['n']++;
+            if ($perParent[$p]['photo'] === null && ($e[self::FLAGS] & self::F_VIDEO) === 0) {
+                $perParent[$p]['photo'] = [$e[self::TS], $e[self::IDX]];
+            }
+        }
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('f.fileid', 'f.name', 'f.path')
+            ->from('filecache', 'f')
+            ->where($qb->expr()->eq('f.parent', $qb->createNamedParameter($node->getId(), IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->eq('f.storage', $qb->createNamedParameter($home, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->eq('f.mimetype', $qb->createNamedParameter($this->dirMime(), IQueryBuilder::PARAM_INT)));
+        $subs = [];
+        $result = $qb->executeQuery();
+        while (($r = $result->fetch()) !== false) {
+            $subs[] = $r;
+        }
+        $result->closeCursor();
+        $folders = [];
+        foreach ($subs as $r) {
+            $internal = (string)$r['path'];
+            $n = 0;
+            $photo = $any = null;
+            foreach ($this->dirsUnder($home, $internal) as $dir) {
+                if (!isset($perParent[$dir])) {
+                    continue;
+                }
+                $pp = $perParent[$dir];
+                $n += $pp['n'];
+                if ($pp['photo'] !== null && ($photo === null || $pp['photo'] > $photo)) {
+                    $photo = $pp['photo'];
+                }
+                if ($any === null || $pp['any'] > $any) {
+                    $any = $pp['any'];
+                }
+            }
+            if ($n === 0) {
+                continue;
+            }
+            $folders[] = [
+                'fileId' => (int)$r['fileid'],
+                'name' => (string)$r['name'],
+                'path' => ChangeLogService::relativePath($internal),
+                'count' => $n,
+                'cover' => ($photo ?? $any)[1],
+            ];
+        }
+        usort($folders, static fn ($a, $b) => strnatcasecmp($a['name'], $b['name']));
+        return [
+            'path' => $path,
+            'fileId' => $node->getId(),
+            'name' => $path === '' ? '' : $node->getName(),
+            'count' => $perParent[$node->getId()]['n'] ?? 0,
+            'folders' => $folders,
+        ];
+    }
+
+    /** File ids of a folder and every folder under it (by internal path). */
+    private function dirsUnder(int $storage, string $internal): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('fileid')->from('filecache')
+            ->where($qb->expr()->eq('storage', $qb->createNamedParameter($storage, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->orX(
+                $qb->expr()->eq('path_hash', $qb->createNamedParameter(md5($internal))),
+                $qb->expr()->like('path', $qb->createNamedParameter($this->db->escapeLikeParameter($internal) . '/%')),
+            ))
+            ->andWhere($qb->expr()->eq('mimetype', $qb->createNamedParameter($this->dirMime(), IQueryBuilder::PARAM_INT)));
+        $out = [];
+        $result = $qb->executeQuery();
+        while (($id = $result->fetchOne()) !== false) {
+            $out[] = (int)$id;
+        }
+        $result->closeCursor();
+        return $out;
+    }
+
+    private ?int $dirMimeId = null;
+
+    private function dirMime(): int {
+        if ($this->dirMimeId === null) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('id')->from('mimetypes')->where($qb->expr()->eq('mimetype', $qb->createNamedParameter('httpd/unix-directory')));
+            $this->dirMimeId = (int)$qb->executeQuery()->fetchOne();
+        }
+        return $this->dirMimeId;
+    }
+
+    // ------------------------------------------------------------------- edits
+
+    /**
+     * The user's own files among $ids (the only ones they may edit, archive or add to albums).
+     * @return int[]
+     */
+    public function ownFiles(string $userId, array $ids): array {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if (count($ids) > self::EDIT_MAX) {
+            throw new FeedException('At most ' . self::EDIT_MAX . ' files at once', Http::STATUS_BAD_REQUEST);
+        }
+        $own = [];
+        foreach ($this->detailRows($ids) as $id => $r) {
+            if ($r['owner'] === $userId) {
+                $own[] = $id;
+            }
+        }
+        return $own;
+    }
+
+    /**
+     * Change the date and/or location of the user's own files.
+     *   taken: set this date (epoch seconds) on all of them
+     *   shift: move each one's date by this many seconds
+     *   lat/lon: set this location; noLocation: remove the location
+     *   resetDate / resetLocation: back to what the file says
+     * @return int how many files were changed
+     */
+    public function edit(string $userId, array $ids, array $change): int {
+        $own = $this->ownFiles($userId, $ids);
+        if ($own === []) {
+            return 0;
+        }
+        $rows = $this->detailRows($own);
+        $now = $this->now();
+        $this->db->beginTransaction();
+        try {
+            foreach ($own as $id) {
+                $r = $rows[$id];
+                $cur = [
+                    'taken' => $r['e_taken'] === null ? null : (int)$r['e_taken'],
+                    'lat' => $r['e_lat'] === null ? null : (float)$r['e_lat'],
+                    'lon' => $r['e_lon'] === null ? null : (float)$r['e_lon'],
+                    'no_location' => (int)($r['no_location'] ?? 0),
+                    'archived' => (int)($r['archived'] ?? 0),
+                ];
+                if (isset($change['taken'])) {
+                    $cur['taken'] = (int)$change['taken'];
+                } elseif (isset($change['shift'])) {
+                    $cur['taken'] = self::effective($r)['taken'] + (int)$change['shift'];
+                } elseif (!empty($change['resetDate'])) {
+                    $cur['taken'] = null;
+                }
+                if (isset($change['lat'], $change['lon'])) {
+                    $cur['lat'] = (float)$change['lat'];
+                    $cur['lon'] = (float)$change['lon'];
+                    $cur['no_location'] = 0;
+                } elseif (!empty($change['noLocation'])) {
+                    $cur['lat'] = $cur['lon'] = null;
+                    $cur['no_location'] = 1;
+                } elseif (!empty($change['resetLocation'])) {
+                    $cur['lat'] = $cur['lon'] = null;
+                    $cur['no_location'] = 0;
+                }
+                if (array_key_exists('archived', $change)) {
+                    $cur['archived'] = $change['archived'] ? 1 : 0;
+                }
+                $this->saveEdit($id, $userId, $cur, $now, $r['e_fileid'] !== null);
+            }
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+        // Phones see the new date / location / archive state through the media feed.
+        $this->changes->logCurrent($own);
+        return count($own);
+    }
+
+    private function saveEdit(int $id, string $userId, array $cur, int $now, bool $exists): void {
+        $empty = $cur['taken'] === null && $cur['lat'] === null && $cur['no_location'] === 0 && $cur['archived'] === 0;
+        if ($empty) {
+            if ($exists) {
+                $qb = $this->db->getQueryBuilder();
+                $qb->delete(self::EDITS)->where($qb->expr()->eq('fileid', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))->executeStatement();
+            }
+            return;
+        }
+        $qb = $this->db->getQueryBuilder();
+        $values = [
+            'user_id' => $qb->createNamedParameter($userId),
+            'taken' => $qb->createNamedParameter($cur['taken'], $cur['taken'] === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT),
+            'lat' => $qb->createNamedParameter($cur['lat'], $cur['lat'] === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_STR),
+            'lon' => $qb->createNamedParameter($cur['lon'], $cur['lon'] === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_STR),
+            'no_location' => $qb->createNamedParameter($cur['no_location'], IQueryBuilder::PARAM_INT),
+            'archived' => $qb->createNamedParameter($cur['archived'], IQueryBuilder::PARAM_INT),
+            'updated_at' => $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT),
+        ];
+        if ($exists) {
+            $qb->update(self::EDITS);
+            foreach ($values as $k => $v) {
+                $qb->set($k, $v);
+            }
+            $qb->where($qb->expr()->eq('fileid', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))->executeStatement();
+        } else {
+            $values['fileid'] = $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT);
+            $qb->insert(self::EDITS)->values($values)->executeStatement();
+        }
+    }
+
+    /** Milliseconds, so two edits in the same second still change the index version. */
+    private function now(): int {
+        return (int)floor(microtime(true) * 1000);
+    }
+
+    /**
+     * Edits (date, location, archived) for the feed, keyed by file id.
+     * @return array<int, array>
+     */
+    public function editsFor(array $ids): array {
+        $out = [];
+        foreach (array_chunk(array_values(array_unique(array_map('intval', $ids))), 1000) as $chunk) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('*')->from(self::EDITS)
+                ->where($qb->expr()->in('fileid', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+            $result = $qb->executeQuery();
+            while (($r = $result->fetch()) !== false) {
+                $out[(int)$r['fileid']] = $r;
+            }
+            $result->closeCursor();
+        }
+        return $out;
+    }
+
+    /** Edits of files that no longer exist, and of deleted users. */
+    public function cleanup(): int {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('e.fileid')->from(self::EDITS, 'e')
+            ->leftJoin('e', 'filecache', 'f', $qb->expr()->eq('f.fileid', 'e.fileid'))
+            ->where($qb->expr()->isNull('f.fileid'))
+            ->setMaxResults(10000);
+        $gone = [];
+        $result = $qb->executeQuery();
+        while (($id = $result->fetchOne()) !== false) {
+            $gone[] = (int)$id;
+        }
+        $result->closeCursor();
+        foreach (array_chunk($gone, 1000) as $chunk) {
+            $del = $this->db->getQueryBuilder();
+            $del->delete(self::EDITS)->where($del->expr()->in('fileid', $del->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))->executeStatement();
+        }
+        return count($gone);
+    }
+
+    public function deleteUser(string $userId): void {
+        $qb = $this->db->getQueryBuilder();
+        $qb->delete(self::EDITS)->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))->executeStatement();
+    }
+
+    /** The owner's File for a file id (null if gone or not a photo/video). */
+    public function ownerFile(string $owner, int $fileId): ?File {
+        try {
+            $node = $this->rootFolder->getUserFolder($owner)->getFirstNodeById($fileId);
+        } catch (\Throwable $e) {
+            return null;
+        }
+        return $node instanceof File && self::showable($node->getMimetype()) ? $node : null;
+    }
+}
