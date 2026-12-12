@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace OCA\NextSync\Controller;
 
 use OCA\NextSync\Http\FileRangeResponse;
-use OCA\NextSync\Service\AlbumService;
+use OCA\NextSync\Service\AlbumAccess;
 use OCA\NextSync\Service\FeedException;
 use OCA\NextSync\Service\LibraryService;
-use OCA\NextSync\Service\LivePhotoService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\BruteForceProtection;
@@ -30,10 +29,9 @@ class MediaController extends Controller {
     public function __construct(
         string $appName,
         IRequest $request,
-        private AlbumService $albums,
+        private AlbumAccess $albums,
         private LibraryService $library,
         private IPreview $preview,
-        private LivePhotoService $livePhotos,
         private IUserSession $userSession,
     ) {
         parent::__construct($appName, $request);
@@ -57,19 +55,19 @@ class MediaController extends Controller {
 
     #[NoAdminRequired]
     #[NoCSRFRequired]
-    public function albumPreview(int $id, int $fileId, int $x = 256, int $y = 256, int $a = 1): Response {
+    public function albumPreview(string $id, int $fileId, int $x = 256, int $y = 256, int $a = 1): Response {
         $album = $this->sharedAlbum($id);
         return $album === null ? $this->notFound() : $this->previewOf($album, $fileId, $x, $y, $a === 1);
     }
 
     #[NoAdminRequired]
     #[NoCSRFRequired]
-    public function albumFile(int $id, int $fileId, int $download = 0): Response {
+    public function albumFile(string $id, int $fileId, int $download = 0): Response {
         $album = $this->sharedAlbum($id);
         return $album === null ? $this->notFound() : $this->fileOf($album, $fileId, $download === 1);
     }
 
-    private function sharedAlbum(int $id): ?array {
+    private function sharedAlbum(string $id): ?array {
         $user = $this->userSession->getUser();
         if ($user === null) {
             return null;
@@ -87,7 +85,7 @@ class MediaController extends Controller {
     #[NoCSRFRequired]
     #[BruteForceProtection(action: 'nextsync_album_link')]
     public function publicAlbum(string $token): Response {
-        $album = $this->albums->findByToken($token);
+        $album = $this->albums->byToken($token);
         if ($album === null) {
             return $this->throttled();
         }
@@ -98,7 +96,7 @@ class MediaController extends Controller {
     #[NoCSRFRequired]
     #[BruteForceProtection(action: 'nextsync_album_link')]
     public function publicDays(string $token, string $tz = 'UTC'): Response {
-        $album = $this->albums->findByToken($token);
+        $album = $this->albums->byToken($token);
         if ($album === null) {
             return $this->throttled();
         }
@@ -114,7 +112,7 @@ class MediaController extends Controller {
     #[NoCSRFRequired]
     #[BruteForceProtection(action: 'nextsync_album_link')]
     public function publicPhotos(string $token, int $offset = 0, int $limit = 200): Response {
-        $album = $this->albums->findByToken($token);
+        $album = $this->albums->byToken($token);
         if ($album === null) {
             return $this->throttled();
         }
@@ -129,7 +127,7 @@ class MediaController extends Controller {
     #[NoCSRFRequired]
     #[BruteForceProtection(action: 'nextsync_album_link')]
     public function publicPreview(string $token, int $fileId, int $x = 256, int $y = 256, int $a = 1): Response {
-        $album = $this->albums->findByToken($token);
+        $album = $this->albums->byToken($token);
         return $album === null ? $this->throttled() : $this->previewOf($album, $fileId, $x, $y, $a === 1);
     }
 
@@ -137,7 +135,7 @@ class MediaController extends Controller {
     #[NoCSRFRequired]
     #[BruteForceProtection(action: 'nextsync_album_link')]
     public function publicFile(string $token, int $fileId, int $download = 0): Response {
-        $album = $this->albums->findByToken($token);
+        $album = $this->albums->byToken($token);
         return $album === null ? $this->throttled() : $this->fileOf($album, $fileId, $download === 1);
     }
 
@@ -168,22 +166,10 @@ class MediaController extends Controller {
         return new FileRangeResponse($file, $this->request->getHeader('Range') ?: null, $download);
     }
 
-    /** The album owner's file, if it is in the album (a Live Photo's video goes with its photo). */
+    /** The owner's file, if it is in the album (a Live Photo's video goes with its photo). */
     private function albumFileNode(array $album, int $fileId): ?\OCP\Files\File {
-        $owner = (string)$album['user_id'];
-        $file = $this->library->ownerFile($owner, $fileId);
-        if ($file === null) {
-            return null;
-        }
-        if ($this->albums->contains($album, $fileId)) {
-            return $file;
-        }
-        foreach ($this->livePhotos->partnersOf([$fileId]) as $partner) {
-            if ($this->albums->contains($album, (int)$partner)) {
-                return $file;
-            }
-        }
-        return null;
+        $owner = $this->albums->fileOwner($album, $fileId);
+        return $owner === null ? null : $this->library->ownerFile($owner, $fileId);
     }
 
     private function notFound(): Response {

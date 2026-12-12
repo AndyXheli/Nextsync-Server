@@ -175,6 +175,12 @@ by date taken. Phones can use it too. All under `/ocs/v2.php/apps/nextsync/api/v
 | `album:<id>` | In an album you own or that's shared with you. |
 | `person:<id>` | With that person in them (Recognize). |
 | `tag:<id>` | With that tag, not archived. |
+| `place:<name>` | Taken in that place (a name from `places`). |
+| `search:<text>` | File or folder name contains the text, or the place, a named person, a tag or one of your albums matches it. |
+
+**Filters** (on `photos/days` and `photos`): `filter=` one or more of `photos`, `videos`, `live`
+(Live Photos), `located`, `unlocated`, `edited` (comma separated, all must match), and
+`from=`/`to=` (Unix seconds, inclusive).
 
 | Endpoint | What it does |
 |---|---|
@@ -188,6 +194,8 @@ by date taken. Phones can use it too. All under `/ocs/v2.php/apps/nextsync/api/v
 | `GET people` | `{available, people: [{id, name, count, cover: {fileId, x, y, w, h}}]}`. `available` is `false` without Recognize. The cover is the largest face, as fractions (0-1) of the photo. |
 | `PUT people/{id}` `{name}` | Name a person (updates Recognize's name, so it's the same everywhere). |
 | `GET tags` | `{tags: [{id, name, count, cover}]}`: visible tags on your photos (Recognize's object tags and any others). |
+| `GET places` | `{places: [{name, count, cover, lat, lon}]}`: towns and cities where your timeline photos were taken, most photos first (the same offline list as `place` in the feed). |
+| `GET search?q=` | For a search box: `{q, places, people, tags, albums, count}`: up to 8 matching places, named people, tags and albums, and how many photos `view=search:<q>` lists. At least 2 characters. |
 
 **Items** have the same fields as the media feed (without `sha1`), plus `name`, `owner`,
 `dateSource` (`edited`, `file` or `modified` when the file has no date and its last-change time is
@@ -212,29 +220,47 @@ to download). Previews: Nextcloud's `/index.php/core/preview?fileId=…`.
 
 ## Albums
 
-Under `/ocs/v2.php/apps/nextsync/api/v1/albums`. An album holds the owner's own photos and videos.
-Shared users can see and download them; only the owner changes the album.
+**Albums are the Photos app's albums.** NextSync shows the same albums as Nextcloud's Photos app:
+yours, and those shared with you directly or through a group. They have ids like `p12`.
 
-| Endpoint | What it does |
+- **Reading** goes through NextSync's API (below), which reads the Photos app's tables.
+- **Changing** goes through the Photos app's own WebDAV album API, so both apps always agree:
+
+| Change | Request |
 |---|---|
-| `GET albums` | `{own: [album], shared: [album]}` |
-| `POST albums` `{name, fileIds?}` | Create (optionally with photos). Returns the album. |
-| `GET albums/{id}` | One album you own or that's shared with you. |
-| `PUT albums/{id}` `{name?, cover?}` | Rename; set the cover (a `fileId` in the album). |
-| `DELETE albums/{id}` | Your album: delete it (the photos stay). Shared with you: leave it. |
-| `POST albums/{id}/files` `{fileIds}` | Add your own photos. Returns `{added, album}`. |
-| `POST albums/{id}/files/remove` `{fileIds}` | Take photos out. Returns `{removed, album}`. |
-| `PUT albums/{id}/shares` `{users}` | Share with exactly these user IDs (replaces the list). |
-| `POST albums/{id}/link` / `DELETE albums/{id}/link` | Create or remove the public link. |
+| Create | `MKCOL /remote.php/dav/photos/<you>/albums/<name>` |
+| Add a photo (your own) | `COPY /remote.php/dav/files/<you>/<path>` with `Destination: …/photos/<you>/albums/<name>/<file name>` (409 = already in it) |
+| Remove a photo | `DELETE …/photos/<you>/albums/<name>/<fileId>-<file name>` |
+| Rename | `MOVE …/photos/<you>/albums/<name>` with `Destination: …/photos/<you>/albums/<new name>` |
+| Delete (yours) / leave (shared) | `DELETE …/photos/<you>/albums/<name>` / `DELETE …/photos/<you>/sharedalbums/<name> (<owner>)` |
+| Share, public link | `PROPPATCH` the album with `nc:collaborators` = JSON `[{id, type}]` (0 user, 1 group, 3 link; send `{"id": "", "type": 3}` to create a link). The list replaces the current one. |
 
-Album: `{id, name, count, cover, start, end, updated, owner, ownerName, shares, link}`. `shares`
-(`[{user, name}]`) and `link` (the token) are only filled in for the owner. Photos: `GET photos?view=album:<id>`.
+Albums shared with you use `…/photos/<you>/sharedalbums/<name> (<owner>)/…` the same way (you can add and remove your own photos).
+
+| Endpoint (OCS) | What it does |
+|---|---|
+| `GET albums` | `{own: [album], shared: [album], photos: true}` |
+| `GET albums/{id}` | One album you own or that's shared with you. |
+
+Album: `{id, source: "photos", name, count, cover, start, end, updated, owner, ownerName, shares, link, collaborators}`.
+For the owner only: `shares` (`[{user, type, name}]`, users and groups), `link` (the public link's
+token) and `collaborators` (the raw list for `PROPPATCH`). Photos: `GET photos?view=album:p12`.
+`cover` is the most recently added photo, as in the Photos app.
+
+**Upgrading from 1.19.0-beta.1/beta.2:** albums made in NextSync move into the Photos app once,
+with their photos, shares and public link (the same link keeps working).
+
+**Without the Photos app,** NextSync keeps its own albums (numeric ids) and these OCS endpoints
+change them: `POST albums {name, fileIds?}`, `PUT albums/{id} {name?, cover?}`,
+`DELETE albums/{id}`, `POST albums/{id}/files {fileIds}`, `POST albums/{id}/files/remove {fileIds}`,
+`PUT albums/{id}/shares {users}`, `POST`/`DELETE albums/{id}/link`.
 
 **Shared albums** (signed in, the album shared with you):
 `/index.php/apps/nextsync/album/{id}/preview/{fileId}?x=&y=&a=` and `…/album/{id}/file/{fileId}`.
 
 **Public links** (no sign-in; wrong tokens are throttled): the page is
-`/index.php/apps/nextsync/s/{token}`; JSON at `…/s/{token}/album`, `…/s/{token}/days?tz=`,
+`/index.php/apps/nextsync/s/{token}` (Photos app links work here too, and NextSync's links work in
+the Photos app at `/apps/photos/public/{token}`); JSON at `…/s/{token}/album`, `…/s/{token}/days?tz=`,
 `…/s/{token}/photos?offset=&limit=`; images at `…/s/{token}/preview/{fileId}` and
 `…/s/{token}/file/{fileId}`. Items on public links have no location.
 

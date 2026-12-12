@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\NextSync\Controller;
 
-use OCA\NextSync\Service\AlbumService;
+use OCA\NextSync\Service\AlbumAccess;
 use OCA\NextSync\Service\LibraryService;
 use OCA\NextSync\Service\PeopleService;
 use OCA\NextSync\Service\VideoTranscodeService;
@@ -29,7 +29,7 @@ class PageController extends Controller {
         IRequest $request,
         private IUserSession $userSession,
         private LibraryService $library,
-        private AlbumService $albums,
+        private AlbumAccess $albums,
         private PeopleService $people,
         private VideoTranscodeService $videos,
         private IL10N $l,
@@ -49,6 +49,7 @@ class PageController extends Controller {
             'tz' => $this->library->userZone($uid),
             'people' => $this->people->available(),
             'transcode' => $this->videos->available(),
+            'photosAlbums' => $this->albums->photosAvailable(),
         ]]);
         return $this->prepare($response);
     }
@@ -57,7 +58,7 @@ class PageController extends Controller {
     #[NoCSRFRequired]
     #[BruteForceProtection(action: 'nextsync_album_link')]
     public function publicAlbum(string $token): TemplateResponse {
-        $album = $this->albums->findByToken($token);
+        $album = $this->albums->byToken($token);
         if ($album === null) {
             $r = new TemplateResponse('core', '404', [], TemplateResponse::RENDER_AS_GUEST);
             $r->setStatus(Http::STATUS_NOT_FOUND);
@@ -69,7 +70,7 @@ class PageController extends Controller {
             'token' => $token,
             'album' => $this->albums->summary($album, null, true),
         ]]);
-        $response->setHeaderTitle((string)$album['name']);
+        $response->setHeaderTitle((string)$album['row']['name']);
         $response->setHeaderDetails($this->l->t('Shared album'));
         return $this->prepare($response);
     }

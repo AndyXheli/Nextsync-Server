@@ -12,8 +12,10 @@ NextSync photo backup apps for iOS and Android.
 
 * **Timeline.** All your photos and videos, newest first, grouped by day, with a scroll bar that
   jumps straight to any month or year.
-* **Albums.** Make albums, pick their cover, share them with other people on your Nextcloud, or
-  with anyone through a public link.
+* **Albums.** The same albums as Nextcloud's Photos app: make them, add photos, share them with
+  people or groups on your Nextcloud, or with anyone through a public link.
+* **Places and search.** Every town and city your photos were taken in, and search by name,
+  place, person, thing or album, with filters for photos, videos, Live Photos and years.
 * **Map.** Where your photos were taken, drawn from the locations in the files. No map service is
   used: nothing about your photos leaves the server.
 * **People and tags.** Faces and things found by Nextcloud's Recognize app, if it's installed.
@@ -56,7 +58,7 @@ NextSync photo backup apps for iOS and Android.
 
 Place names: [GeoNames](https://www.geonames.org), CC BY 4.0.
     ]]></description>
-    <version>1.19.0-beta.2</version>
+    <version>1.19.0-beta.3</version>
     <licence>AGPL-3.0-or-later</licence>
     <author mail="andyxheli@gmail.com" homepage="https://github.com/AndyXheli">Andy Xheli</author>
     <namespace>NextSync</namespace>

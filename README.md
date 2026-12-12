@@ -15,7 +15,8 @@ downloading or listing everything.
 
 - **Photos:** everything by date taken, grouped by day, with a year bar to jump anywhere; also
   Videos and Archive.
-- **Albums:** share with people on your Nextcloud or with a public link.
+- **Albums:** the same albums as Nextcloud's Photos app; share with people, groups or a link.
+- **Places** and **search**, with filters.
 - **Map:** where photos were taken, with no map service involved.
 - **People and Things:** from Nextcloud's Recognize app, if installed.
 - **Folders**, and **changing the date or place** of one photo or many (files aren't rewritten).
@@ -53,6 +54,8 @@ For the web app (all optional; the admin page's **Web app and server** section c
   `OC\Preview\Movie` to `enabledPreviewProviders` in `config.php`
 - A memory cache (**APCu**, `memcache.local`) so big libraries load quickly
 - Nextcloud's **Recognize** app for People and Things
+- Nextcloud's **Photos** app (shipped with Nextcloud) for albums; without it NextSync keeps its
+  own albums
 
 ## Install
 
@@ -86,12 +89,16 @@ sudo -u www-data php occ upgrade
 
 Everyone gets **NextSync** in Nextcloud's top bar:
 
-- **Photos, Videos, Archive:** newest first, grouped by day; the year bar on the right jumps
-  anywhere. Click a photo to view it; **i** shows its details.
+- **Timeline, Videos, Archive:** newest first, grouped by day; the year bar on the right jumps
+  anywhere. Filter by photos, videos, Live Photos, with or without a place, changed, or year.
+  Click a photo to view it; **i** shows its details.
+- **Places:** every town and city your photos were taken in; click one to see them.
+- **Search** (top of the side bar): file and folder names, places, people, things and albums.
 - **Select** photos (the circle on each one; shift-click for a range, or the circle next to a day)
   to add them to an album, change their date or place, archive, download or delete them.
-- **Albums:** **Share** an album with people on this Nextcloud (they can look and download) or
-  create a **public link**. The public page doesn't show where photos were taken.
+- **Albums** are the Photos app's albums: the same albums in both apps. **Share** with people or
+  groups on this Nextcloud, or create a **public link** (the page doesn't show where photos were
+  taken).
 - **Map**, **People** and **Things** (with Recognize), and **Folders**.
 
 Changed dates and places are kept by NextSync, not written into the files, and the phone apps get

@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.19.0-beta.3 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Albums are the Photos app's albums.** NextSync shows the same albums as Nextcloud's Photos
+  app: yours and those shared with you (directly or through a group). Creating, renaming,
+  deleting, adding and removing photos, sharing with people or groups and public links all go
+  through the Photos app's own album API, so both apps always show the same thing. People an
+  album is shared with can add their own photos, as in Photos.
+  - Albums made in NextSync's earlier betas move into the Photos app on upgrade, with their
+    photos, shares and public link (the same link keeps working, in both apps).
+  - Without the Photos app, NextSync keeps its own albums as before.
+- **Timeline** is now at the top of the side bar, followed by the new **Places**: every town and
+  city your photos were taken in, with a cover and count; click one to see its photos (and
+  **On the map**).
+- **Search** at the top of the side bar: suggestions as you type (places, people, things,
+  albums), and Enter shows every photo whose file or folder name, place, person, tag or album
+  matches.
+- **Filters** on the Timeline, Places, Videos, Archive and search: All, Photos, Videos, Live
+  Photos, With a place, No place, Changed, and a year menu.
+- **A fresher look:** brand and search in the side bar, sticky filter bar, larger titles,
+  rounded tiles and cards, places with their name on the picture.
+
 ## 1.19.0-beta.2 - 2026-12-11
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

@@ -33,6 +33,11 @@ class LibraryService {
     // Index entry flags
     public const F_ARCHIVED = 1;
     public const F_VIDEO = 2;
+    public const F_LIVE = 4;
+    public const F_LOCATED = 8;
+    public const F_EDITED = 16;
+    /** Bump when what the index holds changes, so cached copies are rebuilt. */
+    private const INDEX_FORMAT = 2;
 
     private const IDX = 0;
     private const TS = 1;
@@ -49,6 +54,7 @@ class LibraryService {
         private IConfig $config,
         private ITimeFactory $time,
         private PlaceFinder $places,
+        private PlaceListService $placeList,
         private LivePhotoService $livePhotos,
         private ChangeLogService $changes,
         private BlurhashService $blurhash,
@@ -81,7 +87,7 @@ class LibraryService {
         if ($storage === null) {
             return [];
         }
-        $version = $this->changes->maxId() . ':' . $this->editsVersion($userId);
+        $version = self::INDEX_FORMAT . ':' . $this->changes->maxId() . ':' . $this->editsVersion($userId);
         $key = $userId . ':' . $storage;
         if (isset($this->memo[$key]) && $this->memo[$key]['v'] === $version) {
             return $this->memo[$key]['e'];
@@ -99,7 +105,8 @@ class LibraryService {
 
     private function buildIndex(int $storage): array {
         $qb = $this->db->getQueryBuilder();
-        $qb->select('f.fileid', 'f.parent', 'f.name', 'f.mtime', 'm.mimetype', 'h.exif_taken', 'e.taken', 'e.archived')
+        $qb->select('f.fileid', 'f.parent', 'f.name', 'f.mtime', 'm.mimetype', 'h.exif_taken', 'h.exif_lat', 'e.taken', 'e.archived', 'e.lat', 'e.no_location')
+            ->selectAlias('e.fileid', 'e_fileid')
             ->from('filecache', 'f')
             ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
             ->leftJoin('f', HashService::TABLE, 'h', $qb->expr()->eq('h.fileid', 'f.fileid'))
@@ -121,7 +128,11 @@ class LibraryService {
             $id = (int)$r['fileid'];
             $video = str_starts_with($mime, 'video/');
             $ts = $r['taken'] !== null ? (int)$r['taken'] : ($r['exif_taken'] !== null ? (int)$r['exif_taken'] : (int)$r['mtime']);
-            $flags = ($video ? self::F_VIDEO : 0) | ((int)($r['archived'] ?? 0) === 1 ? self::F_ARCHIVED : 0);
+            $noLoc = (int)($r['no_location'] ?? 0) === 1;
+            $located = !$noLoc && ($r['lat'] !== null || $r['exif_lat'] !== null);
+            $edited = $r['e_fileid'] !== null && ($r['taken'] !== null || $r['lat'] !== null || $noLoc);
+            $flags = ($video ? self::F_VIDEO : 0) | ((int)($r['archived'] ?? 0) === 1 ? self::F_ARCHIVED : 0)
+                | ($located ? self::F_LOCATED : 0) | ($edited ? self::F_EDITED : 0);
             $rows[$id] = [$id, $ts, (int)$r['parent'], $flags];
             $gk = $r['parent'] . '|' . LivePhotoService::stem((string)$r['name']);
             $kind = $video ? 'v' : 'i';
@@ -132,6 +143,9 @@ class LibraryService {
         foreach ($groups as $g) {
             if (($g['i'] ?? 0) > 0 && ($g['v'] ?? 0) > 0) {
                 unset($rows[$g['v']]);
+                if (isset($rows[$g['i']])) {
+                    $rows[$g['i']][self::FLAGS] |= self::F_LIVE;
+                }
             }
         }
         $entries = array_values($rows);
@@ -248,6 +262,129 @@ class LibraryService {
 
     public function userZone(string $userId): string {
         return $this->config->getUserValue($userId, 'core', 'timezone', 'UTC') ?: 'UTC';
+    }
+
+    /**
+     * Narrow entries by filter words (comma separated): photos, videos, live, located,
+     * unlocated, edited; and by date (from/to, Unix seconds, inclusive; 0 = open).
+     * @throws FeedException
+     */
+    public static function filter(array $entries, string $filter, int $from = 0, int $to = 0): array {
+        $want = 0;
+        $not = 0;
+        foreach (array_filter(explode(',', $filter)) as $word) {
+            switch (trim($word)) {
+                case 'photos': $not |= self::F_VIDEO; break;
+                case 'videos': $want |= self::F_VIDEO; break;
+                case 'live': $want |= self::F_LIVE; break;
+                case 'located': $want |= self::F_LOCATED; break;
+                case 'unlocated': $not |= self::F_LOCATED; break;
+                case 'edited': $want |= self::F_EDITED; break;
+                case '': break;
+                default: throw new FeedException('Unknown filter: ' . $word, Http::STATUS_BAD_REQUEST);
+            }
+        }
+        if ($want === 0 && $not === 0 && $from <= 0 && $to <= 0) {
+            return $entries;
+        }
+        return array_values(array_filter($entries, static fn ($e) => ($e[self::FLAGS] & $want) === $want
+            && ($e[self::FLAGS] & $not) === 0
+            && ($from <= 0 || $e[self::TS] >= $from)
+            && ($to <= 0 || $e[self::TS] <= $to)));
+    }
+
+    /**
+     * Place name of every timeline photo that has a location: [fileId => name]. Built from the
+     * same offline town list as the feed; cached with the index.
+     */
+    public function placeMap(string $userId): array {
+        $key = 'places:' . $userId . ':' . self::INDEX_FORMAT . ':' . $this->changes->maxId() . ':' . $this->editsVersion($userId) . ':' . ($this->placeList->info()['built'] ?? 0);
+        if (isset($this->memo[$key])) {
+            return $this->memo[$key];
+        }
+        $cached = $this->cache?->get($key);
+        if (is_array($cached)) {
+            return $this->memo[$key] = $cached;
+        }
+        $out = [];
+        foreach ($this->mapPoints($userId) as [$id, $lat, $lon]) {
+            // Neighbouring photos share a lookup (about 1 km cells).
+            $name = $this->places->find(round($lat, 2), round($lon, 2));
+            if ($name !== null && $name !== '') {
+                $out[$id] = $name;
+            }
+        }
+        $this->cache?->set($key, $out, 86400);
+        return $this->memo[$key] = $out;
+    }
+
+    /** [{name, count, cover, lat, lon}] most photos first. */
+    public function placesList(string $userId): array {
+        $map = $this->placeMap($userId);
+        $pos = [];
+        foreach ($this->viewEntries($userId, 'timeline') as $i => $e) {
+            $pos[$e[self::IDX]] = $i;
+        }
+        $coords = [];
+        foreach ($this->mapPoints($userId) as [$id, $lat, $lon]) {
+            $coords[$id] = [$lat, $lon];
+        }
+        $places = [];
+        foreach ($map as $id => $name) {
+            if (!isset($pos[$id])) {
+                continue;
+            }
+            $p = &$places[$name];
+            if ($p === null) {
+                $p = ['name' => $name, 'count' => 0, 'best' => PHP_INT_MAX, 'cover' => null, 'lat' => 0.0, 'lon' => 0.0];
+            }
+            $p['count']++;
+            if ($pos[$id] < $p['best']) {
+                $p['best'] = $pos[$id];
+                $p['cover'] = $id;
+                [$p['lat'], $p['lon']] = $coords[$id] ?? [0.0, 0.0];
+            }
+            unset($p);
+        }
+        $out = array_map(static fn ($p) => ['name' => $p['name'], 'count' => $p['count'], 'cover' => $p['cover'], 'lat' => $p['lat'], 'lon' => $p['lon']], array_values($places));
+        usort($out, static fn ($a, $b) => $b['count'] <=> $a['count'] ?: strnatcasecmp($a['name'], $b['name']));
+        return $out;
+    }
+
+    /** File ids taken in this place (timeline only). */
+    public function placeFiles(string $userId, string $name): array {
+        return array_keys(array_filter($this->placeMap($userId), static fn ($n) => $n === $name));
+    }
+
+    /**
+     * Search the user's own photos by file or folder name and by place. (People, tags and albums
+     * are added by the controller.) @return int[] file ids
+     */
+    public function searchFiles(string $userId, string $q): array {
+        $q = trim($q);
+        $storage = $this->homeStorage($userId);
+        if ($q === '' || $storage === null) {
+            return [];
+        }
+        $ids = [];
+        $like = '%' . $this->db->escapeLikeParameter($q) . '%';
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('f.fileid')->from('filecache', 'f')
+            ->where($qb->expr()->eq('f.storage', $qb->createNamedParameter($storage, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->like('f.path', $qb->createNamedParameter('files/%')))
+            ->andWhere($qb->expr()->iLike('f.path', $qb->createNamedParameter($like)));
+        $result = $qb->executeQuery();
+        while (($id = $result->fetchOne()) !== false) {
+            $ids[(int)$id] = true;
+        }
+        $result->closeCursor();
+        $needle = mb_strtolower($q);
+        foreach ($this->placeMap($userId) as $id => $name) {
+            if (str_contains(mb_strtolower($name), $needle)) {
+                $ids[$id] = true;
+            }
+        }
+        return array_keys($ids);
     }
 
     // ------------------------------------------------------------------- items
