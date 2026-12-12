@@ -102,8 +102,8 @@ Everyone gets **NextSync** in Nextcloud's top bar:
 - **Albums** are the Photos app's albums: the same albums in both apps. **Share** with people or
   groups on this Nextcloud, or create a **public link** (the page doesn't show where photos were
   taken).
-- **Map:** a street map with your photos grouped into pins, and the photos in the area you're
-  looking at beside it. Map pictures come from OpenStreetMap unless the admin picks their own map
+- **Map:** a full-page street map with your photos grouped into pins; **Show photos** lists the
+  photos in the area you're looking at beside it. Map pictures come from OpenStreetMap unless the admin picks their own map
   server or the outline map (Server setup → Map).
 - **People** and **Things** (with Recognize): name people, merge people who are the same, choose
   each person's face photo, and take a person out of photos they're not in. **Folders**.

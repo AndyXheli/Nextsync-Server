@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.19.0-beta.9 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **The map fills the page.** The photo list beside it is hidden by default; the **Show photos**
+  button on the map (with how many photos are in view) opens it, and **Hide photos** closes it.
+  The browser remembers the choice. Clicking a pin up close still opens the photo, and you can
+  swipe through the photos in view, with or without the list.
+
 ## 1.19.0-beta.8 - 2026-12-12
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

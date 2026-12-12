@@ -2767,7 +2767,48 @@
         const grid = PhotoGrid(src, { onEmpty: () => emptyState('pin', T('No photos in this area'), T('Move the map or zoom out.')) });
         const title = el('h2', { class: 'nsa-mapsplit__title', 'aria-live': 'polite' });
         const side = el('div', { class: 'nsa-mapsplit__list' }, selectionBar(grid, {}), title, grid.el);
-        main.append(el('div', { class: 'nsa-mapsplit' }, mapBox, side));
+        const split = el('div', { class: 'nsa-mapsplit' }, mapBox, side);
+        main.append(split);
+
+        // The photo list beside the map is hidden unless the user opens it (remembered).
+        let listOpen = false;
+        try {
+            listOpen = window.localStorage.getItem('nextsync.mapList') === '1';
+        } catch (e) {
+            // storage off: map only
+        }
+        let inView = 0;
+        const listBtn = el('button', { type: 'button', class: 'nsa-map-listbtn', 'aria-controls': 'nsa-map-list', onclick: () => setList(!listOpen) });
+        side.id = 'nsa-map-list';
+        mapBox.append(listBtn);
+        const drawListBtn = () => {
+            listBtn.replaceChildren(icon(listOpen ? 'right' : 'photos', 18), el('span', { text: listOpen ? T('Hide photos') : T('Show photos') }), !listOpen && inView ? el('span', { class: 'nsa-map-listbtn__n', text: inView > 9999 ? Math.round(inView / 1000) + 'k' : String(inView) }) : null);
+            listBtn.setAttribute('aria-expanded', String(listOpen));
+            listBtn.title = listOpen ? T('Hide the photos in this area') : N('Show the %n photo in this area', 'Show the %n photos in this area', inView);
+        };
+        function setList(on, initial) {
+            listOpen = on;
+            split.classList.toggle('is-full', !on);
+            side.hidden = !on;
+            main.scrollTop = 0;
+            drawListBtn();
+            if (!initial) {
+                try {
+                    window.localStorage.setItem('nextsync.mapList', on ? '1' : '0');
+                } catch (e) {
+                    // not remembered
+                }
+                requestAnimationFrame(() => {
+                    fit();
+                    if (on) {
+                        grid.reload().then(() => {
+                            title.textContent = grid.total ? N('%n photo in this area', '%n photos in this area', grid.total) : '';
+                        });
+                    }
+                });
+            }
+        }
+        setList(listOpen, true);
 
         const map = L.map(mapEl, { zoomControl: true, worldCopyJump: true, minZoom: 2, maxZoom: 19 });
         map.zoomControl.setPosition('topright');
@@ -2885,10 +2926,19 @@
                 }
                 draw(r.clusters);
                 src.key = 'bounds:' + [Math.max(-90, s0), Math.min(90, n0), w0, e0].map(fmt5).join(',');
-                await grid.reload();
+                if (listOpen) {
+                    await grid.reload();
+                } else {
+                    // List hidden: just count (the viewer can still page through the area).
+                    const d = await src.days();
+                    grid.total = d.total;
+                    grid.pages.clear();
+                }
                 if (mine !== seq) {
                     return;
                 }
+                inView = grid.total;
+                drawListBtn();
                 title.textContent = grid.total ? N('%n photo in this area', '%n photos in this area', grid.total) : '';
                 const c = map.getCenter();
                 try {
