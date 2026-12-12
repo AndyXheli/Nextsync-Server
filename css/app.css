@@ -2008,3 +2008,155 @@
         transition: filter 0.2s;
     }
 }
+
+/* ---------------------------------------------------------------- side bar: shrink to icons */
+
+.nsa-nav {
+    transition: flex-basis 0.18s var(--nsa-ease), padding 0.18s var(--nsa-ease);
+    overflow-x: hidden;
+}
+
+.nsa-nav__brand {
+    position: relative;
+}
+
+.nsa :is(button, a).nsa-nav__collapse {
+    margin: 0 0 0 auto;
+    width: 32px;
+    height: 32px;
+    min-height: 0;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--color-text-maxcontrast);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.18s var(--nsa-ease);
+}
+
+.nsa :is(button, a).nsa-nav__collapse:hover {
+    background: var(--color-background-hover);
+    color: var(--color-main-text);
+}
+
+.nsa :is(button, a).nsa-nav__searchbtn {
+    display: none;
+    width: 100%;
+    margin: 0 0 6px;
+    border: none;
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+}
+
+.nsa-shell.is-collapsed .nsa-nav {
+    flex-basis: 64px;
+    padding-left: 8px;
+    padding-right: 8px;
+    overflow: visible;
+    position: relative;
+    z-index: 10;
+}
+
+.nsa-shell.is-collapsed .nsa-nav__brand {
+    flex-direction: column;
+    gap: 8px;
+    padding: 4px 0 8px;
+}
+
+.nsa-shell.is-collapsed .nsa-nav__brand strong,
+.nsa-shell.is-collapsed .nsa-search,
+.nsa-shell.is-collapsed .nsa-nav__label {
+    display: none;
+}
+
+.nsa-shell.is-collapsed .nsa :is(button, a).nsa-nav__collapse,
+.nsa-shell.is-collapsed :is(button, a).nsa-nav__collapse {
+    margin: 0;
+    transform: rotate(180deg);
+}
+
+.nsa-shell.is-collapsed :is(button, a).nsa-nav__searchbtn {
+    display: flex;
+}
+
+.nsa-shell.is-collapsed .nsa-nav__item {
+    justify-content: center;
+    padding: 0;
+    min-height: 44px;
+}
+
+.nsa-shell.is-collapsed .nsa-nav__sep {
+    margin: 8px 6px;
+}
+
+/* Names next to the icons when the bar is shrunk (hover or keyboard focus). */
+.nsa-shell.is-collapsed .nsa-nav__item,
+.nsa-shell.is-collapsed .nsa-nav__collapse {
+    position: relative;
+}
+
+.nsa-shell.is-collapsed .nsa-nav__item[data-label]:hover::after,
+.nsa-shell.is-collapsed .nsa-nav__item[data-label]:focus-visible::after,
+.nsa-shell.is-collapsed .nsa-nav__collapse[data-label]:hover::after,
+.nsa-shell.is-collapsed .nsa-nav__collapse[data-label]:focus-visible::after {
+    content: attr(data-label);
+    position: absolute;
+    left: calc(100% + 12px);
+    top: 50%;
+    transform: translateY(-50%);
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: var(--color-main-text);
+    color: var(--color-main-background);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 50;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+
+@media (max-width: 900px) {
+    /* Phones use the slide-out menu; shrinking doesn't apply. */
+    .nsa :is(button, a).nsa-nav__collapse {
+        display: none;
+    }
+
+    .nsa-shell.is-collapsed .nsa-nav {
+        flex-basis: auto;
+        padding: 14px 10px;
+    }
+
+    .nsa-shell.is-collapsed .nsa-nav__brand strong,
+    .nsa-shell.is-collapsed .nsa-nav__label {
+        display: inline;
+    }
+
+    .nsa-shell.is-collapsed .nsa-search {
+        display: flex;
+    }
+
+    .nsa-shell.is-collapsed :is(button, a).nsa-nav__searchbtn {
+        display: none;
+    }
+
+    .nsa-shell.is-collapsed .nsa-nav__item {
+        justify-content: flex-start;
+        padding: 0 12px;
+    }
+
+    .nsa-shell.is-collapsed .nsa-nav__brand {
+        flex-direction: row;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nsa-nav,
+    .nsa-nav__collapse {
+        transition: none;
+    }
+}

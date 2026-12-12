@@ -438,8 +438,39 @@
     const navSearch = PUBLIC ? null : searchBox();
     const navList = el('ul', { class: 'nsa-nav__list' });
     if (!PUBLIC) {
-        nav.append(el('div', { class: 'nsa-nav__brand' }, el('img', { class: 'nsa-nav__logo', alt: '', src: window.OC ? window.OC.imagePath('nextsync', 'logo') : '' }), el('strong', { text: 'NextSync' })), navSearch, navList);
+        const collapseBtn = el('button', { type: 'button', class: 'nsa-nav__collapse', onclick: () => setCollapsed(!app.classList.contains('is-collapsed')) }, icon('left', 18));
+        const searchIconBtn = el('button', { type: 'button', class: 'nsa-nav__item nsa-nav__searchbtn', 'data-label': T('Search photos'), 'aria-label': T('Search photos'), onclick: () => {
+            setCollapsed(false);
+            navSearch.querySelector('input').focus();
+        } }, icon('search', 20));
+        nav.append(el('div', { class: 'nsa-nav__brand' }, el('img', { class: 'nsa-nav__logo', alt: '', src: window.OC ? window.OC.imagePath('nextsync', 'logo') : '' }), el('strong', { text: 'NextSync' }), collapseBtn), navSearch, searchIconBtn, navList);
+        let stored = null;
+        try {
+            stored = window.localStorage.getItem('nextsync.navCollapsed');
+        } catch (e) {
+            // storage off: start open
+        }
+        setCollapsed(stored === '1', true);
     }
+    /** Shrink the side bar to icons (remembered in this browser). */
+    function setCollapsed(on, initial) {
+        app.classList.toggle('is-collapsed', on);
+        const btn = nav.querySelector('.nsa-nav__collapse');
+        if (btn) {
+            btn.setAttribute('aria-label', on ? T('Show menu names') : T('Shrink menu'));
+            btn.setAttribute('aria-expanded', on ? 'false' : 'true');
+            btn.dataset.label = on ? T('Show menu names') : T('Shrink menu');
+        }
+        if (!initial) {
+            try {
+                window.localStorage.setItem('nextsync.navCollapsed', on ? '1' : '0');
+            } catch (e) {
+                // not remembered
+            }
+            // Grids and the map re-measure themselves (ResizeObserver).
+        }
+    }
+
     function renderNav(active) {
         navList.replaceChildren(...NAV.map((x) => {
             if (x === '-') {
@@ -449,7 +480,7 @@
             if (key === 'people' && !cfg.people) {
                 return null;
             }
-            return el('li', {}, el('a', { href, class: 'nsa-nav__item' + (key === active ? ' is-active' : ''), 'aria-current': key === active ? 'page' : null }, icon(ic, 20), el('span', { text: label })));
+            return el('li', {}, el('a', { href, class: 'nsa-nav__item' + (key === active ? ' is-active' : ''), 'aria-current': key === active ? 'page' : null, 'data-label': label }, icon(ic, 20), el('span', { class: 'nsa-nav__label', text: label })));
         }).filter(Boolean));
     }
 
