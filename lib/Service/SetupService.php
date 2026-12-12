@@ -29,6 +29,7 @@ class SetupService {
         private IPreview $preview,
         private IRootFolder $rootFolder,
         private StatsService $stats,
+        private MapTilesService $tiles,
     ) {
     }
 
@@ -44,6 +45,7 @@ class SetupService {
             'php' => $this->php(),
             'db' => $this->database(),
             'cron' => $this->stats->cron(),
+            'map' => $this->tiles->get(),
         ];
     }
 

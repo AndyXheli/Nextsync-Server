@@ -37,8 +37,11 @@ downloading or listing everything.
 
 - Each user's files are only ever matched against their own files, never anyone else's.
 - Only users' own folders are included: no external storage, group folders or shares.
-- Nothing about your users or their photos leaves the server. The one download the app can make
-  is the public town list, and only when you click **Update place list**.
+- Photos and their locations never leave the server. The server's one download is the public
+  town list, and only when you click **Update place list**.
+- The web app's map pictures are loaded by each browser from OpenStreetMap (it sees the
+  browser's address and the area shown). Choose your own map server or **Outline only** in
+  Server setup → Map to avoid that.
 
 ## Requirements
 
@@ -99,7 +102,10 @@ Everyone gets **NextSync** in Nextcloud's top bar:
 - **Albums** are the Photos app's albums: the same albums in both apps. **Share** with people or
   groups on this Nextcloud, or create a **public link** (the page doesn't show where photos were
   taken).
-- **Map**, **People** and **Things** (with Recognize), and **Folders**.
+- **Map:** a street map with your photos grouped into pins, and the photos in the area you're
+  looking at beside it. Map pictures come from OpenStreetMap unless the admin picks their own map
+  server or the outline map (Server setup → Map).
+- **People** and **Things** (with Recognize), and **Folders**.
 
 Changed dates and places are kept by NextSync, not written into the files, and the phone apps get
 them too.
@@ -209,5 +215,7 @@ AGPL-3.0-or-later (see [LICENSE](LICENSE)).
 
 Place names: [GeoNames](https://www.geonames.org), CC BY 4.0 (see [data/README.md](data/README.md)).
 Map outlines: [Natural Earth](https://www.naturalearthdata.com), public domain.
+Map: [Leaflet](https://leafletjs.com), BSD-2-Clause (see [js/vendor/leaflet.LICENSE](js/vendor/leaflet.LICENSE)); map data
+© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors when OpenStreetMap is used.
 Video streaming in the browser: [hls.js](https://github.com/video-dev/hls.js), Apache-2.0
 (see [js/vendor/hls.LICENSE](js/vendor/hls.LICENSE)).

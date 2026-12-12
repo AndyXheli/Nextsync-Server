@@ -382,10 +382,10 @@
                 return (p.filter ? '&filter=' + encodeURIComponent(p.filter) : '') + (p.from ? '&from=' + p.from : '') + (p.to ? '&to=' + p.to : '');
             },
             async days() {
-                return ocs('photos/days?view=' + encodeURIComponent(view) + '&tz=' + encodeURIComponent(TZ) + src.q());
+                return ocs('photos/days?view=' + encodeURIComponent(src.key) + '&tz=' + encodeURIComponent(TZ) + src.q());
             },
             async page(offset, limit) {
-                const r = await ocs('photos?view=' + encodeURIComponent(view) + '&offset=' + offset + '&limit=' + limit + src.q());
+                const r = await ocs('photos?view=' + encodeURIComponent(src.key) + '&offset=' + offset + '&limit=' + limit + src.q());
                 for (const it of r.items) {
                     it._album = ctx.album || null;
                 }
@@ -2474,176 +2474,189 @@
         }
     }
 
+    /** Leaflet (vendored, loaded only on the map page). */
+    let leafletPromise = null;
+    function loadLeaflet() {
+        if (window.L && window.L.map) {
+            return Promise.resolve(window.L);
+        }
+        if (!leafletPromise) {
+            leafletPromise = new Promise((resolve, reject) => {
+                const css = document.createElement('link');
+                css.rel = 'stylesheet';
+                css.href = window.OC ? window.OC.linkTo('nextsync', 'css/vendor/leaflet.css') : '/apps/nextsync/css/vendor/leaflet.css';
+                document.head.append(css);
+                const js = document.createElement('script');
+                js.src = window.OC ? window.OC.linkTo('nextsync', 'js/vendor/leaflet.js') : '/apps/nextsync/js/vendor/leaflet.js';
+                const nonce = document.querySelector('script[nonce]');
+                if (nonce) {
+                    js.nonce = nonce.nonce || nonce.getAttribute('nonce');
+                }
+                js.onload = () => resolve(window.L);
+                js.onerror = reject;
+                document.head.append(js);
+            });
+        }
+        return leafletPromise;
+    }
+
+    /** The land outline that ships with the app, as map polygons (for "outline" mode). */
+    function outlineLayer(L) {
+        const rings = [];
+        for (const part of (window.NextSyncWorldLand || '').split(/M/).filter(Boolean)) {
+            const nums = part.replace(/Z/gi, '').trim().split(/[\s,]+/).map(Number);
+            const ring = [];
+            for (let i = 0; i + 1 < nums.length; i += 2) {
+                ring.push([90 - nums[i + 1], nums[i] - 180]);
+            }
+            if (ring.length > 2) {
+                rings.push(ring);
+            }
+        }
+        return L.polygon(rings, { className: 'nsa-land', weight: 1, fillOpacity: 1, interactive: false });
+    }
+
+    /**
+     * Map on the left, the photos in the area shown on the right. Pins come from this server:
+     * photos grouped into squares that get smaller as you zoom in.
+     */
     async function mapView(focusAt) {
-        main.classList.add('nsa-main--map');
-        onCleanup(() => main.classList.remove('nsa-main--map'));
-        const map = WorldMap({});
-        const side = el('aside', { class: 'nsa-mapside', hidden: true });
-        const status = el('div', { class: 'nsa-map__status' });
-        const layout = el('div', { class: 'nsa-maplayout' }, el('div', { class: 'nsa-maplayout__map' }, map.el, status), side);
-        main.append(layout);
-        const data = await ocs('map');
-        const pts = data.points;
-        if (pts.length === 0) {
-            status.append(el('div', { class: 'nsa-map__empty' }, el('strong', { text: T('No photos with a place yet') }), el('span', { text: T('Photos show up here when they have a location, or when you add one with "Change place".') })));
+        main.classList.add('nsa-main--mapsplit');
+        onCleanup(() => main.classList.remove('nsa-main--mapsplit'));
+        let L;
+        try {
+            L = await loadLeaflet();
+        } catch (e) {
+            main.append(emptyState('map', T('The map could not load'), null));
             return;
         }
-        status.append(el('span', { class: 'nsa-map__count', text: N('%n photo with a place', '%n photos with a place', pts.length) }));
-        const NS = 'http://www.w3.org/2000/svg';
-        const CELL = 64;
-        function cluster() {
-            const vw = map.view();
-            const groups = new Map();
-            for (const p of pts) {
-                const [x, y] = map.project(p[1], p[2]);
-                if (x < -CELL || y < -CELL || x > (map.el.clientWidth + CELL) || y > (map.el.clientHeight + CELL)) {
-                    continue;
-                }
-                const key = Math.floor(x / CELL) + ':' + Math.floor(y / CELL);
-                let g = groups.get(key);
-                if (!g) {
-                    g = { n: 0, sx: 0, sy: 0, ids: [], first: p };
-                    groups.set(key, g);
-                }
-                g.n++;
-                g.sx += x;
-                g.sy += y;
-                g.ids.push(p[0]);
+        const mapEl = el('div', { class: 'nsa-lmap', role: 'application', 'aria-label': T('Map of your photos') });
+        const mapBox = el('div', { class: 'nsa-mapsplit__map' }, mapEl);
+        const src = serverSource('bounds:-90,90,-180,180');
+        const grid = PhotoGrid(src, { onEmpty: () => emptyState('pin', T('No photos in this area'), T('Move the map or zoom out.')) });
+        const title = el('h2', { class: 'nsa-mapsplit__title', 'aria-live': 'polite' });
+        const side = el('div', { class: 'nsa-mapsplit__list' }, selectionBar(grid, {}), title, grid.el);
+        main.append(el('div', { class: 'nsa-mapsplit' }, mapBox, side));
+
+        const map = L.map(mapEl, { zoomControl: true, worldCopyJump: true, minZoom: 2, maxZoom: 19 });
+        map.zoomControl.setPosition('topright');
+        map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+        const tiles = cfg.mapTiles || { mode: 'outline' };
+        if (tiles.mode === 'outline' || !tiles.url) {
+            mapEl.classList.add('is-outline');
+            outlineLayer(L).addTo(map);
+            map.attributionControl.addAttribution('Natural Earth');
+            map.setMaxZoom(10);
+        } else {
+            L.tileLayer(tiles.url, { attribution: tiles.attribution || '', maxZoom: 19, referrerPolicy: 'no-referrer' }).addTo(map);
+        }
+        const fit = () => {
+            mapBox.style.height = main.clientHeight + 'px';
+            map.invalidateSize();
+        };
+        const ro = new ResizeObserver(fit);
+        ro.observe(main);
+        onCleanup(() => {
+            ro.disconnect();
+            map.remove();
+        });
+        fit();
+
+        if (focusAt) {
+            map.setView([focusAt[0], focusAt[1]], focusAt[2] || 14);
+        } else {
+            let start = null;
+            try {
+                start = (await ocs('map/start')).start;
+            } catch (e) {
+                // open on the world
             }
-            map.marksLayer.replaceChildren();
-            for (const g of groups.values()) {
-                const x = g.sx / g.n;
-                const y = g.sy / g.n;
-                const node = document.createElementNS(NS, 'g');
-                node.setAttribute('class', 'nsa-mark');
-                node.setAttribute('transform', `translate(${x} ${y})`);
-                node.setAttribute('tabindex', '0');
-                node.setAttribute('role', 'button');
-                node.setAttribute('aria-label', N('%n photo here', '%n photos here', g.n));
-                const r = g.n > 99 ? 26 : 22;
-                const clip = document.createElementNS(NS, 'clipPath');
-                const cid = 'nsc' + g.ids[0] + '_' + Math.round(x) + '_' + Math.round(y);
-                clip.setAttribute('id', cid);
-                const cc = document.createElementNS(NS, 'circle');
-                cc.setAttribute('r', r - 2);
-                clip.append(cc);
-                const ring = document.createElementNS(NS, 'circle');
-                ring.setAttribute('r', r);
-                ring.setAttribute('class', 'nsa-mark__ring');
-                const img = document.createElementNS(NS, 'image');
-                img.setAttribute('href', previewUrl({ fileId: g.ids[0], etag: '', owner: cfg.user }, 128, true));
-                img.setAttribute('x', -(r - 2));
-                img.setAttribute('y', -(r - 2));
-                img.setAttribute('width', (r - 2) * 2);
-                img.setAttribute('height', (r - 2) * 2);
-                img.setAttribute('clip-path', `url(#${cid})`);
-                img.setAttribute('preserveAspectRatio', 'xMidYMid slice');
-                node.append(clip, ring, img);
-                if (g.n > 1) {
-                    const bx = document.createElementNS(NS, 'g');
-                    bx.setAttribute('transform', `translate(${r - 4} ${-r + 4})`);
-                    const bc = document.createElementNS(NS, 'rect');
-                    const label = g.n > 999 ? Math.round(g.n / 100) / 10 + 'k' : String(g.n);
-                    const bw = 10 + label.length * 7;
-                    bc.setAttribute('x', -bw / 2);
-                    bc.setAttribute('y', -9);
-                    bc.setAttribute('width', bw);
-                    bc.setAttribute('height', 18);
-                    bc.setAttribute('rx', 9);
-                    bc.setAttribute('class', 'nsa-mark__badge');
-                    const tx = document.createElementNS(NS, 'text');
-                    tx.setAttribute('class', 'nsa-mark__text');
-                    tx.setAttribute('text-anchor', 'middle');
-                    tx.setAttribute('dy', '4');
-                    tx.textContent = label;
-                    bx.append(bc, tx);
-                    node.append(bx);
-                }
-                const open = () => {
-                    // Zoom in on a group that spreads out further; open the photos once they're all in one spot.
-                    if (g.n > 1 && spread(g.ids) * vw.k > CELL / 2 && !map.atMax()) {
-                        map.zoomBy(3, x, y);
-                    } else {
-                        showPlace(g.ids);
-                    }
-                };
-                node.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    open();
-                });
-                node.addEventListener('pointerdown', (e) => e.stopPropagation());
-                node.addEventListener('keydown', (e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        open();
-                    }
-                });
-                map.marksLayer.append(node);
+            if (start) {
+                map.setView([start.lat, start.lon], 11);
+            } else {
+                map.setView([25, 0], 2);
             }
         }
-        const byId = new Map(pts.map((p) => [p[0], p]));
-        function spread(ids) {
-            let a = 90;
-            let b = -90;
-            let c = 180;
-            let d = -180;
-            for (const id of ids) {
-                const p = byId.get(id);
-                a = Math.min(a, p[1]);
-                b = Math.max(b, p[1]);
-                c = Math.min(c, p[2]);
-                d = Math.max(d, p[2]);
-            }
-            return Math.max(b - a, d - c);
-        }
-        async function showPlace(ids) {
-            side.hidden = false;
-            side.replaceChildren(el('div', { class: 'nsa-spinner' }));
-            const items = [];
-            for (let i = 0; i < ids.length && i < 1000; i += 200) {
-                const r = await ocs('photos/items?ids=' + ids.slice(i, i + 200).join(','));
-                items.push(...r.items);
-            }
-            const placeName = items.find((x) => x.place) ? items.find((x) => x.place).place : T('Photos here');
-            items.sort((a, b) => b.taken - a.taken || b.fileId - a.fileId);
-            const grid = {
-                total: items.length,
-                source: { ctx: {} },
-                ensure: async (i) => items[i] || null,
-                scrollToOffset: () => {},
-                reload: () => {},
-            };
-            const scroller = el('div', { class: 'nsa-mapside__scroll' });
-            side.replaceChildren(el('header', { class: 'nsa-mapside__head' },
-                el('div', {}, el('h3', { text: placeName }), el('span', { class: 'nsa-muted', text: N('%n item', '%n items', items.length) + (ids.length > 1000 ? ' · ' + T('first 1,000') : '') })),
-                button(T('Close'), 'close', () => {
-                    side.hidden = true;
-                    map.redraw();
-                }, { iconOnly: true })), scroller);
-            // The side list scrolls on its own; render it without the virtual grid.
-            scroller.append(el('div', { class: 'nsa-mapside__tiles' }, items.map((it, i) => el('a', { href: '#', class: 'nsa-tile nsa-tile--plain', onclick: (e) => {
-                e.preventDefault();
-                Viewer.open(grid, i);
-            } }, el('img', { src: previewUrl(it, 256, true), alt: it.name, loading: 'lazy' }), isVideo(it) ? el('span', { class: 'nsa-badge nsa-badge--video' }, icon('play', 14)) : null))));
-            map.redraw();
-        }
-        map.onChange = () => {
-            if (!rafPending) {
-                rafPending = true;
-                requestAnimationFrame(() => {
-                    rafPending = false;
-                    cluster();
+
+        const pins = L.layerGroup().addTo(map);
+        const draw = (clusters) => {
+            pins.clearLayers();
+            for (const c of clusters) {
+                const img = previewUrl({ fileId: c.preview.fileId, etag: c.preview.etag, owner: cfg.user }, 256, true);
+                const label = c.count > 999 ? (Math.round(c.count / 100) / 10) + 'k' : String(c.count);
+                const icon = L.divIcon({
+                    className: 'nsa-pin',
+                    iconSize: [56, 56],
+                    iconAnchor: [28, 28],
+                    html: `<img src="${img}" alt="" loading="lazy">` + (c.count > 1 ? `<span class="nsa-pin__count">${label}</span>` : ''),
                 });
+                const m = L.marker(c.center, { icon, keyboard: true, title: N('%n photo', '%n photos', c.count), riseOnHover: true });
+                m.on('click', () => openCluster(c));
+                pins.addLayer(m);
             }
         };
-        let rafPending = false;
-        requestAnimationFrame(() => {
-            if (focusAt) {
-                map.focus(focusAt[0], focusAt[1], 400);
-            } else {
-                map.fit(pts);
+        async function openCluster(c) {
+            if (map.getZoom() >= 12 || c.count === 1) {
+                // Close in: open the photo, with the list beside the map to swipe through.
+                for (let i = 0; i < grid.total; i++) {
+                    const it = await grid.ensure(i);
+                    if (it && it.fileId === c.preview.fileId) {
+                        return Viewer.open(grid, i);
+                    }
+                    if (i > 2000) {
+                        break;
+                    }
+                }
+                const r = await ocs('photos/items?ids=' + c.preview.fileId);
+                const items = r.items;
+                return Viewer.open({ total: items.length, source: { ctx: {} }, ensure: async (i) => items[i] || null, scrollToOffset: () => {}, reload: () => {} }, 0);
             }
+            map.setView(c.center, Math.min(map.getZoom() + 2, map.getMaxZoom()));
+        }
+
+        const fmt5 = (v) => v.toFixed(5);
+        let seq = 0;
+        let timer = 0;
+        async function refresh() {
+            const mine = ++seq;
+            const b = map.getBounds();
+            const z = Math.round(map.getZoom());
+            const s0 = b.getSouth();
+            const n0 = b.getNorth();
+            const w0 = b.getWest();
+            const e0 = b.getEast();
+            // Ask for 25% more than is shown, so pins at the edges are there before you pan.
+            const dl = (n0 - s0) * 0.25;
+            const dw = (e0 - w0) * 0.25;
+            const wide = [Math.max(-90, s0 - dl), Math.min(90, n0 + dl), w0 - dw, e0 + dw].map(fmt5).join(',');
+            try {
+                const r = await ocs('map/clusters?bounds=' + wide + '&zoom=' + z);
+                if (mine !== seq) {
+                    return;
+                }
+                draw(r.clusters);
+                src.key = 'bounds:' + [Math.max(-90, s0), Math.min(90, n0), w0, e0].map(fmt5).join(',');
+                await grid.reload();
+                if (mine !== seq) {
+                    return;
+                }
+                title.textContent = grid.total ? N('%n photo in this area', '%n photos in this area', grid.total) : '';
+                const c = map.getCenter();
+                try {
+                    history.replaceState(null, '', '#/map/@' + fmt5(c.lat) + ',' + fmt5(c.lng) + ',' + z);
+                } catch (e) {
+                    // ignore
+                }
+            } catch (e) {
+                fail(e);
+            }
+        }
+        map.on('moveend', () => {
+            clearTimeout(timer);
+            timer = setTimeout(refresh, 250);
         });
+        onCleanup(() => clearTimeout(timer));
+        refresh();
     }
 
     // ------------------------------------------------------------------ public album
@@ -2705,8 +2718,8 @@
             } else if (top === 'tags') {
                 await tagsView();
             } else if (top === 'map') {
-                const at = /^@(-?[\d.]+),(-?[\d.]+)$/.exec(parts[1] || '');
-                await mapView(at ? [parseFloat(at[1]), parseFloat(at[2])] : null);
+                const at = /^@(-?[\d.]+),(-?[\d.]+)(?:,(\d+))?$/.exec(parts[1] || '');
+                await mapView(at ? [parseFloat(at[1]), parseFloat(at[2]), at[3] ? parseInt(at[3], 10) : 14] : null);
             } else if (top === 'folders') {
                 await foldersView(parts.slice(1).join('/'));
             } else {

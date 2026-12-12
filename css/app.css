@@ -1839,3 +1839,143 @@
         font-size: 24px;
     }
 }
+
+/* ---------------------------------------------------------------- map with photo list */
+
+.nsa-main--mapsplit {
+    padding: 0;
+}
+
+.nsa-mapsplit {
+    display: flex;
+    align-items: flex-start;
+    min-height: 100%;
+}
+
+.nsa-mapsplit__map {
+    position: sticky;
+    top: 0;
+    flex: 1 1 58%;
+    min-width: 0;
+    padding: 10px;
+    box-sizing: border-box;
+}
+
+.nsa-lmap {
+    width: 100%;
+    height: 100%;
+    border-radius: 16px;
+    overflow: hidden;
+    background: var(--color-background-dark);
+    z-index: 0;
+}
+
+.nsa-lmap.is-outline {
+    background: var(--color-background-darker, var(--color-background-dark));
+}
+
+.nsa-mapsplit__list {
+    flex: 1 1 42%;
+    min-width: 320px;
+    padding: 0 calc(var(--nsa-pad) + 28px) 40px 12px;
+    box-sizing: border-box;
+}
+
+.nsa-mapsplit__list .nsa-selbar {
+    margin-left: -12px;
+}
+
+.nsa-mapsplit__title {
+    margin: 18px 0 4px;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+.nsa-pin {
+    border-radius: 12px;
+    background: var(--color-main-background);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    padding: 3px;
+    box-sizing: border-box;
+    transition: transform 0.15s var(--nsa-ease);
+}
+
+.nsa-pin:hover,
+.nsa-pin:focus {
+    transform: scale(1.08);
+    z-index: 1000 !important;
+}
+
+.nsa-pin img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 9px;
+    object-fit: cover;
+}
+
+.nsa-pin__count {
+    position: absolute;
+    top: -8px;
+    left: -8px;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    box-sizing: border-box;
+    border-radius: 11px;
+    background: var(--color-primary-element);
+    color: var(--color-primary-element-text);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 22px;
+    text-align: center;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.nsa .leaflet-control-zoom a {
+    color: var(--color-main-text);
+    background: var(--color-main-background);
+}
+
+.nsa .leaflet-control-attribution {
+    background: color-mix(in srgb, var(--color-main-background) 80%, transparent);
+    color: var(--color-text-maxcontrast);
+}
+
+.nsa .leaflet-control-attribution a {
+    color: var(--color-primary-element);
+}
+
+@media (max-width: 900px) {
+    .nsa-mapsplit {
+        flex-direction: column;
+    }
+
+    .nsa-mapsplit__map {
+        position: relative;
+        width: 100%;
+        height: 55vh !important;
+        flex: none;
+    }
+
+    .nsa-mapsplit__list {
+        width: 100%;
+        min-width: 0;
+        padding: 0 calc(var(--nsa-pad) + 20px) 40px var(--nsa-pad);
+    }
+}
+
+.nsa .nsa-lmap.leaflet-container {
+    background: var(--color-background-dark);
+    font: inherit;
+}
+
+.nsa .nsa-lmap.is-outline.leaflet-container {
+    background: color-mix(in srgb, var(--color-primary-element) 12%, var(--color-background-dark));
+}
+
+.nsa path.nsa-land {
+    fill: var(--color-main-background);
+    stroke: var(--color-border-maxcontrast);
+}

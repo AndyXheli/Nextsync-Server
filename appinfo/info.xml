@@ -16,8 +16,9 @@ NextSync photo backup apps for iOS and Android.
   people or groups on your Nextcloud, or with anyone through a public link.
 * **Places and search.** Every town and city your photos were taken in, and search by name,
   place, person, thing or album, with filters for photos, videos, Live Photos and years.
-* **Map.** Where your photos were taken, drawn from the locations in the files. No map service is
-  used: nothing about your photos leaves the server.
+* **Map.** A street map with your photos grouped into pins, and the photos in the area you're
+  looking at beside it. Map pictures come from OpenStreetMap, your own map server, or a built-in
+  outline map (nothing loaded from elsewhere); photos and their locations never leave the server.
 * **People and tags.** Faces and things found by Nextcloud's Recognize app, if it's installed.
   Name the people you know.
 * **Folders.** Browse your photos the way they're stored.
@@ -45,8 +46,9 @@ NextSync photo backup apps for iOS and Android.
 * Strictly per user: fingerprints are only ever matched against the same user's files.
 * Only each user's own folder: never external storage, group folders or shares.
 * Locations are read from the files themselves (photos and videos, including iPhone and Android
-  formats) and place names are looked up **offline** from a built-in GeoNames list. Nothing about
-  your users or their photos leaves the server.
+  formats) and place names are looked up **offline** from a built-in GeoNames list. Photos and
+  their locations never leave the server. The only outside requests are map pictures, which
+  browsers load from OpenStreetMap unless the admin picks their own map server or the outline map.
 
 **For admins**
 
@@ -58,7 +60,7 @@ NextSync photo backup apps for iOS and Android.
 
 Place names: [GeoNames](https://www.geonames.org), CC BY 4.0.
     ]]></description>
-    <version>1.19.0-beta.4</version>
+    <version>1.19.0-beta.5</version>
     <licence>AGPL-3.0-or-later</licence>
     <author mail="andyxheli@gmail.com" homepage="https://github.com/AndyXheli">Andy Xheli</author>
     <namespace>NextSync</namespace>

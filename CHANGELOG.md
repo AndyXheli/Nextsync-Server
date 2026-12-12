@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.19.0-beta.5 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **New map:** a street map on the left, and on the right the photos in the area you're looking
+  at, by date, updating as you pan and zoom.
+  - Photos are grouped into pins with a thumbnail and a count; the groups get smaller as you
+    zoom in.
+  - Clicking a group zooms in; at street level, clicking opens the photo.
+  - The map opens where your newest photo was taken, and remembers its position in the address.
+- **Map pictures** (streets, parks, place names) come from OpenStreetMap by default: each
+  browser loads them from openstreetmap.org, which sees its address and the area shown, never
+  the photos. On the admin page (**Server setup → Map**) you can use your own tile server
+  instead, or **Outline only**, so nothing is loaded from elsewhere.
+- API: `map/clusters?bounds=&zoom=`, `map/start`, and the `bounds:` view (docs/API.md).
+- Leaflet 1.9.4 (BSD-2-Clause) included for the map.
+
 ## 1.19.0-beta.4 - 2026-12-12
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

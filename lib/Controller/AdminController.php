@@ -6,6 +6,7 @@ namespace OCA\NextSync\Controller;
 
 use OCA\NextSync\Service\FullCheckService;
 use OCA\NextSync\Service\HashService;
+use OCA\NextSync\Service\MapTilesService;
 use OCA\NextSync\Service\PlaceListService;
 use OCA\NextSync\Service\SetupService;
 use OCA\NextSync\Service\StatsService;
@@ -35,6 +36,7 @@ class AdminController extends Controller {
         private ICacheFactory $cacheFactory,
         private SetupService $setup,
         private VideoTranscodeService $videos,
+        private MapTilesService $tiles,
     ) {
         parent::__construct($appName, $request);
     }
@@ -70,6 +72,16 @@ class AdminController extends Controller {
             return new DataResponse(['error' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
         }
         $this->videos->configure($enabled, $cacheGb);
+        return new DataResponse($this->setup->info());
+    }
+
+    /** Map pictures: "osm", "outline" or "custom" with a tile server address. */
+    public function saveMap(string $mode = 'osm', string $url = '', string $attribution = ''): DataResponse {
+        try {
+            $this->tiles->set($mode, $url, $attribution);
+        } catch (\InvalidArgumentException $e) {
+            return new DataResponse(['error' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
+        }
         return new DataResponse($this->setup->info());
     }
 

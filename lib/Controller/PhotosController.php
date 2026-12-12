@@ -130,6 +130,18 @@ class PhotosController extends OCSController {
         return $this->run(fn (string $uid) => ['points' => $this->library->mapPoints($uid)]);
     }
 
+    /** GET map/clusters?bounds=minLat,maxLat,minLon,maxLon&zoom= : photo pins for the map. */
+    #[NoAdminRequired]
+    public function mapClusters(string $bounds = '', int $zoom = 2): DataResponse {
+        return $this->run(fn (string $uid) => ['clusters' => $this->library->mapClusters($uid, $bounds, $zoom)]);
+    }
+
+    /** GET map/start : where the map opens (the newest photo with a location). */
+    #[NoAdminRequired]
+    public function mapStart(): DataResponse {
+        return $this->run(fn (string $uid) => ['start' => $this->library->mapStart($uid)]);
+    }
+
     /** GET folders?path= : sub-folders with photos in them; photos of the folder via view=folder:<fileId>. */
     #[NoAdminRequired]
     public function folders(string $path = ''): DataResponse {

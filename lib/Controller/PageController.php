@@ -6,6 +6,7 @@ namespace OCA\NextSync\Controller;
 
 use OCA\NextSync\Service\AlbumAccess;
 use OCA\NextSync\Service\LibraryService;
+use OCA\NextSync\Service\MapTilesService;
 use OCA\NextSync\Service\PeopleService;
 use OCA\NextSync\Service\VideoTranscodeService;
 use OCP\AppFramework\Controller;
@@ -32,6 +33,7 @@ class PageController extends Controller {
         private AlbumAccess $albums,
         private PeopleService $people,
         private VideoTranscodeService $videos,
+        private MapTilesService $tiles,
         private IL10N $l,
     ) {
         parent::__construct($appName, $request);
@@ -50,6 +52,7 @@ class PageController extends Controller {
             'people' => $this->people->available(),
             'transcode' => $this->videos->available(),
             'photosAlbums' => $this->albums->photosAvailable(),
+            'mapTiles' => array_diff_key($this->tiles->get(), ['host' => 1]),
         ]]);
         return $this->prepare($response);
     }
@@ -84,6 +87,11 @@ class PageController extends Controller {
         // Video streams play through Media Source Extensions (blob: URLs).
         $csp->addAllowedMediaDomain('blob:');
         $csp->addAllowedWorkerSrcDomain('blob:');
+        // Map pictures, when a map server is chosen on the admin page (not with the outline map).
+        $host = $this->tiles->get()['host'];
+        if ($host !== null) {
+            $csp->addAllowedImageDomain($host);
+        }
         $response->setContentSecurityPolicy($csp);
         return $response;
     }
