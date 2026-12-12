@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.19.0-beta.10 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- Fixed the map opening blank (no pins, no count) and showing "null" on the **Show photos** button.
+- The year bar on the right no longer shows over the map while the photo list is hidden.
+- Zoom buttons moved to the bottom right, clear of the menu button on phones.
+
 ## 1.19.0-beta.9 - 2026-12-12
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
