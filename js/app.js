@@ -2474,6 +2474,25 @@
         }
     }
 
+    /** True for dark colours like "#171717" or "rgb(23, 23, 23)". */
+    function isDarkColor(c) {
+        let r;
+        let g;
+        let b;
+        const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c);
+        if (hex) {
+            const h = hex[1].length === 3 ? hex[1].split('').map((x) => x + x).join('') : hex[1];
+            [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+        } else {
+            const m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i.exec(c);
+            if (!m) {
+                return window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)').matches : false;
+            }
+            [r, g, b] = [m[1], m[2], m[3]].map(Number);
+        }
+        return (0.2126 * r + 0.7152 * g + 0.0722 * b) < 128;
+    }
+
     /** Leaflet (vendored, loaded only on the map page). */
     let leafletPromise = null;
     function loadLeaflet() {
@@ -2552,6 +2571,22 @@
             // address only (no page path), since Nextcloud's own default sends nothing.
             L.tileLayer(tiles.url, { attribution: tiles.attribution || '', maxZoom: 19, referrerPolicy: 'origin' }).addTo(map);
         }
+        // Dark map with a dark Nextcloud theme: go by the page's own background colour, so it
+        // follows the user's theme setting (including "follow system").
+        const syncTheme = () => {
+            const bg = getComputedStyle(document.body).getPropertyValue('--color-main-background').trim() || getComputedStyle(document.body).backgroundColor;
+            mapEl.classList.toggle('is-dark', isDarkColor(bg));
+        };
+        syncTheme();
+        const media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+        const onScheme = () => setTimeout(syncTheme, 50);
+        if (media && media.addEventListener) {
+            media.addEventListener('change', onScheme);
+            onCleanup(() => media.removeEventListener('change', onScheme));
+        }
+        const themeWatch = new MutationObserver(onScheme);
+        themeWatch.observe(document.body, { attributes: true, attributeFilter: ['data-themes', 'class', 'data-theme-dark', 'data-theme-light', 'data-theme-default'] });
+        onCleanup(() => themeWatch.disconnect());
         const fit = () => {
             mapBox.style.height = main.clientHeight + 'px';
             map.invalidateSize();

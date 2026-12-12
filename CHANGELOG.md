@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.19.0-beta.7 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Dark map with a dark theme.** When Nextcloud is dark (including "follow system" on a dark
+  device), the map pictures are darkened in the browser; with a light theme they stay as they
+  are. Photo pins keep their colours. It switches straight away when the theme changes. Nothing
+  extra is downloaded: map servers only offer light pictures.
+
 ## 1.19.0-beta.6 - 2026-12-12
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

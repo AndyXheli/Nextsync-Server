@@ -1979,3 +1979,32 @@
     fill: var(--color-main-background);
     stroke: var(--color-border-maxcontrast);
 }
+
+/* Dark map for a dark Nextcloud theme: the map pictures are darkened in the browser (map servers
+   only offer light pictures); photo pins keep their colours. */
+.nsa .nsa-lmap.is-dark .leaflet-tile-pane {
+    filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88) saturate(0.7);
+}
+
+.nsa .nsa-lmap.is-dark.leaflet-container {
+    background: #1b1d21;
+}
+
+.nsa .nsa-lmap.is-dark .leaflet-control-zoom a {
+    border-color: var(--color-border);
+}
+
+.nsa .nsa-lmap.is-dark .leaflet-control-zoom a:hover {
+    background: var(--color-background-hover);
+}
+
+.nsa .nsa-lmap.is-dark .leaflet-bar {
+    border-color: var(--color-border);
+    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+}
+
+@media (prefers-reduced-transparency: no-preference) {
+    .nsa .nsa-lmap .leaflet-tile-pane {
+        transition: filter 0.2s;
+    }
+}
