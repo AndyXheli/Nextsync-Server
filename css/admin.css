@@ -323,3 +323,66 @@
 #nextsync-admin .ns-usage > div { display: flex; flex-direction: column; }
 #nextsync-admin .ns-usage dt { font-size: 13px; color: var(--color-text-maxcontrast); }
 #nextsync-admin .ns-usage dd { display: block; margin: 2px 0 0; padding: 0; font-size: 18px; font-weight: 600; }
+
+/* ---------------------------------------------------------------- tabs */
+#nextsync-admin .ns-tabs {
+    display: flex; gap: 4px; margin: 18px 0 22px; padding: 4px;
+    border-radius: 999px; background: var(--color-background-dark); width: fit-content; max-width: 100%; overflow-x: auto;
+}
+#nextsync-admin .ns-tab {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin: 0; padding: 0 18px;
+    border: none; border-radius: 999px; background: transparent; color: var(--color-main-text);
+    font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer;
+}
+#nextsync-admin .ns-tab:hover { background: var(--color-background-hover); }
+#nextsync-admin .ns-tab[aria-selected='true'] {
+    background: var(--color-main-background); font-weight: 650; box-shadow: 0 1px 4px rgba(0, 0, 0, .14);
+}
+#nextsync-admin .ns-tab:focus-visible { outline: 2px solid var(--color-primary-element); outline-offset: 1px; }
+#nextsync-admin .ns-tab-badge {
+    min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; box-sizing: border-box;
+    background: var(--color-warning, #a37200); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+}
+#nextsync-admin .ns-panel[hidden] { display: none; }
+#nextsync-admin .ns-panel > section + section,
+#nextsync-admin .ns-panel > section + .ns-details,
+#nextsync-admin .ns-panel > .ns-details + .ns-maint { margin-top: 28px; }
+
+/* ---------------------------------------------------------------- overview */
+#nextsync-admin .ns-overview {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin: 16px 0 20px;
+}
+@media (max-width: 1000px) { #nextsync-admin .ns-overview { grid-template-columns: 1fr; } }
+#nextsync-admin .ns-card h4 { font-size: 16px; }
+#nextsync-admin .ns-stages { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+#nextsync-admin .ns-stage-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+#nextsync-admin .ns-stage-name { display: flex; flex-direction: column; gap: 1px; }
+#nextsync-admin .ns-stage-name small { font-size: 12px; }
+#nextsync-admin .ns-stage-pct { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#nextsync-admin .ns-bar-fill { height: 100%; width: 0; background: var(--ns-a); border-radius: 3px; transition: width .4s ease; }
+#nextsync-admin .ns-stage-n { display: block; margin-top: 4px; font-size: 12px; }
+#nextsync-admin .ns-stage-note { margin: 14px 0 0; font-size: 13px; }
+#nextsync-admin .ns-recs { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+#nextsync-admin .ns-rec-btn {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 0; margin: 0;
+    padding: 10px 12px 10px 14px; border: none; border-left: 3px solid var(--color-warning, #a37200);
+    border-radius: 8px; background: var(--color-background-hover); color: var(--color-main-text);
+    font: inherit; text-align: left; cursor: pointer;
+}
+#nextsync-admin .ns-rec-btn:hover { background: var(--color-background-dark); }
+#nextsync-admin .ns-rec-btn .ns-muted { font-size: 13px; font-weight: 400; }
+#nextsync-admin .ns-rec-ok { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-left: 3px solid var(--color-success, #2d7b41); border-radius: 8px; background: var(--color-background-hover); }
+
+/* ---------------------------------------------------------------- server setup groups */
+#nextsync-admin .ns-groups { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+#nextsync-admin .ns-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#nextsync-admin .ns-group-head h4 { margin: 0; font-size: 16px; font-weight: 650; }
+#nextsync-admin .ns-group-state { padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+#nextsync-admin .ns-group-state.is-ok { background: color-mix(in srgb, var(--color-success, #2d7b41) 16%, transparent); color: var(--color-success-text, var(--color-success, #2d7b41)); }
+#nextsync-admin .ns-group-state.is-warn { background: color-mix(in srgb, var(--color-warning, #a37200) 18%, transparent); color: var(--color-warning-text, var(--color-warning, #a37200)); }
+#nextsync-admin .ns-group-intro { margin: 2px 0 8px; font-size: 13px; }
+#nextsync-admin .ns-maint { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; padding: 18px 0 0; border-top: 1px solid var(--ns-line); }
+#nextsync-admin .ns-group { min-width: 0; }
+#nextsync-admin .ns-groups .ns-check { background: transparent; }
+#nextsync-admin .ns-check-fix { white-space: pre-wrap; word-break: break-all; overflow-x: visible; }
+#nextsync-admin .ns-setup-side { min-width: 0; }

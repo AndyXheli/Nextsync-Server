@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.19.0-beta.4 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Admin page rebuilt around tabs:** Overview, Indexing, Library, Users and Server setup.
+  Details are on their own tab instead of one long page.
+  - **Overview:** what's running now, how far indexing is (fingerprinted, date and place read,
+    with a place), the totals, and up to 5 **recommendations** that link to Server setup.
+  - **Indexing:** activity, run history, recent files, duplicates, unreadable files, and the
+    maintenance buttons.
+  - **Library:** where and when, and the place list.
+  - **Server setup:** checks grouped as Speed, Thumbnails, Video playback and Apps, each with
+    what to do and a command to copy. A badge on the tab shows how many need attention.
+- **New checks:**
+  - Speed: HTTPS, HTTP/2 (thumbnails load in parallel), the database (SQLite, MySQL/MariaDB
+    buffer size), PHP-FPM hitting its process limit, OPcache, and the PHP memory limit.
+  - Thumbnails: preview memory, the largest preview size, and Imagick in the web server's PHP.
+  - Apps: Photos and Preview Generator.
+- **Real thumbnail test:** a HEIC photo and a video from the library are turned into thumbnails
+  through Nextcloud's own preview code, in the web server's PHP. This shows problems the command
+  line can't, such as a PHP-FPM that can't read HEIC. **Check again** reruns it.
+
 ## 1.19.0-beta.3 - 2026-12-12
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

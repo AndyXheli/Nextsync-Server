@@ -568,6 +568,42 @@
             failed.hidden = !(s.failedFiles && s.failedFiles.length)
         }
 
+        // ------------------------------------------------------------ overview: how far indexing is
+        function renderStages(s) {
+            const total = s.mediaTotal || (s.photos + s.videos) || 0
+            const loc = s.location || {}
+            const stages = [
+                [t('Fingerprinted'), t('so the phones know what is backed up'), s.hashed, total],
+                [t('Date and place read'), t('for the timeline, map and places'), Math.max(0, total - (s.exifPending || 0) - (s.pending || 0)), total],
+                [t('With a place'), t('photos and videos that have a location'), loc.gps ? loc.gps.found : 0, loc.total || 0],
+            ]
+            const list = $('#ns-stages')
+            list.textContent = ''
+            stages.forEach(([label, sub, n, d]) => {
+                const pct = d > 0 ? Math.min(100, Math.floor((n / d) * 100)) : 0
+                const li = el('li', null, 'ns-stage')
+                const top = el('div', null, 'ns-stage-top')
+                const name = el('span', null, 'ns-stage-name')
+                name.appendChild(el('strong', label))
+                name.appendChild(el('small', sub, 'ns-muted'))
+                top.appendChild(name)
+                top.appendChild(el('span', pct + '%', 'ns-stage-pct'))
+                li.appendChild(top)
+                const bar = el('div', null, 'ns-progress')
+                const fill = el('div', null, 'ns-bar-fill')
+                fill.style.width = pct + '%'
+                bar.appendChild(fill)
+                li.appendChild(bar)
+                li.appendChild(el('span', t('{n} of {d}', { n: num(n), d: num(d) }), 'ns-muted ns-stage-n'))
+                list.appendChild(li)
+            })
+            const bits = []
+            if (s.pending) bits.push(t('{n} waiting', { n: num(s.pending) }))
+            if (s.failed) bits.push(t('{n} could not be read', { n: num(s.failed) }))
+            bits.push(t('cron last ran {a}', { a: ago(s.cron && s.cron.lastRun) }))
+            $('#ns-stage-note').textContent = bits.join(' · ')
+        }
+
         // ------------------------------------------------------------ all
         function render(s) {
             last = s
@@ -576,6 +612,7 @@
                 e.textContent = e.dataset.fmt === 'bytes' ? bytes(v) : num(v)
             })
             renderNow(s)
+            renderStages(s)
             renderWhere(s)
             renderActivity(s)
             renderDetails(s)
@@ -642,6 +679,7 @@
         $('#ns-failed-link').addEventListener('click', () => {
             const box = $('#ns-failed')
             if (box.hidden) return
+            showTab('indexing')
             box.open = true
             box.scrollIntoView({ behavior: 'smooth', block: 'start' })
         })
@@ -732,56 +770,187 @@
             li.appendChild(body)
             list.appendChild(li)
         }
+        // Grouped checks on "Server setup"; the ones that need attention also go to "Recommendations".
+        function httpVersion() {
+            const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0]
+            return (nav && nav.nextHopProtocol) || ''
+        }
+        const sizeMB = (v) => {
+            const m = /^(-?\d+)\s*([KMG]?)/i.exec(String(v || ''))
+            if (!m) return 0
+            const n = parseInt(m[1], 10)
+            return n < 0 ? Infinity : n * ({ K: 1 / 1024, M: 1, G: 1024 }[m[2].toUpperCase()] || 1 / (1024 * 1024))
+        }
         function renderSetup(x) {
-            const list = $('#ns-checks')
-            list.textContent = ''
-            const v = x.video
-            if (!v.enabled) {
-                check(list, 'off', t('Video conversion is off'), t('Videos play as the original files. Turn it on under Video conversion.'))
-            } else if (!v.exec) {
-                check(list, 'warn', t('Video conversion can\'t run'), t('PHP isn\'t allowed to start programs (exec and proc_open are disabled in php.ini).'))
-            } else if (!v.ffmpeg) {
-                check(list, 'warn', t('ffmpeg not found'), t('Videos play as the original files. Install ffmpeg, or enter its path under Video conversion.'), 'sudo apt install ffmpeg')
+            const groups = []
+            const recs = []
+            const group = (title, intro) => {
+                const g = { title, intro, items: [] }
+                groups.push(g)
+                return (state, head, detail, fix) => {
+                    g.items.push([state, head, detail, fix])
+                    if (state === 'warn') recs.push([head, detail, fix])
+                }
+            }
+
+            // ---- Performance
+            const perf = group(t('Speed'), t('How quickly photos and thumbnails load.'))
+            perf(location.protocol === 'https:' ? 'ok' : 'warn', location.protocol === 'https:' ? t('HTTPS') : t('Not using HTTPS'),
+                location.protocol === 'https:' ? null : t('Browsers turn off some speed features without HTTPS. Set up a certificate for this server.'))
+            const hv = httpVersion()
+            const h2 = hv === 'h2' || hv === 'h3'
+            perf(h2 ? 'ok' : (hv ? 'warn' : 'info'), h2 ? t('HTTP/2') : t('HTTP/2 is off'),
+                h2 ? t('{v} in use: thumbnails load in parallel.', { v: hv.toUpperCase() })
+                    : t('The browser loads at most 6 thumbnails at a time over {v}. Turn on HTTP/2 in the web server (Apache: a2enmod http2, then Protocols h2 http/1.1).', { v: hv || 'HTTP/1.1' }),
+                h2 ? null : 'sudo a2enmod http2 && sudo systemctl restart apache2')
+            const db = x.db || {}
+            if (db.type === 'sqlite') {
+                perf('warn', t('Database: SQLite'), t('SQLite is slow for photo libraries. Move to MariaDB/MySQL or PostgreSQL (occ db:convert-type).'))
+            } else if (db.type === 'mysql' && db.bufferPool) {
+                const gb = db.bufferPool / (1024 * 1024 * 1024)
+                perf(gb >= 1 ? 'ok' : 'warn', t('Database: MySQL/MariaDB'),
+                    t('innodb_buffer_pool_size is {s}.', { s: bytes(db.bufferPool) }) + (gb >= 1 ? '' : ' ' + t('1 GB or more is recommended (set it in the database server\'s config, then restart it).')))
+            } else if (db.type) {
+                perf('ok', t('Database: {d}', { d: db.type === 'postgres' ? 'PostgreSQL' : db.type }), null)
+            }
+            const php = x.php || {}
+            const mem = sizeMB(php.memoryLimit)
+            perf(mem >= 512 ? 'ok' : 'warn', t('PHP {v} ({s})', { v: php.version, s: php.sapi === 'fpm-fcgi' ? 'PHP-FPM' : php.sapi }),
+                (php.memoryLimit === '-1' ? t('No memory limit.') : t('Memory limit {m}.', { m: php.memoryLimit })) + (mem >= 512 ? '' : ' ' + t('512 MB or more is recommended for large photos.')))
+            if (php.opcache) {
+                const o = php.opcache
+                perf(o.enabled ? (o.restarts > 0 ? 'warn' : 'ok') : 'warn', t('OPcache'),
+                    o.enabled ? t('On, {h}% hit rate, {u} used, {f} free.', { h: o.hitRate, u: bytes(o.memoryUsed), f: bytes(o.memoryFree) }) + (o.restarts > 0 ? ' ' + t('It ran out of memory {n} times: raise opcache.memory_consumption.', { n: o.restarts }) : '')
+                        : t('Off. Turn it on in php.ini (opcache.enable=1).'))
+            }
+            if (php.fpm) {
+                const f = php.fpm
+                perf(f.maxChildrenReached > 0 ? 'warn' : 'ok', t('PHP-FPM'),
+                    f.maxChildrenReached > 0
+                        ? t('Hit its process limit {n} times since it started. Raise pm.max_children (50 or more) in the pool config.', { n: num(f.maxChildrenReached) })
+                        : t('{a} of {n} processes busy; never hit its limit.', { a: f.active, n: f.total }))
+            }
+            const m = x.memcache
+            perf(m.available && m.local ? 'ok' : 'warn', t('Memory cache'),
+                m.available && m.local ? t('{c} keeps each user\'s photo list in memory.', { c: m.local.replace(/^OC\\Memcache\\/, '') }) + (m.distributed ? ' ' + t('Shared cache: {c}.', { c: m.distributed.replace(/^OC\\Memcache\\/, '') }) : '')
+                    : t('Each page rebuilds the user\'s photo list, which is slow for big libraries. Install APCu and set memcache.local.'),
+                m.available && m.local ? null : occ('config:system:set memcache.local --value="\\OC\\Memcache\\APCu"'))
+            const cron = x.cron || {}
+            perf(cron.mode === 'cron' ? 'ok' : 'warn', t('Background jobs'),
+                cron.mode === 'cron' ? t('Cron, last ran {a}.', { a: ago(cron.lastRun) }) : t('Set to {m}: indexing only moves when someone has a page open. Switch to Cron in Basic settings.', { m: cron.mode }))
+
+            // ---- Thumbnails
+            const p = x.previews
+            const thumbs = group(t('Thumbnails'), t('Made by Nextcloud\'s previews; tested here with real files, the same way the web server makes them.'))
+            if (!p.enabled) {
+                thumbs('warn', t('Previews are turned off'), t('No thumbnails anywhere.'), occ('config:system:set enable_previews --value=true --type=boolean'))
             } else {
-                check(list, 'ok', t('Video conversion is ready'),
+                thumbs(p.jpeg ? 'ok' : 'warn', t('Photos (JPEG, PNG, WebP)'), p.jpeg ? t('On.') : t('The JPEG preview provider is off.'))
+                const test = (p.tests || {})
+                const heicFix = occ('config:system:get enabledPreviewProviders')
+                if (!p.heic) {
+                    thumbs('warn', t('iPhone photos (HEIC)'), t('Off. Add OC\\Preview\\HEIC to enabledPreviewProviders (check the current list first).'), heicFix)
+                } else if (test.heic && !test.heic.ok) {
+                    thumbs('warn', t('iPhone photos (HEIC): failing'), t('{f}: {e}', { f: test.heic.file, e: test.heic.error })
+                        + ' ' + t('The web server\'s PHP can\'t read this photo. Check that php-imagick for this PHP version uses ImageMagick 7 with libheif, then restart PHP.'))
+                } else if (test.heic) {
+                    thumbs('ok', t('iPhone photos (HEIC)'), t('Working: {f} in {ms} ms.', { f: test.heic.file, ms: num(test.heic.ms) }))
+                } else {
+                    thumbs(p.heicSupported ? 'ok' : 'warn', t('iPhone photos (HEIC)'), p.heicSupported ? t('On (no HEIC photo to test with yet).') : t('On, but this PHP\'s Imagick can\'t read HEIC (needs libheif).'))
+                }
+                if (!p.movie) {
+                    thumbs('warn', t('Videos'), t('Off: videos show an icon. Add OC\\Preview\\Movie to enabledPreviewProviders (check the current list first).'), heicFix)
+                } else if (test.video && !test.video.ok) {
+                    thumbs('warn', t('Videos: failing'), t('{f}: {e}', { f: test.video.file, e: test.video.error }) + ' ' + t('Usually ffmpeg isn\'t found by the web server: set preview_ffmpeg_path.'), occ('config:system:set preview_ffmpeg_path --value=/usr/bin/ffmpeg'))
+                } else if (test.video) {
+                    thumbs('ok', t('Videos'), t('Working: {f} in {ms} ms.', { f: test.video.file, ms: num(test.video.ms) }))
+                } else {
+                    thumbs(p.ffmpegForPreviews ? 'ok' : 'warn', t('Videos'), p.ffmpegForPreviews ? t('On.') : t('On, but ffmpeg wasn\'t found.'))
+                }
+                thumbs(p.maxMemory >= 512 ? 'ok' : 'warn', t('Preview memory'), t('Up to {m} MB per thumbnail.', { m: p.maxMemory }) + (p.maxMemory >= 512 ? '' : ' ' + t('48 MP iPhone photos need more: 512 MB is recommended.')),
+                    p.maxMemory >= 512 ? null : occ('config:system:set preview_max_memory --value=512 --type=integer'))
+                thumbs('info', t('Largest preview'), t('{x} × {y}. 2048 saves disk space with little visible difference; 4096 is sharper when zoomed in.', { x: p.maxX, y: p.maxY }))
+                thumbs(php.imagick ? 'ok' : 'warn', t('Imagick in the web server\'s PHP'), php.imagick || t('Not installed: HEIC and TIFF won\'t get thumbnails.'))
+            }
+
+            // ---- Video
+            const v = x.video
+            const vid = group(t('Video playback'), t('Smaller streams made with ffmpeg when a video is played. Settings are on the right.'))
+            if (!v.enabled) {
+                vid('off', t('Video conversion is off'), t('Videos play as the original files.'))
+            } else if (!v.exec) {
+                vid('warn', t('Video conversion can\'t run'), t('PHP isn\'t allowed to start programs (exec and proc_open are disabled in php.ini).'))
+            } else if (!v.ffmpeg) {
+                vid('warn', t('ffmpeg not found'), t('Videos play as the original files. Install ffmpeg, or enter its path on the right.'), 'sudo apt install ffmpeg')
+            } else {
+                vid('ok', t('Video conversion is ready'),
                     t('ffmpeg {v} at {p}', { v: v.version || '', p: v.ffmpeg }) + ' · ' + t('{n} stored, {s} of {gb} GB', { n: num(v.copies), s: bytes(v.bytes), gb: num(v.budgetGb) })
                     + (v.running ? ' · ' + t('{n} converting now', { n: v.running }) : ''))
             }
-            const p = x.previews
-            if (!p.enabled) {
-                check(list, 'warn', t('Previews are turned off'), t('The web app shows no thumbnails.'), occ('config:system:set enable_previews --value=true --type=boolean'))
-            } else {
-                check(list, p.jpeg ? 'ok' : 'warn', t('Photo thumbnails (JPEG, PNG, WebP)'), p.jpeg ? t('On. Largest preview {x} × {y}.', { x: p.maxX, y: p.maxY }) : t('The JPEG preview provider is off, so most photos have no thumbnail.'))
-                if (p.heic && p.heicSupported) {
-                    check(list, 'ok', t('iPhone photos (HEIC)'), t('Thumbnails on.'))
-                } else if (p.heic) {
-                    check(list, 'warn', t('iPhone photos (HEIC)'), t('The HEIC provider is on, but PHP\'s Imagick here can\'t read HEIC. Install ImageMagick with HEIC support (libheif).'))
-                } else {
-                    check(list, 'warn', t('iPhone photos (HEIC)'), t('No thumbnails for HEIC photos. Add OC\\Preview\\HEIC to enabledPreviewProviders (check the current list first).'), occ('config:system:get enabledPreviewProviders'))
-                }
-                if (p.movie) {
-                    check(list, p.ffmpegForPreviews ? 'ok' : 'warn', t('Video thumbnails'), p.ffmpegForPreviews ? t('On.') : t('The movie provider is on, but Nextcloud can\'t find ffmpeg.'))
-                } else {
-                    check(list, 'warn', t('Video thumbnails'), t('Videos show an icon instead of a frame. Add OC\\Preview\\Movie to enabledPreviewProviders (check the current list first).'), occ('config:system:get enabledPreviewProviders'))
-                }
-            }
-            const m = x.memcache
-            if (m.available && m.local) {
-                check(list, 'ok', t('Memory cache'), t('{c}: each user\'s photo list is kept in memory between requests.', { c: m.local.replace(/^OC\\Memcache\\/, '') }))
-            } else {
-                check(list, 'warn', t('No memory cache'), t('Each page of the web app rebuilds the user\'s photo list, which is slow for big libraries. Install APCu and set memcache.local.'), occ('config:system:set memcache.local --value="\\OC\\Memcache\\APCu"'))
-            }
-            const r = x.recognize
-            if (!r.installed || !r.enabled) {
-                check(list, 'info', t('Recognize (People and Things)'), t('Not installed. People and Things stay empty until it is; it runs on this server. Install it from Apps, then turn on face and object recognition in its settings.'))
-            } else {
-                const what = [r.faces ? t('faces on') : t('faces off'), r.objects ? t('objects on') : t('objects off')].join(', ')
-                check(list, r.faces ? 'ok' : 'warn', t('Recognize {v}', { v: r.version || '' }),
-                    what + ' · ' + t('{p} people, {d} faces found', { p: num(r.people), d: num(r.detections) }))
-            }
-            check(list, 'info', t('PHP {v}', { v: x.php.version }), x.php.memoryLimit === '-1' ? t('No memory limit') : t('Memory limit {m}', { m: x.php.memoryLimit }))
 
-            // form
+            // ---- Apps
+            const a = x.apps || {}
+            const r = x.recognize
+            const apps = group(t('Apps'), t('Other Nextcloud apps NextSync works with.'))
+            apps(a.photos && a.photos.enabled ? 'ok' : 'warn', t('Photos'), a.photos && a.photos.enabled ? t('Albums are shared with it.') : t('Not enabled: NextSync uses its own albums. Enable Photos (it ships with Nextcloud) to share albums between both.'))
+            if (!r.installed || !r.enabled) {
+                apps('info', t('Recognize'), t('Not installed. People and Things stay empty until it is; it runs on this server.'))
+            } else {
+                apps(r.faces ? 'ok' : 'warn', t('Recognize {v}', { v: r.version || '' }),
+                    [r.faces ? t('faces on') : t('faces off'), r.objects ? t('objects on') : t('objects off')].join(', ') + ' · ' + t('{p} people, {d} faces found', { p: num(r.people), d: num(r.detections) }))
+            }
+            apps(a.previewgenerator && a.previewgenerator.enabled ? 'ok' : 'info', t('Preview Generator'),
+                a.previewgenerator && a.previewgenerator.enabled ? t('Thumbnails are made ahead of time.') : t('Optional: makes thumbnails ahead of time so the first scroll through a big library is fast.'))
+
+            // ---- draw groups
+            const box = $('#ns-groups')
+            box.textContent = ''
+            let warnings = 0
+            for (const g of groups) {
+                const sec = el('section', null, 'ns-group')
+                const head = el('div', null, 'ns-group-head')
+                head.appendChild(el('h4', g.title))
+                const bad = g.items.filter((i) => i[0] === 'warn').length
+                warnings += bad
+                head.appendChild(el('span', bad ? t('{n} to look at', { n: bad }) : t('All good'), 'ns-group-state ' + (bad ? 'is-warn' : 'is-ok')))
+                sec.appendChild(head)
+                if (g.intro) sec.appendChild(el('p', g.intro, 'ns-muted ns-group-intro'))
+                const list = el('ul', null, 'ns-checks')
+                g.items.forEach(([state, h, d, fix]) => check(list, state, h, d, fix))
+                sec.appendChild(list)
+                box.appendChild(sec)
+            }
+            $('#ns-setup-summary').textContent = warnings ? t('{n} things to look at', { n: warnings }) : t('Everything looks good')
+            const badge = root.querySelector('#ns-tab-setup .ns-tab-badge')
+            badge.hidden = !warnings
+            badge.textContent = warnings
+
+            // ---- recommendations (overview)
+            const rl = $('#ns-recs')
+            rl.textContent = ''
+            if (!recs.length) {
+                const li = el('li', null, 'ns-rec ns-rec-ok')
+                li.appendChild(el('strong', t('Everything looks good')))
+                li.appendChild(el('span', t('Thumbnails, speed and video playback are set up.'), 'ns-muted'))
+                rl.appendChild(li)
+            } else {
+                recs.slice(0, 5).forEach(([h, d]) => {
+                    const li = el('li', null, 'ns-rec')
+                    const b = el('button', null, 'ns-rec-btn')
+                    b.type = 'button'
+                    b.appendChild(el('strong', h))
+                    if (d) b.appendChild(el('span', d, 'ns-muted'))
+                    b.addEventListener('click', () => showTab('setup', true))
+                    li.appendChild(b)
+                    rl.appendChild(li)
+                })
+                if (recs.length > 5) {
+                    const li = el('li', t('and {n} more on Server setup', { n: recs.length - 5 }), 'ns-muted')
+                    rl.appendChild(li)
+                }
+            }
+
+            // ---- video form and usage
             if (!$('#ns-video-form').dataset.dirty) {
                 $('#ns-video-on').checked = !!v.enabled
                 $('#ns-video-gb').value = v.budgetGb
@@ -792,14 +961,13 @@
                 ? t('1 converted video uses {s}.', { s: bytes(v.bytes) })
                 : t('{n} converted videos use {s}.', { n: num(v.copies), s: bytes(v.bytes) })
             $('#ns-video-clear').disabled = !v.copies
-
             const u = x.usage
             const dl = $('#ns-usage')
             dl.textContent = ''
             ;[
                 [u.albumsFrom === 'photos' ? t('Albums (shared with Photos)') : t('Albums'), num(u.albums) + (u.albumUsers ? ' · ' + t('by {n} users', { n: num(u.albumUsers) }) : '')],
                 [t('Photos in albums'), num(u.albumPhotos)],
-                [t('Shared with users'), num(u.sharedAlbums)],
+                [t('Shared with people'), num(u.sharedAlbums)],
                 [t('Public links'), num(u.publicLinks)],
                 [t('Date or place corrected'), num(u.corrected)],
                 [t('Archived'), num(u.archived)],
@@ -810,11 +978,37 @@
                 dl.appendChild(row)
             })
         }
-        async function loadSetup() {
-            try { renderSetup(await call('setup')) } catch (e) {
-                $('#ns-checks').textContent = t('Could not check: {e}', { e: e.message })
+        async function loadSetup(test) {
+            try { renderSetup(await call('setup' + (test ? '?test=1' : ''))) } catch (e) {
+                $('#ns-groups').textContent = t('Could not check: {e}', { e: e.message })
             }
         }
+
+        // ------------------------------------------------------------ tabs
+        const tabs = Array.from(root.querySelectorAll('.ns-tab'))
+        function showTab(name, focus) {
+            if (!tabs.some((b) => b.dataset.tab === name)) name = 'overview'
+            tabs.forEach((b) => {
+                const on = b.dataset.tab === name
+                b.setAttribute('aria-selected', String(on))
+                b.tabIndex = on ? 0 : -1
+                if (on && focus) b.focus()
+            })
+            root.querySelectorAll('.ns-panel').forEach((p) => { p.hidden = p.id !== 'ns-panel-' + name })
+            try { history.replaceState(null, '', '#' + name) } catch (e) { /* ignore */ }
+            if (name === 'library' && last) renderMap(last.location)
+        }
+        tabs.forEach((b, i) => {
+            b.addEventListener('click', () => showTab(b.dataset.tab))
+            b.addEventListener('keydown', (e) => {
+                const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+                if (!d) return
+                e.preventDefault()
+                showTab(tabs[(i + d + tabs.length) % tabs.length].dataset.tab, true)
+            })
+        })
+        showTab((location.hash || '').slice(1) || 'overview')
+
         function videoMsg(text, kind) {
             const m = $('#ns-video-msg')
             m.hidden = !text
@@ -846,7 +1040,7 @@
             if (!window.confirm(t('Delete all converted video copies? They are made again the next time each video is played.'))) return
             try { renderSetup(await call('video/clear', 'POST')); videoMsg(t('Converted copies deleted.'), 'ok') } catch (e) { videoMsg(e.message, 'error') }
         })
-        $('#ns-setup-refresh').addEventListener('click', loadSetup)
+        $('#ns-setup-refresh').addEventListener('click', () => loadSetup(true))
 
         refresh()
         loadSetup()

@@ -58,8 +58,8 @@ class AdminController extends Controller {
     }
 
     /** "Web app and server": checks and usage. */
-    public function setup(): DataResponse {
-        return new DataResponse($this->setup->info());
+    public function setup(bool $test = false): DataResponse {
+        return new DataResponse($this->setup->info($test));
     }
 
     /** Video conversion settings: on/off, space for the copies, ffmpeg's path ('' = automatic). */

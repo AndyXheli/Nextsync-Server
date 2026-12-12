@@ -139,41 +139,24 @@ would be processed without changing anything.
 
 ## Admin page
 
-**Administration settings → NextSync.** Only admins can see it.
+**Administration settings → NextSync.** Only admins can see it. It has five tabs:
 
-The top of the page shows what's running right now, with progress, and the totals: photos, videos,
-data, files waiting, duplicates and files that couldn't be read. **Hash now** runs the work in your
-browser until it's done.
-
-**Where and when** maps where photos were taken and shows how many have a location and a date,
-photos by year, and the top places.
+- **Overview:** what's running right now, how far indexing is (fingerprinted, date and place
+  read, with a place), the totals, and **recommendations** for this server. **Hash now** runs the
+  work in your browser until it's done.
+- **Indexing:** when cron and the background job last ran, the run history, recent files,
+  duplicates and unreadable files. **Retry unreadable files** and **Check everything** (re-read
+  every file and fix any wrong fingerprint; it keeps going in the background) are here.
+- **Library:** where photos were taken, how many have a location and a date, photos by year, the
+  top places, and **Update place list** (downloads the public town list and rebuilds it here).
+- **Users:** every account in a list you can search, filter, sort and export as CSV. Click a user
+  for their profile, backup readiness, photos, locations, duplicates, storage and last login.
+- **Server setup:** checks for speed (HTTPS, HTTP/2, database, PHP-FPM, OPcache, memory cache,
+  cron), thumbnails (HEIC and video are tested with real files through Nextcloud's previews),
+  video playback and apps (Photos, Recognize, Preview Generator), each with what to do. Also the
+  **video conversion** settings and how the web app is used.
 
 ![Where and when](screenshots/where-and-when.png)
-
-**Users** lists every account in a compact list you can search (name, email, group or
-organisation), filter (Needs attention, Ready, Indexing, Phone waiting, Never signed in,
-Disabled), sort by any column and page through. Click a user to see their profile, groups,
-backup readiness, photos, locations, duplicates, unreadable files, storage and last login.
-**Export CSV** downloads the list as shown.
-
-![Users](screenshots/per-user.png)
-
-**Activity** shows when cron and the background job last ran, and the last runs.
-
-**Web app and server** checks what the web app uses on this server and how to fix what's missing:
-video conversion (ffmpeg found, its version, copies stored), thumbnails for photos, HEIC and
-videos, the memory cache, Recognize (faces and objects, people found) and PHP. It also has the
-**video conversion** settings (on/off, space for converted copies, ffmpeg's path, delete copies)
-and how the web app is used: albums, shares, public links, corrected and archived photos.
-
-**Maintenance:**
-
-- **Retry unreadable files:** try the files that failed again.
-- **Check everything:** re-read every file and fix any wrong fingerprint. It keeps going in the
-  background if you leave the page.
-- **Update place list:** download the latest public town list and rebuild it on the server.
-
-![Maintenance](screenshots/maintenance.png)
 
 ## Troubleshooting
 

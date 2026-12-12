@@ -7,7 +7,7 @@
             <img class="ns-logo" src="<?php p(image_path('nextsync', 'logo.svg')); ?>" alt="" width="48" height="48">
             <div>
             <h2><?php p($l->t('NextSync')); ?></h2>
-            <p class="ns-lede"><?php p($l->t('Photos by date, albums, map and people for every user (NextSync in the top bar), and fingerprints, locations and dates so the NextSync phone apps know what is already backed up. Only files in each user\'s own folder are included (not external storage or group folders), and each user is only ever matched against their own files.')); ?></p>
+            <p class="ns-lede"><?php p($l->t('Photos by date, albums, places and people for every user, and fingerprints so the NextSync phone apps know what is already backed up. Only each user\'s own folder; nothing leaves this server.')); ?></p>
             </div>
         </div>
         <div class="ns-head-actions">
@@ -16,6 +16,16 @@
         </div>
     </header>
 
+    <nav class="ns-tabs" role="tablist" aria-label="<?php p($l->t('NextSync settings')); ?>">
+        <button type="button" role="tab" class="ns-tab" id="ns-tab-overview" aria-controls="ns-panel-overview" aria-selected="false" data-tab="overview"><?php p($l->t('Overview')); ?><span class="ns-tab-badge" hidden></span></button>
+        <button type="button" role="tab" class="ns-tab" id="ns-tab-indexing" aria-controls="ns-panel-indexing" aria-selected="false" data-tab="indexing"><?php p($l->t('Indexing')); ?><span class="ns-tab-badge" hidden></span></button>
+        <button type="button" role="tab" class="ns-tab" id="ns-tab-library" aria-controls="ns-panel-library" aria-selected="false" data-tab="library"><?php p($l->t('Library')); ?><span class="ns-tab-badge" hidden></span></button>
+        <button type="button" role="tab" class="ns-tab" id="ns-tab-users" aria-controls="ns-panel-users" aria-selected="false" data-tab="users"><?php p($l->t('Users')); ?><span class="ns-tab-badge" hidden></span></button>
+        <button type="button" role="tab" class="ns-tab" id="ns-tab-setup" aria-controls="ns-panel-setup" aria-selected="false" data-tab="setup"><?php p($l->t('Server setup')); ?><span class="ns-tab-badge" hidden></span></button>
+    </nav>
+
+    <!-- ============================================================ Overview -->
+    <div class="ns-panel" role="tabpanel" id="ns-panel-overview" aria-labelledby="ns-tab-overview">
     <!-- What it's doing right now -->
     <div class="ns-now" id="ns-now" role="status" aria-live="polite">
         <span class="ns-dot" aria-hidden="true"></span>
@@ -29,7 +39,19 @@
         </div>
     </div>
 
-    <!-- Library -->
+
+        <div class="ns-overview">
+            <section class="ns-card ns-progress-card" aria-labelledby="ns-prog-h">
+                <h4 id="ns-prog-h"><?php p($l->t('Indexing')); ?></h4>
+                <ul class="ns-stages" id="ns-stages"></ul>
+                <p class="ns-muted ns-stage-note" id="ns-stage-note"></p>
+            </section>
+            <section class="ns-card ns-recs-card" aria-labelledby="ns-recs-h">
+                <h4 id="ns-recs-h"><?php p($l->t('Recommendations')); ?></h4>
+                <ul class="ns-recs" id="ns-recs"><li class="ns-muted"><?php p($l->t('Checking…')); ?></li></ul>
+            </section>
+        </div>
+    <!-- Totals -->
     <dl class="ns-figures">
         <div><dt><?php p($l->t('Photos')); ?></dt><dd data-k="photos">–</dd></div>
         <div><dt><?php p($l->t('Videos')); ?></dt><dd data-k="videos">–</dd></div>
@@ -40,6 +62,82 @@
         <div><dt><?php p($l->t('Could not read')); ?></dt><dd><button type="button" class="ns-link" id="ns-failed-link" data-k="failed">–</button></dd></div>
     </dl>
 
+    </div>
+
+    <!-- ============================================================ Indexing -->
+    <div class="ns-panel" role="tabpanel" id="ns-panel-indexing" aria-labelledby="ns-tab-indexing" hidden>
+    <!-- Activity -->
+    <section aria-labelledby="ns-act-h">
+        <h3 id="ns-act-h"><?php p($l->t('Activity')); ?></h3>
+        <div class="ns-activity">
+            <dl class="ns-facts">
+                <div><dt><?php p($l->t('Nextcloud cron last ran')); ?></dt><dd id="ns-cron">–</dd></div>
+                <div><dt><?php p($l->t('Background job')); ?></dt><dd id="ns-job">–</dd></div>
+                <div><dt><?php p($l->t('Last run that hashed files')); ?></dt><dd id="ns-last-run">–</dd></div>
+                <div><dt><?php p($l->t('Last new upload hashed')); ?></dt><dd id="ns-last-upload">–</dd></div>
+                <div><dt><?php p($l->t('Hashed in the last hour / 24 hours')); ?></dt><dd id="ns-rate">–</dd></div>
+                <div><dt><?php p($l->t('Upload jobs queued')); ?></dt><dd data-k="uploadQueue">–</dd></div>
+                <div><dt><?php p($l->t('From uploads, confirming')); ?></dt><dd data-k="unverified">–</dd></div>
+                <div><dt><?php p($l->t('Waiting for a location/date read')); ?></dt><dd data-k="exifPending">–</dd></div>
+                <div><dt><?php p($l->t('Media feed change log')); ?></dt><dd id="ns-feed">–</dd></div>
+            </dl>
+            <div class="ns-table-wrap">
+                <table class="ns-table ns-history">
+                    <caption><?php p($l->t('Run history')); ?></caption>
+                    <thead><tr>
+                        <th scope="col"><?php p($l->t('When')); ?></th>
+                        <th scope="col"><?php p($l->t('Started by')); ?></th>
+                        <th scope="col"><?php p($l->t('Result')); ?></th>
+                        <th scope="col" class="ns-num"><?php p($l->t('Took')); ?></th>
+                    </tr></thead>
+                    <tbody id="ns-history"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- Details -->
+    <section class="ns-details">
+        <details id="ns-recent-box">
+            <summary><?php p($l->t('Recently hashed')); ?></summary>
+            <div class="ns-table-wrap"><table class="ns-table"><tbody id="ns-recent"></tbody></table></div>
+        </details>
+        <details id="ns-dupes-box" hidden>
+            <summary><?php p($l->t('Most duplicated files')); ?></summary>
+            <div id="ns-dupes"></div>
+        </details>
+        <details id="ns-failed" hidden>
+            <summary><?php p($l->t('Files that could not be read')); ?></summary>
+            <div class="ns-table-wrap">
+                <table class="ns-table">
+                    <thead><tr>
+                        <th scope="col"><?php p($l->t('File')); ?></th>
+                        <th scope="col"><?php p($l->t('On the server')); ?></th>
+                        <th scope="col"><?php p($l->t('Why')); ?></th>
+                        <th scope="col"><?php p($l->t('When')); ?></th>
+                    </tr></thead>
+                    <tbody id="ns-failed-rows"></tbody>
+                </table>
+            </div>
+            <p class="ns-muted"><?php p($l->t('Fix or remove these files, then use “Retry unreadable files” below. The same list is in occ nextsync:status --failed.')); ?></p>
+        </details>
+    </section>
+
+        <section class="ns-maint">
+            <div>
+                <h3><?php p($l->t('Maintenance')); ?></h3>
+                <p class="ns-muted"><?php p($l->t('Retry files that could not be read, or check everything: every photo and video is read again and any wrong fingerprint is corrected. Stored fingerprints stay in use while it runs, and it carries on in the background if you leave this page.')); ?></p>
+            </div>
+            <div class="ns-maint-actions">
+                <button id="ns-retry" class="button"><?php p($l->t('Retry unreadable files')); ?></button>
+                <button id="ns-full" class="button"><?php p($l->t('Check everything')); ?></button>
+                <button id="ns-full-stop" class="button" hidden><?php p($l->t('Stop the check')); ?></button>
+            </div>
+        </section>
+    </div>
+
+    <!-- ============================================================ Library -->
+    <div class="ns-panel" role="tabpanel" id="ns-panel-library" aria-labelledby="ns-tab-library" hidden>
     <!-- Where and when -->
     <section class="ns-where" aria-labelledby="ns-where-h">
         <div class="ns-section-head">
@@ -84,6 +182,22 @@
         </div>
     </section>
 
+        <section class="ns-maint">
+            <div>
+                <h3><?php p($l->t('Place names')); ?></h3>
+                <p class="ns-muted"><?php p($l->t('Place names are looked up on this server. “Update place list” downloads the latest public town list from GeoNames (about 17 MB); nothing about your users or their photos is sent.')); ?></p>
+                <p class="ns-credit ns-muted"><?php p($l->t('Place names: GeoNames (geonames.org), CC BY 4.0.')); ?> <span id="ns-places-info"></span></p>
+
+            </div>
+            <div class="ns-maint-actions">
+                <button id="ns-places-update" class="button"><?php p($l->t('Update place list')); ?></button>
+                <p id="ns-places-msg" class="ns-places-msg" role="status" aria-live="polite" hidden></p>
+            </div>
+        </section>
+    </div>
+
+    <!-- ============================================================ Users -->
+    <div class="ns-panel" role="tabpanel" id="ns-panel-users" aria-labelledby="ns-tab-users" hidden>
     <!-- Users -->
     <section aria-labelledby="ns-users-h">
         <div class="ns-section-head">
@@ -124,47 +238,18 @@
         </div>
     </section>
 
-    <!-- Activity -->
-    <section aria-labelledby="ns-act-h">
-        <h3 id="ns-act-h"><?php p($l->t('Activity')); ?></h3>
-        <div class="ns-activity">
-            <dl class="ns-facts">
-                <div><dt><?php p($l->t('Nextcloud cron last ran')); ?></dt><dd id="ns-cron">–</dd></div>
-                <div><dt><?php p($l->t('Background job')); ?></dt><dd id="ns-job">–</dd></div>
-                <div><dt><?php p($l->t('Last run that hashed files')); ?></dt><dd id="ns-last-run">–</dd></div>
-                <div><dt><?php p($l->t('Last new upload hashed')); ?></dt><dd id="ns-last-upload">–</dd></div>
-                <div><dt><?php p($l->t('Hashed in the last hour / 24 hours')); ?></dt><dd id="ns-rate">–</dd></div>
-                <div><dt><?php p($l->t('Upload jobs queued')); ?></dt><dd data-k="uploadQueue">–</dd></div>
-                <div><dt><?php p($l->t('From uploads, confirming')); ?></dt><dd data-k="unverified">–</dd></div>
-                <div><dt><?php p($l->t('Waiting for a location/date read')); ?></dt><dd data-k="exifPending">–</dd></div>
-                <div><dt><?php p($l->t('Media feed change log')); ?></dt><dd id="ns-feed">–</dd></div>
-            </dl>
-            <div class="ns-table-wrap">
-                <table class="ns-table ns-history">
-                    <caption><?php p($l->t('Run history')); ?></caption>
-                    <thead><tr>
-                        <th scope="col"><?php p($l->t('When')); ?></th>
-                        <th scope="col"><?php p($l->t('Started by')); ?></th>
-                        <th scope="col"><?php p($l->t('Result')); ?></th>
-                        <th scope="col" class="ns-num"><?php p($l->t('Took')); ?></th>
-                    </tr></thead>
-                    <tbody id="ns-history"></tbody>
-                </table>
-            </div>
-        </div>
-    </section>
+    </div>
 
-    <!-- Web app and server -->
-    <section class="ns-setup" aria-labelledby="ns-setup-h">
+    <!-- ============================================================ Server setup -->
+    <div class="ns-panel" role="tabpanel" id="ns-panel-setup" aria-labelledby="ns-tab-setup" hidden>
         <div class="ns-section-head">
-            <h3 id="ns-setup-h"><?php p($l->t('Web app and server')); ?></h3>
+            <h3><?php p($l->t('Server setup')); ?></h3>
+            <span class="ns-muted" id="ns-setup-summary"></span>
             <button id="ns-setup-refresh" class="button ns-small"><?php p($l->t('Check again')); ?></button>
         </div>
-        <p class="ns-muted ns-setup-lede"><?php p($l->t('What the NextSync web app uses on this server, and whether it is set up. Everything runs here; nothing is sent to other services.')); ?></p>
+        <p class="ns-muted ns-setup-lede"><?php p($l->t('What NextSync uses on this server and how to make it faster. Items marked ! come with what to do; click a command to copy it.')); ?></p>
         <div class="ns-setup-grid">
-            <ul class="ns-checks" id="ns-checks" aria-live="polite">
-                <li class="ns-muted"><?php p($l->t('Checking…')); ?></li>
-            </ul>
+            <div class="ns-groups" id="ns-groups"><p class="ns-muted"><?php p($l->t('Checking…')); ?></p></div>
             <div class="ns-setup-side">
                 <form class="ns-card" id="ns-video-form">
                     <h4><?php p($l->t('Video conversion')); ?></h4>
@@ -194,50 +279,5 @@
                 </div>
             </div>
         </div>
-    </section>
-
-    <!-- Details -->
-    <section class="ns-details">
-        <details id="ns-recent-box">
-            <summary><?php p($l->t('Recently hashed')); ?></summary>
-            <div class="ns-table-wrap"><table class="ns-table"><tbody id="ns-recent"></tbody></table></div>
-        </details>
-        <details id="ns-dupes-box" hidden>
-            <summary><?php p($l->t('Most duplicated files')); ?></summary>
-            <div id="ns-dupes"></div>
-        </details>
-        <details id="ns-failed" hidden>
-            <summary><?php p($l->t('Files that could not be read')); ?></summary>
-            <div class="ns-table-wrap">
-                <table class="ns-table">
-                    <thead><tr>
-                        <th scope="col"><?php p($l->t('File')); ?></th>
-                        <th scope="col"><?php p($l->t('On the server')); ?></th>
-                        <th scope="col"><?php p($l->t('Why')); ?></th>
-                        <th scope="col"><?php p($l->t('When')); ?></th>
-                    </tr></thead>
-                    <tbody id="ns-failed-rows"></tbody>
-                </table>
-            </div>
-            <p class="ns-muted"><?php p($l->t('Fix or remove these files, then use “Retry unreadable files” below. The same list is in occ nextsync:status --failed.')); ?></p>
-        </details>
-    </section>
-
-    <p class="ns-credit ns-muted"><?php p($l->t('Place names: GeoNames (geonames.org), CC BY 4.0.')); ?> <span id="ns-places-info"></span></p>
-
-    <!-- Maintenance -->
-    <footer class="ns-maint">
-        <div>
-            <h3><?php p($l->t('Maintenance')); ?></h3>
-            <p class="ns-muted"><?php p($l->t('Retry files that could not be read, or check everything: every photo and video is read again and any wrong hash is corrected. Stored hashes stay in use while it runs, and it carries on in the background if you leave this page.')); ?></p>
-            <p class="ns-muted"><?php p($l->t('Place names are looked up on this server. “Update place list” downloads the latest public town list from GeoNames (about 17 MB); nothing about your users or their photos is sent.')); ?></p>
-        </div>
-        <div class="ns-maint-actions">
-            <button id="ns-retry" class="button"><?php p($l->t('Retry unreadable files')); ?></button>
-            <button id="ns-full" class="button"><?php p($l->t('Check everything')); ?></button>
-            <button id="ns-full-stop" class="button" hidden><?php p($l->t('Stop the check')); ?></button>
-            <button id="ns-places-update" class="button"><?php p($l->t('Update place list')); ?></button>
-            <p id="ns-places-msg" class="ns-places-msg" role="status" aria-live="polite" hidden></p>
-        </div>
-    </footer>
+    </div>
 </div>
