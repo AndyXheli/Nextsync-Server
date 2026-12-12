@@ -105,7 +105,8 @@ Everyone gets **NextSync** in Nextcloud's top bar:
 - **Map:** a street map with your photos grouped into pins, and the photos in the area you're
   looking at beside it. Map pictures come from OpenStreetMap unless the admin picks their own map
   server or the outline map (Server setup → Map).
-- **People** and **Things** (with Recognize), and **Folders**.
+- **People** and **Things** (with Recognize): name people, merge people who are the same, choose
+  each person's face photo, and take a person out of photos they're not in. **Folders**.
 
 Changed dates and places are kept by NextSync, not written into the files, and the phone apps get
 them too.

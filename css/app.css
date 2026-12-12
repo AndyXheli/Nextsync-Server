@@ -2160,3 +2160,141 @@
         transition: none;
     }
 }
+
+/* ---------------------------------------------------------------- people: merge and face photo */
+
+.nsa-merge {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 14px 10px;
+    max-height: 52vh;
+    overflow-y: auto;
+    padding: 4px;
+}
+
+.nsa-merge--faces {
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+}
+
+:is(button, a).nsa-merge__item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    min-height: 0;
+    margin: 0;
+    padding: 8px 4px;
+    border: 2px solid transparent;
+    border-radius: 14px;
+    background: transparent;
+    color: var(--color-main-text);
+    font: inherit;
+    text-align: center;
+    cursor: pointer;
+}
+
+:is(button, a).nsa-merge__item:hover {
+    background: var(--color-background-hover);
+}
+
+:is(button, a).nsa-merge__item.is-main {
+    border-color: var(--color-primary-element);
+    background: var(--color-primary-element-light);
+}
+
+.nsa-merge__item .nsa-face__img {
+    width: 84px;
+    max-width: 84px;
+    margin: 0 0 4px;
+}
+
+.nsa-merge--faces .nsa-merge__item .nsa-face__img {
+    width: 72px;
+}
+
+.nsa-merge__item strong {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+}
+
+.nsa-merge__keep {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    padding: 1px 8px;
+    border-radius: 10px;
+    background: var(--color-primary-element);
+    color: var(--color-primary-element-text);
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.nsa-faces.is-picking .nsa-face {
+    position: relative;
+}
+
+.nsa-faces.is-picking .nsa-face .nsa-face__img {
+    opacity: 0.75;
+}
+
+.nsa-faces.is-picking .nsa-face.is-picked .nsa-face__img {
+    opacity: 1;
+    box-shadow: 0 0 0 4px var(--color-primary-element);
+}
+
+.nsa-face__check {
+    position: absolute;
+    top: 6px;
+    left: calc(50% + 40px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border: 2px solid var(--color-main-background);
+    border-radius: 50%;
+    background: var(--color-background-dark);
+    color: transparent;
+}
+
+.nsa-face.is-picked .nsa-face__check {
+    background: var(--color-primary-element);
+    color: var(--color-primary-element-text);
+}
+
+:is(button, a).nsa-person__face {
+    position: relative;
+    flex: none;
+    min-height: 0;
+    margin: 12px 0 0;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    cursor: pointer;
+}
+
+.nsa-person__face .nsa-face__img {
+    margin: 0;
+}
+
+.nsa-person__edit {
+    position: absolute;
+    right: 0;
+    bottom: 2px;
+    display: flex;
+    padding: 5px;
+    border: 2px solid var(--color-main-background);
+    border-radius: 50%;
+    background: var(--color-primary-element);
+    color: var(--color-primary-element-text);
+}
+
+.nsa-person__face:hover .nsa-face__img,
+.nsa-person__face:focus-visible .nsa-face__img {
+    box-shadow: 0 0 0 3px var(--color-primary-element);
+}

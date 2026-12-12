@@ -163,6 +163,33 @@ class PhotosController extends OCSController {
         });
     }
 
+    /** GET people/{id}/faces : every face of this person, biggest first. */
+    #[NoAdminRequired]
+    public function personFaces(int $id): DataResponse {
+        return $this->run(fn (string $uid) => ['faces' => $this->people->faces($uid, $id)]);
+    }
+
+    /** PUT people/{id}/cover {detectionId} : the face shown for this person. */
+    #[NoAdminRequired]
+    public function personCover(int $id, int $detectionId = 0): DataResponse {
+        return $this->run(function (string $uid) use ($id, $detectionId) {
+            $this->people->setCover($uid, $id, $detectionId);
+            return ['id' => $id, 'detectionId' => $detectionId];
+        });
+    }
+
+    /** POST people/{id}/merge {people: [ids]} : move their faces into this person. */
+    #[NoAdminRequired]
+    public function personMerge(int $id, array $people = []): DataResponse {
+        return $this->run(fn (string $uid) => ['moved' => $this->people->merge($uid, $id, $people)]);
+    }
+
+    /** POST people/{id}/remove {fileIds} : "not this person" for these photos. */
+    #[NoAdminRequired]
+    public function personRemove(int $id, array $fileIds = []): DataResponse {
+        return $this->run(fn (string $uid) => ['removed' => $this->people->removeFaces($uid, $id, $fileIds)]);
+    }
+
     /** GET tags : visible tags on the user's photos. */
     #[NoAdminRequired]
     public function tags(): DataResponse {
