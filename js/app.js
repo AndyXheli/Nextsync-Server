@@ -1005,6 +1005,17 @@
                     }),
             );
         }
+        if (ctx.person) {
+            actions.unshift(button(T('Not this person'), 'close', async () => {
+                try {
+                    const r = await ocs(`people/${ctx.person}/remove`, 'POST', { fileIds: ids() });
+                    await done(N('Removed from %n photo', 'Removed from %n photos', r.removed));
+                    ctx.onChange && ctx.onChange();
+                } catch (e) {
+                    fail(e);
+                }
+            }));
+        }
         actions.push(button(T('Download'), 'download', () => downloadMany(items())));
         if (ctx.own !== false) {
             actions.push(button(T('Delete'), 'trash', () => deleteDialog(items(), () => done()), { danger: true }));
@@ -2392,21 +2403,142 @@
     }
 
     async function peopleView() {
-        main.append(header(T('People'), T('Faces found by the Recognize app')));
         const data = await ocs('people');
         if (!data.available) {
-            main.append(emptyState('people', T('People need the Recognize app'), T('Ask your admin to install Recognize and turn on face recognition. It runs on this server.')));
+            main.append(header(T('People'), null), emptyState('people', T('People need the Recognize app'), T('Ask your admin to install Recognize and turn on face recognition. It runs on this server.')));
             return;
         }
         if (data.people.length === 0) {
-            main.append(emptyState('people', T('No people yet'), T('Recognize hasn\'t found faces in your photos yet. It works through them in the background.')));
+            main.append(header(T('People'), null), emptyState('people', T('No people yet'), T('Recognize hasn\'t found faces in your photos yet. It works through them in the background.')));
             return;
         }
-        main.append(el('div', { class: 'nsa-faces' }, data.people.map((p) => el('a', { class: 'nsa-face', href: '#/people/' + p.id },
-            faceCrop(p.cover),
-            el('strong', { text: p.name || T('Unnamed') }),
-            el('span', { class: 'nsa-muted', text: N('%n photo', '%n photos', p.count) })))));
+        let merging = false;
+        const picked = new Set();
+        const bar = el('div', { class: 'nsa-selbar', hidden: true, role: 'toolbar' });
+        const count = el('strong', { class: 'nsa-selbar__count' });
+        const mergeBtn = button(T('Merge'), 'people', () => {
+            const chosen = data.people.filter((p) => picked.has(p.id));
+            mergeDialog(chosen, null);
+        }, { primary: true, disabled: true });
+        bar.append(button(T('Cancel'), 'close', () => setMode(false), { iconOnly: true }), count, el('div', { class: 'nsa-selbar__actions' }, mergeBtn));
+        const toggle = button(T('Merge people'), 'people', () => setMode(!merging));
+        const head = header(T('People'), N('%n person', '%n people', data.people.length), [toggle]);
+        const grid = el('div', { class: 'nsa-faces' });
+        function setMode(on) {
+            merging = on;
+            picked.clear();
+            bar.hidden = !on;
+            grid.classList.toggle('is-picking', on);
+            draw();
+            update();
+        }
+        function update() {
+            count.textContent = picked.size ? N('%n selected', '%n selected', picked.size) : T('Choose the people who are the same person');
+            mergeBtn.disabled = picked.size < 2;
+        }
+        function draw() {
+            grid.replaceChildren(...data.people.map((p) => {
+                const on = picked.has(p.id);
+                const card = el('a', { class: 'nsa-face' + (on ? ' is-picked' : ''), href: '#/people/' + p.id, 'aria-pressed': merging ? String(on) : null, onclick: (e) => {
+                    if (!merging) {
+                        return;
+                    }
+                    e.preventDefault();
+                    if (picked.has(p.id)) {
+                        picked.delete(p.id);
+                    } else {
+                        picked.add(p.id);
+                    }
+                    card.classList.toggle('is-picked', picked.has(p.id));
+                    card.setAttribute('aria-pressed', String(picked.has(p.id)));
+                    update();
+                } },
+                faceCrop(p.cover),
+                merging ? el('span', { class: 'nsa-face__check' }, icon('check', 16)) : null,
+                el('strong', { text: p.name || T('Unnamed') }),
+                el('span', { class: 'nsa-muted', text: N('%n photo', '%n photos', p.count) }));
+                return card;
+            }));
+        }
+        draw();
+        main.append(bar, head, grid);
     }
+
+    /**
+     * Merge people: the chosen people become one. With `keep` set (from a person's page), the
+     * others go into that person; otherwise the user picks who to keep.
+     */
+    function mergeDialog(chosen, keep, after) {
+        let main_ = keep || chosen.slice().sort((a, b) => (b.name ? 1 : 0) - (a.name ? 1 : 0) || b.count - a.count)[0];
+        const list = el('div', { class: 'nsa-merge' });
+        const draw = () => {
+            list.replaceChildren(...chosen.map((p) => el('button', {
+                type: 'button',
+                class: 'nsa-merge__item' + (p.id === main_.id ? ' is-main' : ''),
+                'aria-pressed': String(p.id === main_.id),
+                onclick: () => {
+                    if (!keep) {
+                        main_ = p;
+                        draw();
+                    }
+                },
+            }, faceCrop(p.cover), el('strong', { text: p.name || T('Unnamed') }), el('small', { class: 'nsa-muted', text: N('%n photo', '%n photos', p.count) }), p.id === main_.id ? el('span', { class: 'nsa-merge__keep', text: T('Keep') }) : null)));
+        };
+        draw();
+        const body = [
+            keep ? null : el('p', { class: 'nsa-muted', text: T('Choose who to keep. The others\' photos are added to them, and their names go.') }),
+            list,
+            el('p', { class: 'nsa-note', text: T('This changes the people in Recognize, so the Photos app shows the same. Photos that turn out to be someone else can be taken out with "Not this person".') }),
+        ].filter(Boolean);
+        dialog(N('Merge %n person', 'Merge %n people', chosen.length), body, (close) => [
+            button(T('Cancel'), null, close),
+            button(T('Merge'), 'people', async () => {
+                const others = chosen.filter((p) => p.id !== main_.id).map((p) => p.id);
+                try {
+                    const r = await ocs(`people/${main_.id}/merge`, 'POST', { people: others });
+                    close();
+                    toast(N('%n face moved to {name}', '%n faces moved to {name}', r.moved, { name: main_.name || T('Unnamed person') }));
+                    if (after) {
+                        after(main_);
+                    } else {
+                        location.hash = '#/people/' + main_.id;
+                    }
+                } catch (e) {
+                    fail(e);
+                }
+            }, { primary: true }),
+        ], { wide: true });
+    }
+
+    async function faceCoverDialog(person, after) {
+        let faces;
+        try {
+            faces = (await ocs(`people/${person.id}/faces`)).faces;
+        } catch (e) {
+            return fail(e);
+        }
+        const LIMIT = 120;
+        const grid = el('div', { class: 'nsa-merge nsa-merge--faces' }, faces.slice(0, LIMIT).map((f) => el('button', {
+            type: 'button',
+            class: 'nsa-merge__item' + (person.cover && person.cover.detectionId === f.detectionId ? ' is-main' : ''),
+            'aria-label': T('Use this face'),
+            onclick: async () => {
+                try {
+                    await ocs(`people/${person.id}/cover`, 'PUT', { detectionId: f.detectionId });
+                    close();
+                    toast(T('Face photo changed'));
+                    after && after(f);
+                } catch (e) {
+                    fail(e);
+                }
+            },
+        }, faceCrop(f))));
+        const close = dialog(T('Choose a face photo'), [
+            el('p', { class: 'nsa-muted', text: faces.length > LIMIT ? T('The {n} clearest faces, biggest first.', { n: LIMIT }) : T('Click the face to show for {name}.', { name: person.name || T('this person') }) }),
+            grid,
+        ], null, { wide: true });
+    }
+
     function faceCrop(cover) {
         const box = el('span', { class: 'nsa-face__img' });
         if (!cover) {
@@ -2433,31 +2565,80 @@
     }
 
     async function personView(id) {
-        const data = await ocs('people');
-        const p = data.people.find((x) => String(x.id) === String(id));
+        let data = await ocs('people');
+        let p = data.people.find((x) => String(x.id) === String(id));
         if (!p) {
-            main.append(emptyState('people', T('Person not found'), null, el('a', { class: 'nsa-btn', href: '#/people', text: T('All people') })));
+            main.append(emptyState('people', T('Person not found'), T('They may have been merged into someone else.'), el('a', { class: 'nsa-btn', href: '#/people', text: T('All people') })));
             return;
         }
         const src = serverSource('person:' + p.id);
         const grid = PhotoGrid(src);
         const headBox = el('div', {});
+        const refresh = async () => {
+            data = await ocs('people');
+            p = data.people.find((x) => x.id === p.id) || p;
+            draw();
+        };
         const draw = () => headBox.replaceChildren(
             el('a', { class: 'nsa-back', href: '#/people' }, icon('left', 16), T('People')),
-            el('div', { class: 'nsa-person' }, faceCrop(p.cover), header(p.name || T('Unnamed person'), N('%n photo', '%n photos', p.count), [
-                button(p.name ? T('Rename') : T('Add a name'), 'edit', () => promptDialog(T('Who is this?'), T('Name'), p.name, T('Save'), async (name, close) => {
-                    try {
-                        await ocs('people/' + p.id, 'PUT', { name });
-                        p.name = name.trim();
-                        close();
-                        draw();
-                    } catch (e) {
-                        fail(e);
-                    }
-                }), { primary: !p.name }),
-            ])));
+            el('div', { class: 'nsa-person' },
+                el('button', { type: 'button', class: 'nsa-person__face', 'aria-label': T('Choose a face photo'), title: T('Choose a face photo'), onclick: () => faceCoverDialog(p, refresh) }, faceCrop(p.cover), el('span', { class: 'nsa-person__edit' }, icon('edit', 14))),
+                header(p.name || T('Unnamed person'), N('%n photo', '%n photos', p.count), [
+                    button(p.name ? T('Rename') : T('Add a name'), 'edit', () => promptDialog(T('Who is this?'), T('Name'), p.name, T('Save'), async (name, close) => {
+                        try {
+                            await ocs('people/' + p.id, 'PUT', { name });
+                            close();
+                            refresh();
+                        } catch (e) {
+                            fail(e);
+                        }
+                    }), { primary: !p.name }),
+                    button(T('Change face photo'), 'people', () => faceCoverDialog(p, refresh)),
+                    button(T('Merge with…'), 'plus', () => pickToMerge(p)),
+                ])));
+        function pickToMerge(person) {
+            const others = data.people.filter((x) => x.id !== person.id);
+            const picked = new Set();
+            const filter = el('input', { type: 'search', class: 'nsa-input', placeholder: T('Find a person'), 'aria-label': T('Find a person') });
+            const list = el('div', { class: 'nsa-merge' });
+            const drawList = () => {
+                const q = filter.value.trim().toLocaleLowerCase();
+                list.replaceChildren(...others.filter((x) => !q || (x.name || '').toLocaleLowerCase().includes(q)).map((x) => el('button', {
+                    type: 'button',
+                    class: 'nsa-merge__item' + (picked.has(x.id) ? ' is-main' : ''),
+                    'aria-pressed': String(picked.has(x.id)),
+                    onclick: () => {
+                        if (picked.has(x.id)) {
+                            picked.delete(x.id);
+                        } else {
+                            picked.add(x.id);
+                        }
+                        drawList();
+                        go.disabled = picked.size === 0;
+                    },
+                }, faceCrop(x.cover), el('strong', { text: x.name || T('Unnamed') }), el('small', { class: 'nsa-muted', text: N('%n photo', '%n photos', x.count) }))));
+            };
+            filter.addEventListener('input', drawList);
+            let go;
+            const close = dialog(T('Who else is {name}?', { name: person.name || T('this person') }), [
+                el('p', { class: 'nsa-muted', text: T('Pick the people who are the same person. Their photos are added to {name}.', { name: person.name || T('this person') }) }),
+                others.length > 8 ? filter : null,
+                list,
+            ].filter(Boolean), (c) => [
+                button(T('Cancel'), null, c),
+                go = button(T('Merge'), 'people', () => {
+                    c();
+                    mergeDialog([person, ...others.filter((x) => picked.has(x.id))], person, async () => {
+                        await refresh();
+                        grid.reload();
+                    });
+                }, { primary: true, disabled: true }),
+            ], { wide: true });
+            drawList();
+            return close;
+        }
         draw();
-        main.append(selectionBar(grid, {}), headBox, grid.el);
+        main.append(selectionBar(grid, { person: p.id, onChange: refresh }), headBox, grid.el);
         await grid.load();
     }
 

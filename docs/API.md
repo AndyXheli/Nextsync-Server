@@ -195,7 +195,11 @@ by date taken. Phones can use it too. All under `/ocs/v2.php/apps/nextsync/api/v
 | `GET map/start` | `{start: {lat, lon, count} \| null}`: where the newest photo with a place was taken. |
 | `GET folders?path=` | `{path, fileId, name, count, folders: [{fileId, name, path, count, cover}]}`: sub-folders that have photos somewhere inside, with how many and a cover `fileId`. `count` is the photos directly in `path`. |
 | `GET people` | `{available, people: [{id, name, count, cover: {fileId, x, y, w, h}}]}`. `available` is `false` without Recognize. The cover is the largest face, as fractions (0-1) of the photo. |
-| `PUT people/{id}` `{name}` | Name a person (updates Recognize's name, so it's the same everywhere). |
+| `PUT people/{id}` `{name}` | Name a person (updates Recognize's name, so it's the same everywhere). 409 if another person already has that name. |
+| `GET people/{id}/faces` | `{faces: [{detectionId, fileId, x, y, w, h}]}`: every face of this person in your photos, biggest first. |
+| `PUT people/{id}/cover` `{detectionId}` | Show this face for the person (kept per user by NextSync). |
+| `POST people/{id}/merge` `{people: [ids]}` | Move those people's faces into this person and delete them (in Recognize). Returns `{moved}`. |
+| `POST people/{id}/remove` `{fileIds}` | "Not this person": unassign this person's faces in those photos. Returns `{removed}`. |
 | `GET tags` | `{tags: [{id, name, count, cover}]}`: visible tags on your photos (Recognize's object tags and any others). |
 | `GET places` | `{places: [{name, count, cover, lat, lon}]}`: towns and cities where your timeline photos were taken, most photos first (the same offline list as `place` in the feed). |
 | `GET search?q=` | For a search box: `{q, places, people, tags, albums, count}`: up to 8 matching places, named people, tags and albums, and how many photos `view=search:<q>` lists. At least 2 characters. |

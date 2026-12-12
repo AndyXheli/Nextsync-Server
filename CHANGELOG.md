@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.19.0-beta.8 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Merge people.** On People, **Merge people** lets you pick everyone who is the same person
+  and choose who to keep; on a person's page, **Merge with…** adds others to them. Their faces
+  move to the person you keep and the empty people are removed, in Recognize itself, so the
+  Photos app shows the same. A person without a name takes the merged person's name.
+- **Choose a person's face photo:** click their picture (or **Change face photo**) and pick any
+  of their faces. NextSync remembers the choice for you.
+- **Not this person:** select photos on a person's page to take that person's face out of them
+  (Recognize may group the face again later).
+- Two people can't have the same name (as in Recognize); NextSync suggests merging instead.
+
 ## 1.19.0-beta.7 - 2026-12-12
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
