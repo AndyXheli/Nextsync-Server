@@ -7,6 +7,7 @@ namespace OCA\NextSync\AppInfo;
 use OCA\NextSync\Capabilities;
 use OCA\NextSync\Listener\BlurhashListener;
 use OCA\NextSync\Listener\FileChangedListener;
+use OCA\NextSync\Listener\UserDeletedListener;
 use OCP\AppFramework\App;
 use OCP\FilesMetadata\Event\MetadataBackgroundEvent;
 use OCP\FilesMetadata\Event\MetadataLiveEvent;
@@ -19,6 +20,7 @@ use OCP\Files\Events\Node\NodeCopiedEvent;
 use OCP\Files\Events\Node\NodeDeletedEvent;
 use OCP\Files\Events\Node\NodeRenamedEvent;
 use OCP\Files\Events\Node\NodeWrittenEvent;
+use OCP\User\Events\UserDeletedEvent;
 
 class Application extends App implements IBootstrap {
     public const APP_ID = 'nextsync';
@@ -39,6 +41,7 @@ class Application extends App implements IBootstrap {
         // Nextcloud's blurhash for a photo appears or changes: send the item through the feed again.
         $context->registerEventListener(MetadataLiveEvent::class, BlurhashListener::class, BlurhashListener::PRIORITY);
         $context->registerEventListener(MetadataBackgroundEvent::class, BlurhashListener::class, BlurhashListener::PRIORITY);
+        $context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
         $context->registerCapability(Capabilities::class);
     }
 

@@ -6,8 +6,11 @@ namespace OCA\NextSync\Controller;
 
 use OCA\NextSync\Service\FullCheckService;
 use OCA\NextSync\Service\HashService;
+use OCA\NextSync\Service\MapTilesService;
 use OCA\NextSync\Service\PlaceListService;
+use OCA\NextSync\Service\SetupService;
 use OCA\NextSync\Service\StatsService;
+use OCA\NextSync\Service\VideoTranscodeService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\DataResponse;
@@ -31,6 +34,9 @@ class AdminController extends Controller {
         private FullCheckService $fullCheck,
         private PlaceListService $placeList,
         private ICacheFactory $cacheFactory,
+        private SetupService $setup,
+        private VideoTranscodeService $videos,
+        private MapTilesService $tiles,
     ) {
         parent::__construct($appName, $request);
     }
@@ -51,6 +57,38 @@ class AdminController extends Controller {
             $cache->set('users', $users, 60);
         }
         return new DataResponse($users);
+    }
+
+    /** "Web app and server": checks and usage. */
+    public function setup(bool $test = false): DataResponse {
+        return new DataResponse($this->setup->info($test));
+    }
+
+    /** Video conversion settings: on/off, space for the copies, ffmpeg's path ('' = automatic). */
+    public function saveVideo(bool $enabled = true, int $cacheGb = 20, string $ffmpeg = ''): DataResponse {
+        try {
+            $this->videos->setFfmpegPath($ffmpeg);
+        } catch (\InvalidArgumentException $e) {
+            return new DataResponse(['error' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
+        }
+        $this->videos->configure($enabled, $cacheGb);
+        return new DataResponse($this->setup->info());
+    }
+
+    /** Map pictures: "osm", "outline" or "custom" with a tile server address. */
+    public function saveMap(string $mode = 'osm', string $url = '', string $attribution = ''): DataResponse {
+        try {
+            $this->tiles->set($mode, $url, $attribution);
+        } catch (\InvalidArgumentException $e) {
+            return new DataResponse(['error' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
+        }
+        return new DataResponse($this->setup->info());
+    }
+
+    /** Delete the stored video copies (they're made again when played). */
+    public function clearVideo(): DataResponse {
+        $this->videos->clear();
+        return new DataResponse($this->setup->info());
     }
 
     /** Recompute the (cached) location statistics now. */

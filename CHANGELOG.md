@@ -1,5 +1,181 @@
 # Changelog
 
+## 1.19.0-beta.13 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- App icon: the petals are now separated by thin gaps where they overlap, like the colour logo.
+  Nextcloud's app menu draws icons in one colour, so the grey shades alone didn't show there.
+
+## 1.19.0-beta.12 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- The app icon in Nextcloud's top bar and app menu now looks like the colour logo: six overlapping
+  petals, each its own shade, so you can see where they cross.
+
+## 1.19.0-beta.11 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Memories** above the timeline, the same as the phone apps: **On this day** (today's date exactly
+  one year ago) and one card for this month in each of the last 3 years ("December 2025 · 1 year ago").
+  A card opens its photos as a grid; a memory with no photos isn't shown.
+
+## 1.19.0-beta.10 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- Fixed the map opening blank (no pins, no count) and showing "null" on the **Show photos** button.
+- The year bar on the right no longer shows over the map while the photo list is hidden.
+- Zoom buttons moved to the bottom right, clear of the menu button on phones.
+
+## 1.19.0-beta.9 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **The map fills the page.** The photo list beside it is hidden by default; the **Show photos**
+  button on the map (with how many photos are in view) opens it, and **Hide photos** closes it.
+  The browser remembers the choice. Clicking a pin up close still opens the photo, and you can
+  swipe through the photos in view, with or without the list.
+
+## 1.19.0-beta.8 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Merge people.** On People, **Merge people** lets you pick everyone who is the same person
+  and choose who to keep; on a person's page, **Merge with…** adds others to them. Their faces
+  move to the person you keep and the empty people are removed, in Recognize itself, so the
+  Photos app shows the same. A person without a name takes the merged person's name.
+- **Choose a person's face photo:** click their picture (or **Change face photo**) and pick any
+  of their faces. NextSync remembers the choice for you.
+- **Not this person:** select photos on a person's page to take that person's face out of them
+  (Recognize may group the face again later).
+- Two people can't have the same name (as in Recognize); NextSync suggests merging instead.
+
+## 1.19.0-beta.7 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Dark map with a dark theme.** When Nextcloud is dark (including "follow system" on a dark
+  device), the map pictures are darkened in the browser; with a light theme they stay as they
+  are. Photo pins keep their colours. It switches straight away when the theme changes. Nothing
+  extra is downloaded: map servers only offer light pictures.
+- **Shrink the side bar to icons:** the arrow next to the logo hides the names and leaves the
+  logo and icons; hovering an icon (or moving to it with the keyboard) shows its name. The search
+  icon opens the bar again with the cursor in the search box. The choice is remembered in the
+  browser. Phones keep the slide-out menu.
+
+## 1.19.0-beta.6 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Map pictures from OpenStreetMap were blocked** ("App is not following the tile usage policy").
+  OpenStreetMap needs to know which site is asking, and the map sent nothing (Nextcloud's
+  default). It now sends this server's address, without the page path.
+
+## 1.19.0-beta.5 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **New map:** a street map on the left, and on the right the photos in the area you're looking
+  at, by date, updating as you pan and zoom.
+  - Photos are grouped into pins with a thumbnail and a count; the groups get smaller as you
+    zoom in.
+  - Clicking a group zooms in; at street level, clicking opens the photo.
+  - The map opens where your newest photo was taken, and remembers its position in the address.
+- **Map pictures** (streets, parks, place names) come from OpenStreetMap by default: each
+  browser loads them from openstreetmap.org, which sees its address and the area shown, never
+  the photos. On the admin page (**Server setup → Map**) you can use your own tile server
+  instead, or **Outline only**, so nothing is loaded from elsewhere.
+- API: `map/clusters?bounds=&zoom=`, `map/start`, and the `bounds:` view (docs/API.md).
+- Leaflet 1.9.4 (BSD-2-Clause) included for the map.
+
+## 1.19.0-beta.4 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Admin page rebuilt around tabs:** Overview, Indexing, Library, Users and Server setup.
+  Details are on their own tab instead of one long page.
+  - **Overview:** what's running now, how far indexing is (fingerprinted, date and place read,
+    with a place), the totals, and up to 5 **recommendations** that link to Server setup.
+  - **Indexing:** activity, run history, recent files, duplicates, unreadable files, and the
+    maintenance buttons.
+  - **Library:** where and when, and the place list.
+  - **Server setup:** checks grouped as Speed, Thumbnails, Video playback and Apps, each with
+    what to do and a command to copy. A badge on the tab shows how many need attention.
+- **New checks:**
+  - Speed: HTTPS, HTTP/2 (thumbnails load in parallel), the database (SQLite, MySQL/MariaDB
+    buffer size), PHP-FPM hitting its process limit, OPcache, and the PHP memory limit.
+  - Thumbnails: preview memory, the largest preview size, and Imagick in the web server's PHP.
+  - Apps: Photos and Preview Generator.
+- **Real thumbnail test:** a HEIC photo and a video from the library are turned into thumbnails
+  through Nextcloud's own preview code, in the web server's PHP. This shows problems the command
+  line can't, such as a PHP-FPM that can't read HEIC. **Check again** reruns it.
+
+## 1.19.0-beta.3 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Albums are the Photos app's albums.** NextSync shows the same albums as Nextcloud's Photos
+  app: yours and those shared with you (directly or through a group). Creating, renaming,
+  deleting, adding and removing photos, sharing with people or groups and public links all go
+  through the Photos app's own album API, so both apps always show the same thing. People an
+  album is shared with can add their own photos, as in Photos.
+  - Albums made in NextSync's earlier betas move into the Photos app on upgrade, with their
+    photos, shares and public link (the same link keeps working, in both apps).
+  - Without the Photos app, NextSync keeps its own albums as before.
+- **Timeline** is now at the top of the side bar, followed by the new **Places**: every town and
+  city your photos were taken in, with a cover and count; click one to see its photos (and
+  **On the map**).
+- **Search** at the top of the side bar: suggestions as you type (places, people, things,
+  albums), and Enter shows every photo whose file or folder name, place, person, tag or album
+  matches.
+- **Filters** on the Timeline, Places, Videos, Archive and search: All, Photos, Videos, Live
+  Photos, With a place, No place, Changed, and a year menu.
+- **A fresher look:** brand and search in the side bar, sticky filter bar, larger titles,
+  rounded tiles and cards, places with their name on the picture.
+
+## 1.19.0-beta.2 - 2026-12-11
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Admin page: new "Web app and server" section.** Checks what the web app needs on this
+  server, each with what to do when it's missing:
+  - video conversion: ffmpeg found, its version, how many converted copies are stored
+  - thumbnails for photos, iPhone HEIC photos and videos
+  - the memory cache, Recognize (faces and objects on, people found) and PHP
+- **Video conversion settings on the admin page:** turn it on or off, set the space for converted
+  copies, set ffmpeg's path (or leave it to be found automatically), and delete the stored copies.
+- **Web app use** on the admin page: albums, photos in albums, shared albums, public links, and
+  corrected and archived photos.
+- ffmpeg is now only looked for in the usual places and in `nextsync.ffmpeg`.
+- README: how to use the web app, what it needs, and installing betas.
+
+## 1.19.0-beta.1 - 2026-12-11
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **A NextSync web app** in Nextcloud's top bar, for every user. Everything the app did before
+  stays as it was.
+  - **Photos:** all your photos and videos by date taken, newest first, grouped by day and month,
+    with a year bar down the right edge to jump anywhere. Live Photos show as one item. Also
+    **Videos** and **Archive** views.
+  - **Viewer:** full screen, arrow keys or swipe, click to see full size, details (date, place,
+    size, folder, people), Live Photo playback, download.
+  - **Select** photos (shift-click for a range, or a whole day) to add them to an album, change
+    their date or place, archive, download or delete them.
+  - **Albums:** create, rename, choose the cover, add and remove photos. **Share** an album with
+    people on your Nextcloud (they can look and download) or with a **public link** (no sign-in;
+    the page doesn't show where photos were taken).
+  - **Map:** where your photos were taken, grouped by area; click to zoom in or see the photos.
+    Drawn from the outlines that ship with the app, so no map service is used.
+  - **People and Things:** faces and tags from Nextcloud's Recognize app, if it's installed. Name
+    the people you know.
+  - **Folders:** browse photos the way they're stored.
+  - **Change date and place:** set a date, shift by days, hours and minutes (camera clock off),
+    set a place by clicking a map or typing coordinates, or remove it; undo back to the file's
+    own values. NextSync keeps these corrections itself; files aren't rewritten.
+  - **Archive:** keeps photos out of the timeline without deleting them.
+  - Only each user's own folder, as before: no external storage, group folders or shares.
+- **Smooth video playback is back** (removed in 1.18.0): videos play as a smaller stream
+  (H.264, up to 1080p) in the web app and the phone apps. Needs ffmpeg on the server; turn it off
+  with `occ config:app:set nextsync video_transcode --value=no`, size budget
+  `occ config:app:set nextsync video_cache_gb --value=20`.
+- **Phone apps:** the media feed now sends corrected dates and places, and a new `archived` field.
+  New capabilities `library` and `albums`; new endpoints in docs/API.md (Library, Albums).
+- Video thumbnails come from Nextcloud's previews: turn on its movie previews
+  (`OC\Preview\Movie` in `enabledPreviewProviders`) to see them.
+- New tables `nextsync_edits`, `nextsync_albums`, `nextsync_album_files`, `nextsync_album_shares`.
+  Albums and edits of deleted files are cleaned up daily; a deleted user's albums go with them.
+
 ## 1.18.0 - 2026-12-11
 - **Video conversion removed.** The smaller video streams added in 1.17.0 are gone: phones play
   the original videos, as before 1.17.0. The `video-transcode` capability and the video stream
@@ -16,8 +192,8 @@
   starts once the first few seconds are ready, instead of stuttering through the full-size
   original on slower connections.
   - Needs **ffmpeg** on the server (found in the usual places, or set
-    `occ config:system:set nextsync.ffmpeg --value=/path/to/ffmpeg`; an ffmpeg path already set
-    in `memories.vod.ffmpeg` is used too). Without it, phones play the original as before.
+    `occ config:system:set nextsync.ffmpeg --value=/path/to/ffmpeg`). Without it, phones play the
+    original as before.
   - At most 2 videos are converted at once, at low priority. Copies are reused and kept within
     20 GB by default (`occ config:app:set nextsync video_cache_gb --value=40`), oldest-watched
     removed first, by a daily job.
