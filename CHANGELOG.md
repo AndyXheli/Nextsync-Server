@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.19.0-beta.13 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- App icon: the petals are now separated by thin gaps where they overlap, like the colour logo.
+  Nextcloud's app menu draws icons in one colour, so the grey shades alone didn't show there.
+
 ## 1.19.0-beta.12 - 2026-12-12
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
