@@ -1,14 +1,38 @@
 # NextSync
 
-The Nextcloud server app for the **NextSync** photo backup apps on iOS and Android.
+Your photos and videos in Nextcloud by date, with albums, a map, people and folders, and the
+server app for the **NextSync** photo backup apps on iOS and Android.
 
 It gives every photo and video in your Nextcloud a fingerprint, reads where and when each one was
 taken, and keeps a change feed, so the phones can tell what's already backed up without
 downloading or listing everything.
 
-![NextSync admin page](screenshots/store/1-overview.png)
+> **The web app** (timeline, memories, albums, places, map, people, folders) and the new admin
+> page are in the **1.19.0 beta**: install it from the
+> [releases page](https://github.com/AndyXheli/Nextsync-Server/releases) (marked *Pre-release*).
+> The current release, 1.18.0, is the server side for the phone apps.
+
+![Timeline with memories](screenshots/timeline.png)
+
+| Map | Places | Albums |
+|---|---|---|
+| [![Map](screenshots/thumbs/map.png)](screenshots/map.png) | [![Places](screenshots/thumbs/places.png)](screenshots/places.png) | [![Albums](screenshots/thumbs/albums.png)](screenshots/albums.png) |
 
 ## What it does
+
+**In the browser** (NextSync in Nextcloud's top bar, for every user)
+
+- **Photos:** everything by date taken, grouped by day, with a year bar to jump anywhere; also
+  Videos and Archive.
+- **Memories:** **On this day** a year ago and this month in past years, above the timeline.
+- **Albums:** the same albums as Nextcloud's Photos app; share with people, groups or a link.
+- **Places** and **search**, with filters.
+- **Map:** a full-page map of where photos were taken, with the photos in view a click away.
+- **People and Things:** from Nextcloud's Recognize app, if installed. Name, merge and fix people.
+- **Folders**, and **changing the date or place** of one photo or many (files aren't rewritten).
+- **Smooth video playback:** smaller streams made with ffmpeg on the server.
+
+**For the phone apps**
 
 - **Fingerprints every photo and video** (SHA-1), once, on the server. New uploads are done as they
   arrive and your existing library is caught up in the background.
@@ -23,8 +47,11 @@ downloading or listing everything.
 
 - Each user's files are only ever matched against their own files, never anyone else's.
 - Only users' own folders are included: no external storage, group folders or shares.
-- Nothing about your users or their photos leaves the server. The one download the app can make
-  is the public town list, and only when you click **Update place list**.
+- Photos and their locations never leave the server. The server's one download is the public
+  town list, and only when you click **Update place list**.
+- The web app's map pictures are loaded by each browser from OpenStreetMap (it sees the
+  browser's address and the area shown). Choose your own map server or **Outline only** in
+  Server setup → Map to avoid that.
 
 ## Requirements
 
@@ -32,6 +59,16 @@ downloading or listing everything.
 - PHP 8.1 or newer
 - Background jobs set to **Cron** (Administration settings → Basic settings), so the library keeps
   getting caught up
+
+For the web app (all optional; the admin page's **Web app and server** section checks each one):
+
+- **ffmpeg** for smooth video playback (`sudo apt install ffmpeg`)
+- Nextcloud previews for **HEIC** (iPhone photos) and **videos**: add `OC\Preview\HEIC` and
+  `OC\Preview\Movie` to `enabledPreviewProviders` in `config.php`
+- A memory cache (**APCu**, `memcache.local`) so big libraries load quickly
+- Nextcloud's **Recognize** app for People and Things
+- Nextcloud's **Photos** app (shipped with Nextcloud) for albums; without it NextSync keeps its
+  own albums
 
 ## Install
 
@@ -47,6 +84,10 @@ sudo chown -R www-data:www-data apps/nextsync
 sudo -u www-data php occ app:enable nextsync
 ```
 
+**Beta versions** are on the [releases page](https://github.com/AndyXheli/Nextsync-Server/releases)
+marked *Pre-release* (for example `v1.19.0-beta.14`). Install them by hand the same way. Back up
+the server first: Nextcloud can't go back to an older version.
+
 **To update by hand,** replace the folder and run the upgrade:
 
 ```bash
@@ -56,6 +97,38 @@ sudo tar -xzf ~/nextsync-<version>.tar.gz -C apps/
 sudo chown -R www-data:www-data apps/nextsync
 sudo -u www-data php occ upgrade
 ```
+
+## Using it
+
+Everyone gets **NextSync** in Nextcloud's top bar:
+
+- **Memories:** cards above the timeline — **On this day** (today's date one year ago) and this month
+  in each of the last 3 years. A card opens its photos; years with nothing are left out.
+- **Timeline, Videos, Archive:** newest first, grouped by day; the year bar on the right jumps
+  anywhere. Filter by photos, videos, Live Photos, with or without a place, changed, or year.
+  Click a photo to view it; **i** shows its details.
+- **Places:** every town and city your photos were taken in; click one to see them.
+- **Search** (top of the side bar): file and folder names, places, people, things and albums.
+- **Select** photos (the circle on each one; shift-click for a range, or the circle next to a day)
+  to add them to an album, change their date or place, archive, download or delete them.
+- **Albums** are the Photos app's albums: the same albums in both apps. **Share** with people or
+  groups on this Nextcloud, or create a **public link** (the page doesn't show where photos were
+  taken).
+- **Map:** a full-page street map with your photos grouped into pins; click a pin to zoom in, and
+  up close to open the photo. **Show photos** (with how many are in view) lists the photos in the
+  area beside the map; your browser remembers whether it's open. The map follows Nextcloud's
+  light or dark theme. Map pictures come from OpenStreetMap unless the admin picks their own map
+  server or the outline map (Server setup → Map).
+- **Side bar:** the arrow next to NextSync shrinks it to icons; hover an icon for its name.
+- **People** and **Things** (with Recognize): name people, merge people who are the same, choose
+  each person's face photo, and take a person out of photos they're not in. **Folders**.
+
+| Map with its photo list | Photo viewer |
+|---|---|
+| [![Map with photos](screenshots/thumbs/map-photos.png)](screenshots/map-photos.png) | [![Viewer](screenshots/thumbs/viewer.png)](screenshots/viewer.png) |
+
+Changed dates and places are kept by NextSync, not written into the files, and the phone apps get
+them too.
 
 ## First run
 
@@ -92,35 +165,26 @@ would be processed without changing anything.
 
 ## Admin page
 
-**Administration settings → NextSync.** Only admins can see it.
+**Administration settings → NextSync.** Only admins can see it. It has five tabs:
 
-The top of the page shows what's running right now, with progress, and the totals: photos, videos,
-data, files waiting, duplicates and files that couldn't be read. **Hash now** runs the work in your
-browser until it's done.
+- **Overview:** what's running right now, how far indexing is (fingerprinted, date and place
+  read, with a place), the totals, and **recommendations** for this server. **Hash now** runs the
+  work in your browser until it's done.
+- **Indexing:** when cron and the background job last ran, the run history, recent files,
+  duplicates and unreadable files. **Retry unreadable files** and **Check everything** (re-read
+  every file and fix any wrong fingerprint; it keeps going in the background) are here.
+- **Library:** where photos were taken, how many have a location and a date, photos by year, the
+  top places, and **Update place list** (downloads the public town list and rebuilds it here).
+- **Users:** every account in a list you can search, filter, sort and export as CSV. Click a user
+  for their profile, backup readiness, photos, locations, duplicates, storage and last login.
+- **Server setup:** checks for speed (HTTPS, HTTP/2, database, PHP-FPM, OPcache, memory cache,
+  cron), thumbnails (HEIC and video are tested with real files through Nextcloud's previews),
+  video playback and apps (Photos, Recognize, Preview Generator), each with what to do. Also the
+  **video conversion** settings and how the web app is used.
 
-**Where and when** maps where photos were taken and shows how many have a location and a date,
-photos by year, and the top places.
-
-![Where and when](screenshots/where-and-when.png)
-
-**Users** lists every account in a compact list you can search (name, email, group or
-organisation), filter (Needs attention, Ready, Indexing, Phone waiting, Never signed in,
-Disabled), sort by any column and page through. Click a user to see their profile, groups,
-backup readiness, photos, locations, duplicates, unreadable files, storage and last login.
-**Export CSV** downloads the list as shown.
-
-![Users](screenshots/per-user.png)
-
-**Activity** shows when cron and the background job last ran, and the last runs.
-
-**Maintenance:**
-
-- **Retry unreadable files:** try the files that failed again.
-- **Check everything:** re-read every file and fix any wrong fingerprint. It keeps going in the
-  background if you leave the page.
-- **Update place list:** download the latest public town list and rebuild it on the server.
-
-![Maintenance](screenshots/maintenance.png)
+| Library | Users | Server setup |
+|---|---|---|
+| [![Library](screenshots/thumbs/admin-library.png)](screenshots/admin-library.png) | [![Users](screenshots/thumbs/admin-users.png)](screenshots/admin-users.png) | [![Server setup](screenshots/thumbs/admin-setup.png)](screenshots/admin-setup.png) |
 
 ## Troubleshooting
 
@@ -155,13 +219,22 @@ its permissions, then click **Retry unreadable files**.
 `occ nextsync:status --location` breaks it down: usually screenshots, saved images and photos
 taken with location turned off. It prints a sample you can check with `exiftool`.
 
+**The browser tab still shows the old NextSync icon.**
+Nextcloud keeps a copy of each app's tab icon. Make it rebuild them, then reload:
+
+```bash
+CB=$(sudo -u www-data php occ config:app:get theming cachebuster)
+sudo -u www-data php occ config:app:set theming cachebuster --value=$((CB+1))
+```
+
 **Nothing happens in the background.**
 Check that background jobs use **Cron** and that the system cron runs `cron.php` every 5 minutes.
 The admin page's **Activity** section shows when cron and the job last ran.
 
 ## For developers
 
-- [Phone API](docs/API.md): capability, bulk check, index progress and the media feed.
+- [API](docs/API.md): capability, bulk check, index progress, the media feed, the library and
+  albums.
 - [Releasing](docs/RELEASING.md): building, signing and publishing to the App Store.
 - `scripts/build-zip.sh` builds `build/nextsync-<version>.tar.gz` (and a `.zip`), after checking
   every PHP and JS file for syntax errors.
@@ -172,3 +245,7 @@ AGPL-3.0-or-later (see [LICENSE](LICENSE)).
 
 Place names: [GeoNames](https://www.geonames.org), CC BY 4.0 (see [data/README.md](data/README.md)).
 Map outlines: [Natural Earth](https://www.naturalearthdata.com), public domain.
+Map: [Leaflet](https://leafletjs.com), BSD-2-Clause (see [js/vendor/leaflet.LICENSE](js/vendor/leaflet.LICENSE)); map data
+© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors when OpenStreetMap is used.
+Video streaming in the browser: [hls.js](https://github.com/video-dev/hls.js), Apache-2.0
+(see [js/vendor/hls.LICENSE](js/vendor/hls.LICENSE)).

@@ -48,9 +48,12 @@ Place names: [GeoNames](https://www.geonames.org), CC BY 4.0.
     <website>https://github.com/AndyXheli/Nextsync-Server</website>
     <bugs>https://github.com/AndyXheli/Nextsync-Server/issues</bugs>
     <repository type="git">https://github.com/AndyXheli/Nextsync-Server.git</repository>
-    <screenshot small-thumbnail="https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/store/1-overview-thumb.png">https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/store/1-overview.png</screenshot>
-    <screenshot small-thumbnail="https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/store/2-where-and-when-thumb.png">https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/store/2-where-and-when.png</screenshot>
-    <screenshot small-thumbnail="https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/store/3-per-user-thumb.png">https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/store/3-per-user.png</screenshot>
+    <screenshot small-thumbnail="https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/thumbs/timeline.png">https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/timeline.png</screenshot>
+    <screenshot small-thumbnail="https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/thumbs/map.png">https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/map.png</screenshot>
+    <screenshot small-thumbnail="https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/thumbs/places.png">https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/places.png</screenshot>
+    <screenshot small-thumbnail="https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/thumbs/albums.png">https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/albums.png</screenshot>
+    <screenshot small-thumbnail="https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/thumbs/admin-library.png">https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/admin-library.png</screenshot>
+    <screenshot small-thumbnail="https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/thumbs/admin-users.png">https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/admin-users.png</screenshot>
     <dependencies>
         <php min-version="8.1"/>
         <nextcloud min-version="34" max-version="35"/>
