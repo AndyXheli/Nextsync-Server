@@ -97,15 +97,34 @@ class SetupService {
     }
 
     private function usage(): array {
-        $qb = $this->db->getQueryBuilder();
-        $qb->select($qb->func()->count('*', 'n'))->from(AlbumService::ALBUMS)->where($qb->expr()->isNotNull('link_token'));
-        $links = (int)$qb->executeQuery()->fetchOne();
-        $qb = $this->db->getQueryBuilder();
-        $qb->select($qb->func()->count($qb->createFunction('DISTINCT album_id'), 'n'))->from(AlbumService::SHARES);
-        $sharedAlbums = (int)$qb->executeQuery()->fetchOne();
-        $qb = $this->db->getQueryBuilder();
-        $qb->select($qb->func()->count($qb->createFunction('DISTINCT user_id'), 'n'))->from(AlbumService::ALBUMS);
-        $albumUsers = (int)$qb->executeQuery()->fetchOne();
+        $photos = $this->db->tableExists('photos_albums') && $this->db->tableExists('photos_albums_collabs');
+        if ($photos) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select($qb->func()->count($qb->createFunction('DISTINCT album_id'), 'n'))->from('photos_albums_collabs')
+                ->where($qb->expr()->in('collaborator_type', $qb->createNamedParameter([0, 1], IQueryBuilder::PARAM_INT_ARRAY)));
+            $sharedAlbums = (int)$qb->executeQuery()->fetchOne();
+            $qb = $this->db->getQueryBuilder();
+            $qb->select($qb->func()->count('*', 'n'))->from('photos_albums_collabs')
+                ->where($qb->expr()->eq('collaborator_type', $qb->createNamedParameter(3, IQueryBuilder::PARAM_INT)));
+            $links = (int)$qb->executeQuery()->fetchOne();
+            $qb = $this->db->getQueryBuilder();
+            $qb->select($qb->func()->count($qb->createFunction('DISTINCT ' . $qb->getColumnName('user')), 'n'))->from('photos_albums');
+            $albumUsers = (int)$qb->executeQuery()->fetchOne();
+            $albums = $this->count('photos_albums');
+            $albumPhotos = $this->count('photos_albums_files');
+        } else {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select($qb->func()->count('*', 'n'))->from(AlbumService::ALBUMS)->where($qb->expr()->isNotNull('link_token'));
+            $links = (int)$qb->executeQuery()->fetchOne();
+            $qb = $this->db->getQueryBuilder();
+            $qb->select($qb->func()->count($qb->createFunction('DISTINCT album_id'), 'n'))->from(AlbumService::SHARES);
+            $sharedAlbums = (int)$qb->executeQuery()->fetchOne();
+            $qb = $this->db->getQueryBuilder();
+            $qb->select($qb->func()->count($qb->createFunction('DISTINCT user_id'), 'n'))->from(AlbumService::ALBUMS);
+            $albumUsers = (int)$qb->executeQuery()->fetchOne();
+            $albums = $this->count(AlbumService::ALBUMS);
+            $albumPhotos = $this->count(AlbumService::FILES);
+        }
         $edits = $this->db->getQueryBuilder();
         $edits->select($edits->func()->count('*', 'n'))->from(LibraryService::EDITS)
             ->where($edits->expr()->orX($edits->expr()->isNotNull('taken'), $edits->expr()->isNotNull('lat'), $edits->expr()->eq('no_location', $edits->createNamedParameter(1, IQueryBuilder::PARAM_INT))));
@@ -113,8 +132,9 @@ class SetupService {
         $archived->select($archived->func()->count('*', 'n'))->from(LibraryService::EDITS)
             ->where($archived->expr()->eq('archived', $archived->createNamedParameter(1, IQueryBuilder::PARAM_INT)));
         return [
-            'albums' => $this->count(AlbumService::ALBUMS),
-            'albumPhotos' => $this->count(AlbumService::FILES),
+            'albumsFrom' => $photos ? 'photos' : 'nextsync',
+            'albums' => $albums,
+            'albumPhotos' => $albumPhotos,
             'albumUsers' => $albumUsers,
             'sharedAlbums' => $sharedAlbums,
             'publicLinks' => $links,

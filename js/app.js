@@ -52,7 +52,7 @@
         return e;
     }
     const ICONS = {
-        timeline: 'M3 5h18v2H3zm0 6h18v2H3zm0 6h12v2H3z',
+        timeline: 'M4 4h7v7H4zm2 2v3h3V6zm7-2h7v7h-7zm2 2v3h3V6zM4 13h7v7H4zm2 2v3h3v-3zm7-2h7v7h-7zm2 2v3h3v-3z',
         photos: 'M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm2 0v9.6l3.3-3.3a1 1 0 0 1 1.4 0L14 14.6l1.3-1.3a1 1 0 0 1 1.4 0L18 14.6V5zm9 3.5a1.5 1.5 0 1 0 3 0 1.5 1.5 0 0 0-3 0z',
         album: 'M5 3h11a2 2 0 0 1 2 2v1h1a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-1H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm3 5v11h11V8zm-3-3v11h1V8a2 2 0 0 1 2-2h8V5z',
         map: 'M9 3 3 5.5v15.3l6-2.5 6 2.5 6-2.5V3l-6 2.5zm0 2.2 6 2.5v11.1l-6-2.5zM5 6.8l2-.8v11.1l-2 .8zm12 .2 2-.8v11.1l-2 .8z',
@@ -81,6 +81,7 @@
         files: 'M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 2v16h12V9h-5V4z',
         minus: 'M5 11h14v2H5z',
         menu: 'M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z',
+        search: 'M10 3a7 7 0 0 1 5.6 11.2l5.1 5.1-1.4 1.4-5.1-5.1A7 7 0 1 1 10 3zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10z',
     };
     function icon(name, size) {
         const s = size || 20;
@@ -371,20 +372,27 @@
     /** A view of photos: days() for the layout, page(offset) for the items. */
     function serverSource(view, extra) {
         const ctx = extra || {};
-        return {
+        const src = {
             key: view,
             ctx,
+            /** Narrowing set by the toolbar: filter words, and a date range (Unix seconds). */
+            params: { filter: '', from: 0, to: 0 },
+            q() {
+                const p = src.params;
+                return (p.filter ? '&filter=' + encodeURIComponent(p.filter) : '') + (p.from ? '&from=' + p.from : '') + (p.to ? '&to=' + p.to : '');
+            },
             async days() {
-                return ocs('photos/days?view=' + encodeURIComponent(view) + '&tz=' + encodeURIComponent(TZ));
+                return ocs('photos/days?view=' + encodeURIComponent(view) + '&tz=' + encodeURIComponent(TZ) + src.q());
             },
             async page(offset, limit) {
-                const r = await ocs('photos?view=' + encodeURIComponent(view) + '&offset=' + offset + '&limit=' + limit);
+                const r = await ocs('photos?view=' + encodeURIComponent(view) + '&offset=' + offset + '&limit=' + limit + src.q());
                 for (const it of r.items) {
                     it._album = ctx.album || null;
                 }
                 return r;
             },
         };
+        return src;
     }
     function publicSource() {
         return {
@@ -416,22 +424,33 @@
     app.append(mainWrap);
 
     const NAV = [
-        ['timeline', T('Photos'), 'photos', '#/'],
-        ['videos', T('Videos'), 'video', '#/videos'],
+        ['timeline', T('Timeline'), 'timeline', '#/'],
+        ['places', T('Places'), 'pin', '#/places'],
         ['albums', T('Albums'), 'album', '#/albums'],
         ['people', T('People'), 'people', '#/people'],
         ['tags', T('Things'), 'tag', '#/tags'],
+        '-',
         ['map', T('Map'), 'map', '#/map'],
         ['folders', T('Folders'), 'folder', '#/folders'],
+        ['videos', T('Videos'), 'video', '#/videos'],
         ['archive', T('Archive'), 'archive', '#/archive'],
     ];
+    const navSearch = PUBLIC ? null : searchBox();
+    const navList = el('ul', { class: 'nsa-nav__list' });
+    if (!PUBLIC) {
+        nav.append(el('div', { class: 'nsa-nav__brand' }, el('img', { class: 'nsa-nav__logo', alt: '', src: window.OC ? window.OC.imagePath('nextsync', 'logo') : '' }), el('strong', { text: 'NextSync' })), navSearch, navList);
+    }
     function renderNav(active) {
-        nav.replaceChildren(el('ul', {}, NAV.map(([key, label, ic, href]) => {
+        navList.replaceChildren(...NAV.map((x) => {
+            if (x === '-') {
+                return el('li', { class: 'nsa-nav__sep', role: 'separator' });
+            }
+            const [key, label, ic, href] = x;
             if (key === 'people' && !cfg.people) {
                 return null;
             }
             return el('li', {}, el('a', { href, class: 'nsa-nav__item' + (key === active ? ' is-active' : ''), 'aria-current': key === active ? 'page' : null }, icon(ic, 20), el('span', { text: label })));
-        })));
+        }).filter(Boolean));
     }
 
     function clearView() {
@@ -838,6 +857,7 @@
             ro.disconnect();
         });
 
+        let emptyNode = null;
         g.load = async function () {
             const d = await source.days();
             g.total = d.total;
@@ -851,11 +871,17 @@
                 offset += count;
             }
             g.pages.clear();
+            if (emptyNode) {
+                emptyNode.remove();
+                emptyNode = null;
+            }
             if (g.total === 0) {
                 canvas.style.height = '0px';
                 scrub.hidden = true;
-                if (o.onEmpty) {
-                    wrap.replaceChildren(o.onEmpty());
+                const make = g.filtered && g.filtered() ? () => emptyState('photos', T('Nothing matches'), T('Try another filter or year.')) : o.onEmpty;
+                if (make) {
+                    emptyNode = make();
+                    wrap.append(emptyNode);
                 }
                 return;
             }
@@ -912,11 +938,11 @@
             await grid.reload();
         };
         const actions = [];
-        if (ctx.albumOwner) {
+        if (ctx.albumObj && (ctx.albumOwner || Albums.isPhotos(ctx.albumObj()))) {
             actions.push(button(T('Remove from album'), 'minus', async () => {
                 try {
-                    await ocs(`albums/${ctx.album}/files/remove`, 'POST', { fileIds: ids() });
-                    await done(T('Removed from the album'));
+                    const n = await Albums.remove(ctx.albumObj(), items());
+                    await done(N('Removed %n item from the album', 'Removed %n items from the album', n));
                     ctx.onChange && ctx.onChange();
                 } catch (e) {
                     fail(e);
@@ -925,7 +951,7 @@
         }
         if (ctx.own !== false) {
             actions.push(
-                button(T('Add to album'), 'album', () => addToAlbumDialog(ids(), () => grid.clearSelection())),
+                button(T('Add to album'), 'album', () => addToAlbumDialog(items(), () => grid.clearSelection())),
                 button(T('Change date'), 'calendar', () => editDateDialog(items(), () => done(T('Dates changed')))),
                 button(T('Change place'), 'pin', () => editLocationDialog(items(), () => done(T('Places changed')))),
                 ctx.archive
@@ -1017,45 +1043,216 @@
         return close;
     }
 
-    async function loadAlbums(force) {
-        if (!state.albums || force) {
-            state.albums = await ocs('albums');
+    // ------------------------------------------------------------------ albums
+    // Albums are the Photos app's albums (id "p<n>"): read through NextSync's API, changed through
+    // the Photos app's own WebDAV album API, so both apps always show the same albums. On servers
+    // without the Photos app, NextSync keeps its own albums (numeric ids) and changes them itself.
+
+    function davRoot() {
+        return window.OC ? window.OC.linkToRemote('dav') : '/remote.php/dav';
+    }
+    async function dav(method, path, headers, body) {
+        return fetch(davRoot() + path, {
+            method,
+            headers: Object.assign({ requesttoken: token() }, headers || {}),
+            body,
+            credentials: 'same-origin',
+        });
+    }
+    const enc = (s) => encodeURIComponent(s);
+    /** Full URL for a WebDAV Destination header. */
+    function absDav(path) {
+        return new URL(davRoot() + path, window.location.href).href;
+    }
+    const Albums = {
+        isPhotos: (a) => a.source === 'photos',
+        davPath(a) {
+            return a.owner === cfg.user
+                ? `/photos/${enc(cfg.user)}/albums/${enc(a.name)}`
+                : `/photos/${enc(cfg.user)}/sharedalbums/${enc(a.name + ' (' + a.owner + ')')}`;
+        },
+        async list(force) {
+            if (!state.albums || force) {
+                state.albums = await ocs('albums');
+            }
+            return state.albums;
+        },
+        async create(name) {
+            name = name.trim();
+            if (!name) {
+                throw new Error(T('Enter a name'));
+            }
+            if (cfg.photosAlbums) {
+                if (/[/\\]/.test(name)) {
+                    throw new Error(T('Album names can\'t contain / or \\'));
+                }
+                const r = await dav('MKCOL', `/photos/${enc(cfg.user)}/albums/${enc(name)}`);
+                if (r.status === 405) {
+                    throw new Error(T('You already have an album called "{album}"', { album: name }));
+                }
+                if (!r.ok) {
+                    throw new Error(T('Could not create the album ({status})', { status: r.status }));
+                }
+                const list = await Albums.list(true);
+                return list.own.find((x) => x.source === 'photos' && x.name === name);
+            }
+            const a = await ocs('albums', 'POST', { name });
+            state.albums = null;
+            return a;
+        },
+        /** Add your own photos. Returns how many are in the album now that weren't before. */
+        async add(album, items) {
+            const own = items.filter((i) => isOwn(i) && i.path);
+            if (!Albums.isPhotos(album)) {
+                const r = await ocs(`albums/${album.id}/files`, 'POST', { fileIds: own.map((i) => i.fileId) });
+                return r.added;
+            }
+            let added = 0;
+            let failed = 0;
+            const base = Albums.davPath(album);
+            await runLimited(own, 6, async (it) => {
+                const r = await dav('COPY', `/files/${enc(cfg.user)}/` + it.path.split('/').map(enc).join('/'), {
+                    Destination: absDav(base + '/' + enc(it.name)),
+                });
+                if (r.status === 201 || r.status === 204) {
+                    added++;
+                } else if (r.status !== 409) {
+                    failed++;
+                }
+            });
+            if (failed) {
+                toast(N('%n item could not be added', '%n items could not be added', failed), true);
+            }
+            return added;
+        },
+        async remove(album, items) {
+            if (!Albums.isPhotos(album)) {
+                const r = await ocs(`albums/${album.id}/files/remove`, 'POST', { fileIds: items.map((i) => i.fileId) });
+                return r.removed;
+            }
+            let removed = 0;
+            let refused = 0;
+            const base = Albums.davPath(album);
+            await runLimited(items, 6, async (it) => {
+                const r = await dav('DELETE', base + '/' + enc(it.fileId + '-' + it.name));
+                if (r.ok || r.status === 204) {
+                    removed++;
+                } else {
+                    refused++;
+                }
+            });
+            if (refused) {
+                toast(N('%n item could not be removed (only the album\'s owner can remove photos others added)', '%n items could not be removed (only the album\'s owner can remove photos others added)', refused), true);
+            }
+            return removed;
+        },
+        async rename(album, name) {
+            name = name.trim();
+            if (!Albums.isPhotos(album)) {
+                return ocs('albums/' + album.id, 'PUT', { name });
+            }
+            const r = await dav('MOVE', Albums.davPath(album), { Destination: absDav(`/photos/${enc(cfg.user)}/albums/${enc(name)}`) });
+            if (!r.ok) {
+                throw new Error(r.status === 412 || r.status === 409 ? T('You already have an album called "{album}"', { album: name }) : T('Could not rename the album ({status})', { status: r.status }));
+            }
+            return ocs('albums/' + album.id);
+        },
+        /** Your album: delete it (the photos stay). Shared with you: leave it. */
+        async destroy(album) {
+            if (!Albums.isPhotos(album)) {
+                return ocs('albums/' + album.id, 'DELETE');
+            }
+            const r = await dav('DELETE', Albums.davPath(album));
+            if (!r.ok) {
+                throw new Error(T('Could not delete the album ({status})', { status: r.status }));
+            }
+        },
+        /** Photos albums: people/groups ({user, type}) and whether there's a public link. */
+        async share(album, people, link) {
+            if (!Albums.isPhotos(album)) {
+                let a = await ocs(`albums/${album.id}/shares`, 'PUT', { users: people.map((p) => p.user) });
+                if (link && !a.link) {
+                    a = await ocs(`albums/${album.id}/link`, 'POST');
+                } else if (!link && a.link) {
+                    a = await ocs(`albums/${album.id}/link`, 'DELETE');
+                }
+                return a;
+            }
+            const list = people.map((p) => ({ id: p.user, type: p.type || 0 }));
+            if (link) {
+                list.push({ id: album.link || '', type: 3 });
+            }
+            const body = '<?xml version="1.0"?><d:propertyupdate xmlns:d="DAV:" xmlns:nc="http://nextcloud.org/ns"><d:set><d:prop><nc:collaborators>'
+                + JSON.stringify(list).replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</nc:collaborators></d:prop></d:set></d:propertyupdate>';
+            const r = await dav('PROPPATCH', Albums.davPath(album), { 'Content-Type': 'application/xml; charset=utf-8' }, body);
+            if (!r.ok) {
+                throw new Error(T('Could not change sharing ({status})', { status: r.status }));
+            }
+            return ocs('albums/' + album.id);
+        },
+    };
+    async function runLimited(list, n, fn) {
+        let i = 0;
+        const worker = async () => {
+            while (i < list.length) {
+                const x = list[i++];
+                try {
+                    await fn(x);
+                } catch (e) {
+                    console.error(e);
+                }
+            }
+        };
+        await Promise.all(Array.from({ length: Math.min(n, list.length) }, worker));
+    }
+    function albumCover(a, size) {
+        if (!a.cover) {
+            return null;
         }
-        return state.albums;
+        return previewUrl({ fileId: a.cover, etag: '', owner: a.owner === cfg.user ? cfg.user : a.owner, _album: a.id }, size, true);
     }
 
-    async function addToAlbumDialog(fileIds, after) {
+    async function addToAlbumDialog(items, after) {
         let albums;
         try {
-            albums = await loadAlbums(true);
+            albums = await Albums.list(true);
         } catch (e) {
             return fail(e);
         }
+        items = items.filter((i) => isOwn(i));
         const name = el('input', { type: 'text', class: 'nsa-input', placeholder: T('New album name'), maxlength: '255' });
         let close;
-        const add = async (albumId, albumName) => {
+        const add = async (album) => {
             try {
-                const r = await ocs(`albums/${albumId}/files`, 'POST', { fileIds });
+                const n = await Albums.add(album, items);
                 close();
-                toast(N('Added %n item to {album}', 'Added %n items to {album}', r.added, { album: albumName }));
+                toast(N('Added %n item to {album}', 'Added %n items to {album}', n, { album: album.name }));
                 state.albums = null;
                 after && after();
             } catch (e) {
                 fail(e);
             }
         };
-        const list = el('ul', { class: 'nsa-pick' }, albums.own.map((a) => el('li', {}, el('button', { type: 'button', class: 'nsa-pick__item', onclick: () => add(a.id, a.name) },
-            el('span', { class: 'nsa-pick__cover', style: a.cover ? { backgroundImage: `url(${previewUrl({ fileId: a.cover, etag: '', owner: cfg.user }, 128, true)})` } : {} }),
-            el('span', { class: 'nsa-pick__text' }, el('strong', { text: a.name }), el('small', { text: N('%n item', '%n items', a.count) }))))));
+        const targets = albums.own.concat(albums.shared.filter((a) => Albums.isPhotos(a)));
+        const filter = el('input', { type: 'search', class: 'nsa-input', placeholder: T('Find an album'), 'aria-label': T('Find an album') });
+        const list = el('ul', { class: 'nsa-pick' });
+        const draw = () => {
+            const q = filter.value.trim().toLocaleLowerCase();
+            list.replaceChildren(...targets.filter((a) => !q || a.name.toLocaleLowerCase().includes(q)).map((a) => el('li', {}, el('button', { type: 'button', class: 'nsa-pick__item', onclick: () => add(a) },
+                el('span', { class: 'nsa-pick__cover', style: a.cover ? { backgroundImage: `url(${albumCover(a, 128)})` } : {} }),
+                el('span', { class: 'nsa-pick__text' }, el('strong', { text: a.name }), el('small', { text: [N('%n item', '%n items', a.count), a.owner !== cfg.user ? T('from {name}', { name: a.ownerName }) : null].filter(Boolean).join(' · ') }))))));
+        };
+        filter.addEventListener('input', draw);
+        draw();
         const create = el('form', { class: 'nsa-row', onsubmit: async (e) => {
             e.preventDefault();
-            if (!name.value.trim()) {
-                return;
-            }
             try {
-                const a = await ocs('albums', 'POST', { name: name.value, fileIds });
+                const a = await Albums.create(name.value);
+                if (a) {
+                    await Albums.add(a, items);
+                }
                 close();
-                toast(T('Album "{album}" created', { album: a.name }));
+                toast(T('Album "{album}" created', { album: name.value.trim() }));
                 state.albums = null;
                 after && after();
             } catch (err) {
@@ -1063,7 +1260,12 @@
             }
         } }, name, button(T('Create'), 'plus', null, { primary: true }));
         create.querySelector('button').type = 'submit';
-        close = dialog(N('Add %n item to an album', 'Add %n items to an album', fileIds.length), [create, albums.own.length ? list : el('p', { class: 'nsa-muted', text: T('You have no albums yet.') })]);
+        close = dialog(N('Add %n item to an album', 'Add %n items to an album', items.length), [
+            create,
+            targets.length > 6 ? filter : null,
+            targets.length ? list : el('p', { class: 'nsa-muted', text: T('You have no albums yet.') }),
+            cfg.photosAlbums ? el('p', { class: 'nsa-note', text: T('Albums are shared with the Photos app: changes show up in both.') }) : null,
+        ].filter(Boolean));
     }
 
     function editDateDialog(items, after) {
@@ -1206,30 +1408,40 @@
     }
 
     async function shareDialog(album, after) {
-        let shares = (album.shares || []).slice();
+        let people = (album.shares || []).map((p) => ({ user: p.user, type: p.type || 0, name: p.name }));
+        let busy = false;
         const list = el('ul', { class: 'nsa-shares' });
         const linkBox = el('div', { class: 'nsa-linkbox' });
-        const search = el('input', { type: 'search', class: 'nsa-input', placeholder: T('Name or user ID'), autocomplete: 'off', 'aria-label': T('Share with') });
+        const search = el('input', { type: 'search', class: 'nsa-input', placeholder: Albums.isPhotos(album) ? T('Name, user ID or group') : T('Name or user ID'), autocomplete: 'off', 'aria-label': T('Share with') });
         const results = el('ul', { class: 'nsa-results', role: 'listbox' });
-        const save = async () => {
+        const save = async (link) => {
+            if (busy) {
+                return;
+            }
+            busy = true;
             try {
-                album = await ocs(`albums/${album.id}/shares`, 'PUT', { users: shares.map((s) => s.user) });
-                shares = album.shares || [];
+                album = await Albums.share(album, people, link === undefined ? !!album.link : link);
+                people = (album.shares || []).map((p) => ({ user: p.user, type: p.type || 0, name: p.name }));
                 drawShares();
+                drawLink();
                 after && after(album);
             } catch (e) {
                 fail(e);
             }
+            busy = false;
         };
+        const avatar = (p) => p.type === 1
+            ? el('span', { class: 'nsa-avatar nsa-avatar--group' }, icon('people', 18))
+            : el('span', { class: 'nsa-avatar', style: { backgroundImage: `url(${url('/avatar/' + encodeURIComponent(p.user) + '/64')})` } });
         const drawShares = () => {
-            list.replaceChildren(...shares.map((s) => el('li', {},
-                el('span', { class: 'nsa-avatar', style: { backgroundImage: `url(${url('/avatar/' + encodeURIComponent(s.user) + '/64')})` } }),
-                el('span', { class: 'nsa-shares__name', text: s.name }),
-                button(T('Stop sharing with {name}', { name: s.name }), 'close', () => {
-                    shares = shares.filter((x) => x.user !== s.user);
+            list.replaceChildren(...people.map((p) => el('li', {},
+                avatar(p),
+                el('span', { class: 'nsa-shares__name' }, p.name, p.type === 1 ? el('small', { class: 'nsa-muted', text: ' · ' + T('group') }) : null),
+                button(T('Stop sharing with {name}', { name: p.name }), 'close', () => {
+                    people = people.filter((x) => !(x.user === p.user && x.type === p.type));
                     save();
                 }, { iconOnly: true }))));
-            if (shares.length === 0) {
+            if (people.length === 0) {
                 list.append(el('li', { class: 'nsa-muted', text: T('Not shared with anyone yet.') }));
             }
         };
@@ -1247,26 +1459,10 @@
                                 input.select();
                             }
                         }),
-                        button(T('Remove link'), 'trash', async () => {
-                            try {
-                                album = await ocs(`albums/${album.id}/link`, 'DELETE');
-                                drawLink();
-                                after && after(album);
-                            } catch (e) {
-                                fail(e);
-                            }
-                        }, { iconOnly: true })),
-                    el('p', { class: 'nsa-note', text: T('Anyone with the link can see and download the photos in this album, without signing in. The page doesn\'t show where they were taken.') }));
+                        button(T('Remove link'), 'trash', () => save(false), { iconOnly: true })),
+                    el('p', { class: 'nsa-note', text: T('Anyone with the link can see and download the photos in this album, without signing in. The page doesn\'t show where they were taken.') + (Albums.isPhotos(album) ? ' ' + T('The same link works in the Photos app.') : '') }));
             } else {
-                linkBox.replaceChildren(button(T('Create public link'), 'link', async () => {
-                    try {
-                        album = await ocs(`albums/${album.id}/link`, 'POST');
-                        drawLink();
-                        after && after(album);
-                    } catch (e) {
-                        fail(e);
-                    }
-                }));
+                linkBox.replaceChildren(button(T('Create public link'), 'link', () => save(true)));
             }
         };
         let timer = 0;
@@ -1280,18 +1476,20 @@
             timer = setTimeout(async () => {
                 try {
                     const base = window.OC ? window.OC.linkToOCS('core/autocomplete', 2) : '/ocs/v2.php/core/autocomplete/';
-                    const r = await fetch(base + 'get?format=json&search=' + encodeURIComponent(q) + '&itemType=%20&itemId=%20&shareTypes[]=0&limit=8', {
+                    const types = Albums.isPhotos(album) ? '&shareTypes[]=0&shareTypes[]=1' : '&shareTypes[]=0';
+                    const r = await fetch(base + 'get?format=json&search=' + encodeURIComponent(q) + '&itemType=%20&itemId=%20' + types + '&limit=8', {
                         headers: { 'OCS-APIRequest': 'true', Accept: 'application/json', requesttoken: token() }, credentials: 'same-origin',
                     });
                     const d = await r.json();
-                    const users = (d.ocs.data || []).filter((u) => u.id !== cfg.user && !shares.some((s) => s.user === u.id));
-                    results.replaceChildren(...users.map((u) => el('li', {}, el('button', { type: 'button', role: 'option', class: 'nsa-results__item', onclick: () => {
-                        shares.push({ user: u.id, name: u.label });
+                    const found = (d.ocs.data || []).map((u) => ({ user: u.id, type: u.source === 'groups' ? 1 : 0, name: u.label }))
+                        .filter((u) => !(u.type === 0 && u.user === cfg.user) && !people.some((p) => p.user === u.user && p.type === u.type));
+                    results.replaceChildren(...found.map((u) => el('li', {}, el('button', { type: 'button', role: 'option', class: 'nsa-results__item', onclick: () => {
+                        people.push(u);
                         results.replaceChildren();
                         search.value = '';
                         save();
-                    } }, el('span', { class: 'nsa-avatar', style: { backgroundImage: `url(${url('/avatar/' + encodeURIComponent(u.id) + '/64')})` } }), el('span', { text: u.label }), u.label !== u.id ? el('small', { class: 'nsa-muted', text: u.id }) : null))));
-                    if (users.length === 0) {
+                    } }, avatar(u), el('span', { text: u.name }), el('small', { class: 'nsa-muted', text: u.type === 1 ? T('group') : (u.name !== u.user ? u.user : '') })))));
+                    if (found.length === 0) {
                         results.replaceChildren(el('li', { class: 'nsa-muted', text: T('No one found') }));
                     }
                 } catch (e) {
@@ -1303,7 +1501,7 @@
         drawLink();
         dialog(T('Share "{album}"', { album: album.name }), [
             el('h4', { class: 'nsa-dialog__sub', text: T('People on this Nextcloud') }),
-            el('p', { class: 'nsa-muted', text: T('They can see the album and download its photos. They can\'t change it.') }),
+            el('p', { class: 'nsa-muted', text: Albums.isPhotos(album) ? T('They see it under Shared albums here and in the Photos app, and can add their own photos.') : T('They can see the album and download its photos. They can\'t change it.') }),
             search, results, list,
             el('h4', { class: 'nsa-dialog__sub', text: T('Public link') }),
             linkBox,
@@ -1610,8 +1808,8 @@
                 panel.push(el('div', { class: 'nsa-info__actions' },
                     button(T('Change date'), 'calendar', () => editDateDialog([it], refresh)),
                     button(T('Change place'), 'pin', () => editLocationDialog([it], refresh)),
-                    button(T('Add to album'), 'album', () => addToAlbumDialog([it.fileId])),
-                    grid.source.ctx.albumOwner ? button(T('Use as album cover'), 'star', async () => {
+                    button(T('Add to album'), 'album', () => addToAlbumDialog([it])),
+                    grid.source.ctx.albumOwner && grid.source.ctx.albumObj && !Albums.isPhotos(grid.source.ctx.albumObj()) ? button(T('Use as album cover'), 'star', async () => {
                         try {
                             await ocs(`albums/${grid.source.ctx.album}`, 'PUT', { cover: it.fileId });
                             toast(T('Cover changed'));
@@ -1874,46 +2072,217 @@
 
     // ------------------------------------------------------------------ views
 
-    async function timelineView(view, title, emptyIcon, emptyTitle, emptyText) {
-        const src = serverSource(view);
-        const grid = PhotoGrid(src, { onEmpty: () => emptyState(emptyIcon, emptyTitle, emptyText) });
-        const bar = selectionBar(grid, { archive: view === 'archive' });
-        const head = header(title, null);
-        main.append(bar, head, grid.el);
+    /** Filter chips and a year menu for a photo grid. */
+    const FILTERS = [
+        ['', T('All')],
+        ['photos', T('Photos')],
+        ['videos', T('Videos')],
+        ['live', T('Live Photos')],
+        ['located', T('With a place')],
+        ['unlocated', T('No place')],
+        ['edited', T('Changed')],
+    ];
+    function toolbar(grid, src, opts) {
+        const o = opts || {};
+        const chips = el('div', { class: 'nsa-filters', role: 'radiogroup', 'aria-label': T('Show') });
+        const year = el('select', { class: 'nsa-select', 'aria-label': T('Year') }, el('option', { value: '' }, T('Any year')));
+        const bar = el('div', { class: 'nsa-toolbar' }, chips, year);
+        const choices = FILTERS.filter(([k]) => !(o.noVideos && (k === 'videos' || k === 'photos' || k === 'live')));
+        for (const [k, label] of choices) {
+            chips.append(el('button', { type: 'button', role: 'radio', class: 'nsa-chip-btn', 'data-k': k, 'aria-checked': k === src.params.filter ? 'true' : 'false', onclick: () => {
+                src.params.filter = k;
+                chips.querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', x.dataset.k === k ? 'true' : 'false'));
+                grid.reload();
+            } }, label));
+        }
+        year.addEventListener('change', () => {
+            const y = parseInt(year.value, 10);
+            src.params.from = y ? wallToEpoch(y, 1, 1, 0, 0) : 0;
+            src.params.to = y ? wallToEpoch(y, 12, 31, 23, 59) + 59 : 0;
+            grid.reload();
+        });
+        grid.filtered = () => !!(src.params.filter || src.params.from);
+        // Years from the first (unfiltered) load.
+        bar.fillYears = () => {
+            if (year.options.length > 1) {
+                return;
+            }
+            const years = Array.from(new Set(grid.sections.map((x) => x.day.slice(0, 4))));
+            for (const y of years) {
+                year.append(el('option', { value: y }, y));
+            }
+            year.hidden = years.length < 2;
+        };
+        return bar;
+    }
+
+    async function gridView(view, title, sub, opts) {
+        const o = opts || {};
+        const src = serverSource(view, o.ctx || {});
+        const grid = PhotoGrid(src, { onEmpty: () => emptyState(o.emptyIcon || 'photos', o.emptyTitle || T('Nothing here'), o.emptyText || null) });
+        const bar = selectionBar(grid, Object.assign({ archive: view === 'archive' }, o.ctx || {}));
+        const head = header(title, sub, o.actions || null);
+        const tools = toolbar(grid, src, { noVideos: view === 'videos' });
+        main.append(bar, o.before || '', head, tools, grid.el);
         await grid.load();
-        if (grid.total) {
+        tools.fillYears();
+        if (!sub && grid.total) {
             head.querySelector('.nsa-head__titles').append(el('p', { class: 'nsa-head__sub', text: N('%n item', '%n items', grid.total) }));
         }
+        return grid;
+    }
+
+    async function timelineView(view, title, emptyIcon, emptyTitle, emptyText) {
+        await gridView(view, title, null, { emptyIcon, emptyTitle, emptyText });
+    }
+
+    async function placesView() {
+        const data = await ocs('places');
+        const filter = el('input', { type: 'search', class: 'nsa-input nsa-input--search', placeholder: T('Find a place'), 'aria-label': T('Find a place') });
+        main.append(header(T('Places'), data.places.length ? N('%n place', '%n places', data.places.length) : null, [
+            data.places.length > 8 ? filter : null,
+            el('a', { class: 'nsa-btn', href: '#/map' }, icon('map', 18), el('span', { text: T('Map') })),
+        ].filter(Boolean)));
+        if (data.places.length === 0) {
+            main.append(emptyState('pin', T('No places yet'), T('Photos with a location show up here by town or city. You can add a place to photos with "Change place".')));
+            return;
+        }
+        const grid = el('div', { class: 'nsa-cards nsa-cards--places' }, data.places.map((p) => el('a', { class: 'nsa-card nsa-card--place', href: '#/places/' + encodeURIComponent(p.name), 'data-name': p.name.toLocaleLowerCase() },
+            el('div', { class: 'nsa-card__cover' }, p.cover ? el('img', { src: previewUrl({ fileId: p.cover, etag: '', owner: cfg.user }, 512, true), alt: '', loading: 'lazy' }) : icon('pin', 40),
+                el('div', { class: 'nsa-card__overlay' }, el('strong', { text: p.name }), el('span', { text: N('%n item', '%n items', p.count) }))))));
+        main.append(grid);
+        filter.addEventListener('input', () => {
+            const q = filter.value.trim().toLocaleLowerCase();
+            grid.querySelectorAll('.nsa-card').forEach((c) => {
+                c.hidden = q !== '' && !c.dataset.name.includes(q);
+            });
+        });
+    }
+
+    async function placeView(name) {
+        const data = await ocs('places');
+        const p = data.places.find((x) => x.name === name);
+        await gridView('place:' + name, name, p ? N('%n item', '%n items', p.count) : null, {
+            before: el('a', { class: 'nsa-back', href: '#/places' }, icon('left', 16), T('Places')),
+            actions: p ? [el('a', { class: 'nsa-btn', href: '#/map/@' + p.lat + ',' + p.lon }, icon('map', 18), el('span', { text: T('On the map') }))] : null,
+            emptyIcon: 'pin',
+        });
+    }
+
+    async function searchView(q) {
+        const r = await ocs('search?q=' + encodeURIComponent(q));
+        const links = [];
+        const chip = (href, ic, label, sub) => el('a', { class: 'nsa-hit', href }, icon(ic, 16), el('span', { text: label }), sub ? el('small', { text: sub }) : null);
+        r.places.forEach((p) => links.push(chip('#/places/' + encodeURIComponent(p.name), 'pin', p.name, String(p.count))));
+        r.people.forEach((p) => links.push(chip('#/people/' + p.id, 'people', p.name, String(p.count))));
+        r.tags.forEach((t) => links.push(chip('#/tags/' + t.id, 'tag', t.name, String(t.count))));
+        r.albums.forEach((a) => links.push(chip('#/albums/' + a.id, 'album', a.name, String(a.count))));
+        await gridView('search:' + q, T('"{q}"', { q }), N('%n item', '%n items', r.count), {
+            before: links.length ? el('div', { class: 'nsa-hits' }, links) : '',
+            emptyIcon: 'photos',
+            emptyTitle: T('Nothing found'),
+            emptyText: T('Search looks at file and folder names, places, people, things and album names.'),
+        });
+    }
+
+    /** Search box at the top of the side bar, with suggestions as you type. */
+    function searchBox() {
+        const input = el('input', { type: 'search', class: 'nsa-search__input', placeholder: T('Search photos'), 'aria-label': T('Search photos'), autocomplete: 'off', enterkeyhint: 'search' });
+        const pop = el('div', { class: 'nsa-search__pop', hidden: true, role: 'listbox' });
+        const box = el('form', { class: 'nsa-search', role: 'search', onsubmit: (e) => {
+            e.preventDefault();
+            const q = input.value.trim();
+            if (q.length >= 2) {
+                pop.hidden = true;
+                location.hash = '#/search/' + encodeURIComponent(q);
+            }
+        } }, icon('search', 18), input, pop);
+        let timer = 0;
+        let seq = 0;
+        input.addEventListener('input', () => {
+            clearTimeout(timer);
+            const q = input.value.trim();
+            if (q.length < 2) {
+                pop.hidden = true;
+                return;
+            }
+            timer = setTimeout(async () => {
+                const mine = ++seq;
+                try {
+                    const r = await ocs('search?q=' + encodeURIComponent(q));
+                    if (mine !== seq) {
+                        return;
+                    }
+                    const row = (href, ic, label, sub) => el('a', { class: 'nsa-search__row', href, role: 'option', onclick: () => {
+                        pop.hidden = true;
+                    } }, icon(ic, 16), el('span', { text: label }), sub ? el('small', { text: sub }) : null);
+                    const rows = [];
+                    r.places.slice(0, 4).forEach((p) => rows.push(row('#/places/' + encodeURIComponent(p.name), 'pin', p.name, N('%n item', '%n items', p.count))));
+                    r.people.slice(0, 4).forEach((p) => rows.push(row('#/people/' + p.id, 'people', p.name, N('%n photo', '%n photos', p.count))));
+                    r.tags.slice(0, 4).forEach((t) => rows.push(row('#/tags/' + t.id, 'tag', t.name, N('%n photo', '%n photos', t.count))));
+                    r.albums.slice(0, 4).forEach((a) => rows.push(row('#/albums/' + a.id, 'album', a.name, N('%n item', '%n items', a.count))));
+                    rows.push(row('#/search/' + encodeURIComponent(q), 'search', T('All results for "{q}"', { q }), N('%n item', '%n items', r.count)));
+                    pop.replaceChildren(...rows);
+                    pop.hidden = false;
+                } catch (e) {
+                    // typing on; the next keystroke tries again
+                }
+            }, 220);
+        });
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                pop.hidden = true;
+            }
+        });
+        document.addEventListener('click', (e) => {
+            if (!box.contains(e.target)) {
+                pop.hidden = true;
+            }
+        });
+        return box;
     }
 
     async function albumsView() {
-        main.append(header(T('Albums'), null, [button(T('New album'), 'plus', () => promptDialog(T('New album'), T('Name'), '', T('Create'), async (name, close) => {
+        const newAlbum = () => promptDialog(T('New album'), T('Name'), '', T('Create'), async (name, close) => {
             try {
-                const a = await ocs('albums', 'POST', { name });
+                const a = await Albums.create(name);
                 close();
-                location.hash = '#/albums/' + a.id;
+                location.hash = '#/albums/' + (a ? a.id : '');
             } catch (e) {
                 fail(e);
             }
-        }), { primary: true })]));
-        const data = await loadAlbums(true);
-        const card = (a, shared) => el('a', { class: 'nsa-card', href: '#/albums/' + a.id },
-            el('div', { class: 'nsa-card__cover' }, a.cover ? el('img', { src: previewUrl({ fileId: a.cover, etag: '', owner: shared ? a.owner : cfg.user, _album: a.id }, 512, true), alt: '', loading: 'lazy' }) : icon('album', 40),
+        });
+        const data = await Albums.list(true);
+        const filter = el('input', { type: 'search', class: 'nsa-input nsa-input--search', placeholder: T('Find an album'), 'aria-label': T('Find an album') });
+        main.append(header(T('Albums'), cfg.photosAlbums ? T('Shared with the Photos app') : null, [
+            data.own.length + data.shared.length > 8 ? filter : null,
+            button(T('New album'), 'plus', newAlbum, { primary: true }),
+        ].filter(Boolean)));
+        const card = (a, shared) => el('a', { class: 'nsa-card', href: '#/albums/' + a.id, 'data-name': a.name.toLocaleLowerCase() },
+            el('div', { class: 'nsa-card__cover' }, a.cover ? el('img', { src: albumCover(a, 512), alt: '', loading: 'lazy' }) : icon('album', 40),
                 !shared && ((a.shares && a.shares.length) || a.link) ? el('span', { class: 'nsa-card__flag', title: T('Shared') }, icon('share', 14)) : null),
             el('div', { class: 'nsa-card__body' },
                 el('strong', { class: 'nsa-card__title', text: a.name }),
                 el('span', { class: 'nsa-card__meta', text: [N('%n item', '%n items', a.count), rangeText(a.start, a.end)].filter(Boolean).join(' · ') }),
                 shared ? el('span', { class: 'nsa-card__meta', text: T('From {name}', { name: a.ownerName }) }) : null));
         if (data.own.length === 0 && data.shared.length === 0) {
-            main.append(emptyState('album', T('No albums yet'), T('Make one here, or select photos in Photos and choose "Add to album".')));
+            main.append(emptyState('album', T('No albums yet'), T('Make one here, or select photos in the Timeline and choose "Add to album".'), button(T('New album'), 'plus', newAlbum, { primary: true })));
             return;
         }
+        const sections = [];
         if (data.own.length) {
-            main.append(el('div', { class: 'nsa-cards' }, data.own.map((a) => card(a, false))));
+            sections.push(el('div', { class: 'nsa-cards' }, data.own.map((a) => card(a, false))));
         }
         if (data.shared.length) {
-            main.append(el('h3', { class: 'nsa-section-title', text: T('Shared with you') }), el('div', { class: 'nsa-cards' }, data.shared.map((a) => card(a, true))));
+            sections.push(el('h3', { class: 'nsa-section-title', text: T('Shared with you') }), el('div', { class: 'nsa-cards' }, data.shared.map((a) => card(a, true))));
         }
+        main.append(...sections);
+        filter.addEventListener('input', () => {
+            const q = filter.value.trim().toLocaleLowerCase();
+            main.querySelectorAll('.nsa-card[data-name]').forEach((c) => {
+                c.hidden = q !== '' && !c.dataset.name.includes(q);
+            });
+        });
     }
 
     async function albumView(id) {
@@ -1925,11 +2294,11 @@
             return;
         }
         const own = album.owner === cfg.user;
-        const ctx = { album: album.id, albumOwner: own, own, onChange: () => refreshHead() };
+        const ctx = { album: album.id, albumOwner: own, albumObj: () => album, own: own || Albums.isPhotos(album), onChange: () => refreshHead() };
         const src = serverSource('album:' + album.id, ctx);
         const grid = PhotoGrid(src, {
             select: true,
-            onEmpty: () => emptyState('album', T('This album is empty'), own ? T('Go to Photos, select some, and choose "Add to album".') : null),
+            onEmpty: () => emptyState('album', T('This album is empty'), T('Go to the Timeline, select photos, and choose "Add to album".')),
         });
         const headBox = el('div', {});
         const bar = selectionBar(grid, ctx);
@@ -1943,7 +2312,8 @@
                 }), { primary: true }),
                 button(T('Rename'), 'edit', () => promptDialog(T('Rename album'), T('Name'), album.name, T('Rename'), async (name, close) => {
                     try {
-                        album = await ocs('albums/' + album.id, 'PUT', { name });
+                        album = await Albums.rename(album, name);
+                        state.albums = null;
                         close();
                         drawHead();
                     } catch (e) {
@@ -1952,7 +2322,8 @@
                 })),
                 button(T('Delete album'), 'trash', () => confirmDialog(T('Delete "{album}"?', { album: album.name }), T('The album goes away; the photos in it stay where they are.'), T('Delete album'), async () => {
                     try {
-                        await ocs('albums/' + album.id, 'DELETE');
+                        await Albums.destroy(album);
+                        state.albums = null;
                         location.hash = '#/albums';
                     } catch (e) {
                         fail(e);
@@ -1961,7 +2332,8 @@
             ] : [
                 button(T('Leave album'), 'close', () => confirmDialog(T('Leave "{album}"?', { album: album.name }), T('It won\'t be shared with you anymore.'), T('Leave'), async () => {
                     try {
-                        await ocs('albums/' + album.id, 'DELETE');
+                        await Albums.destroy(album);
+                        state.albums = null;
                         location.hash = '#/albums';
                     } catch (e) {
                         fail(e);
@@ -2102,7 +2474,7 @@
         }
     }
 
-    async function mapView() {
+    async function mapView(focusAt) {
         main.classList.add('nsa-main--map');
         onCleanup(() => main.classList.remove('nsa-main--map'));
         const map = WorldMap({});
@@ -2265,7 +2637,13 @@
             }
         };
         let rafPending = false;
-        requestAnimationFrame(() => map.fit(pts));
+        requestAnimationFrame(() => {
+            if (focusAt) {
+                map.focus(focusAt[0], focusAt[1], 400);
+            } else {
+                map.fit(pts);
+            }
+        });
     }
 
     // ------------------------------------------------------------------ public album
@@ -2286,15 +2664,30 @@
         if (PUBLIC) {
             return publicView().catch(fail);
         }
-        const h = decodeURIComponent((location.hash || '#/').slice(1));
-        const parts = h.split('/').filter(Boolean);
+        const parts = (location.hash || '#/').slice(1).split('/').filter(Boolean).map((x) => {
+            try {
+                return decodeURIComponent(x);
+            } catch (e) {
+                return x;
+            }
+        });
         const top = parts[0] || '';
-        const active = { '': 'timeline', videos: 'videos', albums: 'albums', people: 'people', tags: 'tags', map: 'map', folders: 'folders', archive: 'archive' }[top] || 'timeline';
+        const active = { '': 'timeline', videos: 'videos', places: 'places', albums: 'albums', people: 'people', tags: 'tags', map: 'map', folders: 'folders', archive: 'archive', search: '' }[top];
         renderNav(active);
         app.classList.remove('is-nav-open');
         try {
             if (top === '' || top === 'photos') {
-                await timelineView('timeline', T('Photos'), 'photos', T('No photos yet'), T('Photos and videos in your Nextcloud folder show up here, newest first. Upload some, or back up your phone with the NextSync app.'));
+                await timelineView('timeline', T('Timeline'), 'photos', T('No photos yet'), T('Photos and videos in your Nextcloud folder show up here, newest first. Upload some, or back up your phone with the NextSync app.'));
+            } else if (top === 'places' && parts[1]) {
+                await placeView(parts.slice(1).join('/'));
+            } else if (top === 'places') {
+                await placesView();
+            } else if (top === 'search' && parts[1]) {
+                const q = parts.slice(1).join('/');
+                if (navSearch) {
+                    navSearch.querySelector('input').value = q;
+                }
+                await searchView(q);
             } else if (top === 'videos') {
                 await timelineView('videos', T('Videos'), 'video', T('No videos yet'), null);
             } else if (top === 'archive') {
@@ -2312,7 +2705,8 @@
             } else if (top === 'tags') {
                 await tagsView();
             } else if (top === 'map') {
-                await mapView();
+                const at = /^@(-?[\d.]+),(-?[\d.]+)$/.exec(parts[1] || '');
+                await mapView(at ? [parseFloat(at[1]), parseFloat(at[2])] : null);
             } else if (top === 'folders') {
                 await foldersView(parts.slice(1).join('/'));
             } else {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\NextSync\Controller;
 
+use OCA\NextSync\Service\AlbumAccess;
 use OCA\NextSync\Service\AlbumService;
 use OCA\NextSync\Service\FeedException;
 use OCP\AppFramework\Http;
@@ -13,12 +14,17 @@ use OCP\AppFramework\OCSController;
 use OCP\IRequest;
 use OCP\IUserSession;
 
-/** Albums API under /ocs/v2.php/apps/nextsync/api/v1/albums. See docs/API.md, "Albums". */
+/**
+ * Albums API under /ocs/v2.php/apps/nextsync/api/v1/albums. See docs/API.md, "Albums".
+ * Listing and showing cover Photos app albums too; the changing endpoints are for NextSync's own
+ * albums (servers without the Photos app). Photos albums are changed through its WebDAV API.
+ */
 class AlbumController extends OCSController {
     public function __construct(
         string $appName,
         IRequest $request,
         private AlbumService $albums,
+        private AlbumAccess $access,
         private IUserSession $userSession,
     ) {
         parent::__construct($appName, $request);
@@ -26,7 +32,7 @@ class AlbumController extends OCSController {
 
     #[NoAdminRequired]
     public function index(): DataResponse {
-        return $this->run(fn (string $uid) => $this->albums->listFor($uid));
+        return $this->run(fn (string $uid) => $this->access->listFor($uid));
     }
 
     #[NoAdminRequired]
@@ -34,9 +40,10 @@ class AlbumController extends OCSController {
         return $this->run(fn (string $uid) => $this->albums->create($uid, $name, $fileIds));
     }
 
+    /** Any album the user can see: "p12" for a Photos app album, "12" for NextSync's own. */
     #[NoAdminRequired]
-    public function show(int $id): DataResponse {
-        return $this->run(fn (string $uid) => $this->albums->summary($this->albums->readable($uid, $id), $uid));
+    public function show(string $id): DataResponse {
+        return $this->run(fn (string $uid) => $this->access->summary($this->access->readable($uid, $id), $uid));
     }
 
     #[NoAdminRequired]

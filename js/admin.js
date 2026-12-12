@@ -797,7 +797,7 @@
             const dl = $('#ns-usage')
             dl.textContent = ''
             ;[
-                [t('Albums'), num(u.albums) + (u.albumUsers ? ' · ' + t('by {n} users', { n: num(u.albumUsers) }) : '')],
+                [u.albumsFrom === 'photos' ? t('Albums (shared with Photos)') : t('Albums'), num(u.albums) + (u.albumUsers ? ' · ' + t('by {n} users', { n: num(u.albumUsers) }) : '')],
                 [t('Photos in albums'), num(u.albumPhotos)],
                 [t('Shared with users'), num(u.sharedAlbums)],
                 [t('Public links'), num(u.publicLinks)],

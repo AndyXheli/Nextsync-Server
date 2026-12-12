@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\NextSync\Controller;
 
+use OCA\NextSync\Service\AlbumAccess;
 use OCA\NextSync\Service\AlbumService;
 use OCA\NextSync\Service\FeedException;
 use OCA\NextSync\Service\LibraryService;
@@ -24,27 +25,58 @@ class PhotosController extends OCSController {
         string $appName,
         IRequest $request,
         private LibraryService $library,
-        private AlbumService $albums,
+        private AlbumAccess $albums,
         private PeopleService $people,
         private IUserSession $userSession,
     ) {
         parent::__construct($appName, $request);
     }
 
-    /** GET photos/days?view=&tz= : [[day, count], ...] newest first. */
+    /** GET photos/days?view=&tz=&filter=&from=&to= : [[day, count], ...] newest first. */
     #[NoAdminRequired]
-    public function days(string $view = 'timeline', string $tz = ''): DataResponse {
-        return $this->run(function (string $uid) use ($view, $tz) {
-            $entries = $this->entries($uid, $view);
+    public function days(string $view = 'timeline', string $tz = '', string $filter = '', int $from = 0, int $to = 0): DataResponse {
+        return $this->run(function (string $uid) use ($view, $tz, $filter, $from, $to) {
+            $entries = LibraryService::filter($this->entries($uid, $view), $filter, $from, $to);
             $tz = $tz === '' ? $this->library->userZone($uid) : $tz;
             return ['view' => $view, 'tz' => $tz, 'total' => count($entries), 'days' => $this->library->days($entries, $tz)];
         });
     }
 
-    /** GET photos?view=&offset=&limit= : one page of a view, newest first. */
+    /** GET photos?view=&offset=&limit=&filter=&from=&to= : one page of a view, newest first. */
     #[NoAdminRequired]
-    public function list(string $view = 'timeline', int $offset = 0, int $limit = 200): DataResponse {
-        return $this->run(fn (string $uid) => $this->library->page($this->entries($uid, $view), $offset, $limit, $uid));
+    public function list(string $view = 'timeline', int $offset = 0, int $limit = 200, string $filter = '', int $from = 0, int $to = 0): DataResponse {
+        return $this->run(fn (string $uid) => $this->library->page(LibraryService::filter($this->entries($uid, $view), $filter, $from, $to), $offset, $limit, $uid));
+    }
+
+    /** GET places : [{name, count, cover, lat, lon}] where the user's photos were taken. */
+    #[NoAdminRequired]
+    public function places(): DataResponse {
+        return $this->run(fn (string $uid) => ['places' => $this->library->placesList($uid)]);
+    }
+
+    /**
+     * GET search?q= : what matches, for the search box: places, people, tags and albums by name,
+     * and how many photos match by file or folder name (view=search:<q> lists them all).
+     */
+    #[NoAdminRequired]
+    public function search(string $q = ''): DataResponse {
+        return $this->run(function (string $uid) use ($q) {
+            $q = trim($q);
+            if (mb_strlen($q) < 2) {
+                return ['q' => $q, 'places' => [], 'people' => [], 'tags' => [], 'albums' => [], 'count' => 0];
+            }
+            $n = mb_strtolower($q);
+            $has = static fn (string $name) => str_contains(mb_strtolower($name), $n);
+            $albums = $this->albums->listFor($uid);
+            return [
+                'q' => $q,
+                'places' => array_slice(array_values(array_filter($this->library->placesList($uid), fn ($p) => $has($p['name']))), 0, 8),
+                'people' => array_slice(array_values(array_filter($this->people->people($uid), fn ($p) => $p['name'] !== '' && $has($p['name']))), 0, 8),
+                'tags' => array_slice(array_values(array_filter($this->people->tags($uid), fn ($t) => $has($t['name']))), 0, 8),
+                'albums' => array_slice(array_values(array_filter(array_merge($albums['own'], $albums['shared']), fn ($a) => $has($a['name']))), 0, 8),
+                'count' => count($this->entries($uid, 'search:' . $q)),
+            ];
+        });
     }
 
     /** GET photos/items?ids=1,2,3 : details of the user's own photos. */
@@ -128,15 +160,47 @@ class PhotosController extends OCSController {
     /** Entries of a view for the signed-in user. @throws FeedException */
     private function entries(string $uid, string $view): array {
         [$kind, $arg] = array_pad(explode(':', $view, 2), 2, '');
-        if (in_array($kind, ['album', 'person', 'tag'], true) && !ctype_digit($arg)) {
+        if (in_array($kind, ['person', 'tag'], true) && !ctype_digit($arg)) {
             throw new FeedException('Bad view', Http::STATUS_BAD_REQUEST);
         }
         return match ($kind) {
-            'album' => $this->albums->entries($this->albums->readable($uid, (int)$arg)),
+            'album' => $this->albums->entries($this->albums->readable($uid, $arg)),
+            'place' => LibraryService::onlyIds($this->library->viewEntries($uid, 'timeline'), $this->library->placeFiles($uid, $arg)),
+            'search' => $this->searchEntries($uid, $arg),
             'person' => LibraryService::onlyIds($this->library->index($uid), $this->people->personFiles($uid, (int)$arg)),
             'tag' => LibraryService::onlyIds($this->library->viewEntries($uid, 'timeline'), $this->people->tagFiles((int)$arg)),
             default => $this->library->viewEntries($uid, $view),
         };
+    }
+
+    /** Photos matching by file/folder name or place, plus those of matching people, tags and albums. */
+    private function searchEntries(string $uid, string $q): array {
+        $q = trim($q);
+        if (mb_strlen($q) < 2) {
+            return [];
+        }
+        $n = mb_strtolower($q);
+        $ids = array_flip($this->library->searchFiles($uid, $q));
+        foreach ($this->people->people($uid) as $p) {
+            if ($p['name'] !== '' && str_contains(mb_strtolower($p['name']), $n)) {
+                $ids += array_flip($this->people->personFiles($uid, $p['id']));
+            }
+        }
+        foreach ($this->people->tags($uid) as $t) {
+            if (str_contains(mb_strtolower($t['name']), $n)) {
+                $ids += array_flip($this->people->tagFiles($t['id']));
+            }
+        }
+        $own = $this->library->index($uid);
+        $albums = $this->albums->listFor($uid);
+        foreach ($albums['own'] as $a) {
+            if (str_contains(mb_strtolower($a['name']), $n)) {
+                foreach ($this->albums->entries($this->albums->readable($uid, (string)$a['id'])) as $e) {
+                    $ids[$e[0]] = true;
+                }
+            }
+        }
+        return LibraryService::onlyIds($own, array_keys($ids));
     }
 
     private function run(callable $fn): DataResponse {

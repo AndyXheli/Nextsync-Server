@@ -3,8 +3,9 @@
 declare(strict_types=1);
 
 $id = ['id' => '\d+'];
-$file = ['id' => '\d+', 'fileId' => '\d+'];
-$token = ['token' => '[A-Za-z0-9]{16,32}'];
+$albumId = ['id' => 'p?\d+'];
+$file = ['id' => 'p?\d+', 'fileId' => '\d+'];
+$token = ['token' => '[A-Za-z0-9]{16,64}'];
 $tokenFile = $token + ['fileId' => '\d+'];
 
 return [
@@ -59,11 +60,13 @@ return [
         ['name' => 'photos#people', 'url' => '/api/v1/people', 'verb' => 'GET'],
         ['name' => 'photos#renamePerson', 'url' => '/api/v1/people/{id}', 'verb' => 'PUT', 'requirements' => $id],
         ['name' => 'photos#tags', 'url' => '/api/v1/tags', 'verb' => 'GET'],
+        ['name' => 'photos#places', 'url' => '/api/v1/places', 'verb' => 'GET'],
+        ['name' => 'photos#search', 'url' => '/api/v1/search', 'verb' => 'GET'],
 
         // Albums
         ['name' => 'album#index', 'url' => '/api/v1/albums', 'verb' => 'GET'],
         ['name' => 'album#create', 'url' => '/api/v1/albums', 'verb' => 'POST'],
-        ['name' => 'album#show', 'url' => '/api/v1/albums/{id}', 'verb' => 'GET', 'requirements' => $id],
+        ['name' => 'album#show', 'url' => '/api/v1/albums/{id}', 'verb' => 'GET', 'requirements' => $albumId],
         ['name' => 'album#update', 'url' => '/api/v1/albums/{id}', 'verb' => 'PUT', 'requirements' => $id],
         ['name' => 'album#destroy', 'url' => '/api/v1/albums/{id}', 'verb' => 'DELETE', 'requirements' => $id],
         ['name' => 'album#addFiles', 'url' => '/api/v1/albums/{id}/files', 'verb' => 'POST', 'requirements' => $id],
