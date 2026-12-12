@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.19.0-beta.14 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- New screenshots of the web app and admin page, and the README, app description and API notes
+  brought up to date with everything in the betas so far. No change to how the app works.
+
 ## 1.19.0-beta.13 - 2026-12-12
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

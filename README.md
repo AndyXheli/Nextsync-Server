@@ -7,7 +7,11 @@ It gives every photo and video in your Nextcloud a fingerprint, reads where and 
 taken, and keeps a change feed, so the phones can tell what's already backed up without
 downloading or listing everything.
 
-![NextSync admin page](screenshots/store/1-overview.png)
+![Timeline with memories](screenshots/timeline.png)
+
+| Map | Places | Albums |
+|---|---|---|
+| [![Map](screenshots/thumbs/map.png)](screenshots/map.png) | [![Places](screenshots/thumbs/places.png)](screenshots/places.png) | [![Albums](screenshots/thumbs/albums.png)](screenshots/albums.png) |
 
 ## What it does
 
@@ -15,10 +19,11 @@ downloading or listing everything.
 
 - **Photos:** everything by date taken, grouped by day, with a year bar to jump anywhere; also
   Videos and Archive.
+- **Memories:** **On this day** a year ago and this month in past years, above the timeline.
 - **Albums:** the same albums as Nextcloud's Photos app; share with people, groups or a link.
 - **Places** and **search**, with filters.
-- **Map:** where photos were taken, with no map service involved.
-- **People and Things:** from Nextcloud's Recognize app, if installed.
+- **Map:** a full-page map of where photos were taken, with the photos in view a click away.
+- **People and Things:** from Nextcloud's Recognize app, if installed. Name, merge and fix people.
 - **Folders**, and **changing the date or place** of one photo or many (files aren't rewritten).
 - **Smooth video playback:** smaller streams made with ffmpeg on the server.
 
@@ -75,7 +80,7 @@ sudo -u www-data php occ app:enable nextsync
 ```
 
 **Beta versions** are on the [releases page](https://github.com/AndyXheli/Nextsync-Server/releases)
-marked *Pre-release* (for example `v1.19.0-beta.2`). Install them by hand the same way. Back up
+marked *Pre-release* (for example `v1.19.0-beta.14`). Install them by hand the same way. Back up
 the server first: Nextcloud can't go back to an older version.
 
 **To update by hand,** replace the folder and run the upgrade:
@@ -104,11 +109,18 @@ Everyone gets **NextSync** in Nextcloud's top bar:
 - **Albums** are the Photos app's albums: the same albums in both apps. **Share** with people or
   groups on this Nextcloud, or create a **public link** (the page doesn't show where photos were
   taken).
-- **Map:** a full-page street map with your photos grouped into pins; **Show photos** lists the
-  photos in the area you're looking at beside it. Map pictures come from OpenStreetMap unless the admin picks their own map
+- **Map:** a full-page street map with your photos grouped into pins; click a pin to zoom in, and
+  up close to open the photo. **Show photos** (with how many are in view) lists the photos in the
+  area beside the map; your browser remembers whether it's open. The map follows Nextcloud's
+  light or dark theme. Map pictures come from OpenStreetMap unless the admin picks their own map
   server or the outline map (Server setup → Map).
+- **Side bar:** the arrow next to NextSync shrinks it to icons; hover an icon for its name.
 - **People** and **Things** (with Recognize): name people, merge people who are the same, choose
   each person's face photo, and take a person out of photos they're not in. **Folders**.
+
+| Map with its photo list | Photo viewer |
+|---|---|
+| [![Map with photos](screenshots/thumbs/map-photos.png)](screenshots/map-photos.png) | [![Viewer](screenshots/thumbs/viewer.png)](screenshots/viewer.png) |
 
 Changed dates and places are kept by NextSync, not written into the files, and the phone apps get
 them too.
@@ -165,7 +177,9 @@ would be processed without changing anything.
   video playback and apps (Photos, Recognize, Preview Generator), each with what to do. Also the
   **video conversion** settings and how the web app is used.
 
-![Where and when](screenshots/where-and-when.png)
+| Library | Users | Server setup |
+|---|---|---|
+| [![Library](screenshots/thumbs/admin-library.png)](screenshots/admin-library.png) | [![Users](screenshots/thumbs/admin-users.png)](screenshots/admin-users.png) | [![Server setup](screenshots/thumbs/admin-setup.png)](screenshots/admin-setup.png) |
 
 ## Troubleshooting
 
@@ -199,6 +213,14 @@ its permissions, then click **Retry unreadable files**.
 **Lots of photos have no location.**
 `occ nextsync:status --location` breaks it down: usually screenshots, saved images and photos
 taken with location turned off. It prints a sample you can check with `exiftool`.
+
+**The browser tab still shows the old NextSync icon.**
+Nextcloud keeps a copy of each app's tab icon. Make it rebuild them, then reload:
+
+```bash
+CB=$(sudo -u www-data php occ config:app:get theming cachebuster)
+sudo -u www-data php occ config:app:set theming cachebuster --value=$((CB+1))
+```
 
 **Nothing happens in the background.**
 Check that background jobs use **Cron** and that the system cron runs `cron.php` every 5 minutes.
