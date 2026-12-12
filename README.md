@@ -92,6 +92,8 @@ sudo -u www-data php occ upgrade
 
 Everyone gets **NextSync** in Nextcloud's top bar:
 
+- **Memories:** cards above the timeline — **On this day** (today's date one year ago) and this month
+  in each of the last 3 years. A card opens its photos; years with nothing are left out.
 - **Timeline, Videos, Archive:** newest first, grouped by day; the year bar on the right jumps
   anywhere. Filter by photos, videos, Live Photos, with or without a place, changed, or year.
   Click a photo to view it; **i** shows its details.
