@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.19.0-beta.12 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- The app icon in Nextcloud's top bar and app menu now looks like the colour logo: six overlapping
+  petals, each its own shade, so you can see where they cross.
+
 ## 1.19.0-beta.11 - 2026-12-12
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
