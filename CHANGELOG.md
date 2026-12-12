@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.19.0-beta.7 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Dark map with a dark theme.** When Nextcloud is dark (including "follow system" on a dark
+  device), the map pictures are darkened in the browser; with a light theme they stay as they
+  are. Photo pins keep their colours. It switches straight away when the theme changes. Nothing
+  extra is downloaded: map servers only offer light pictures.
+- **Shrink the side bar to icons:** the arrow next to the logo hides the names and leaves the
+  logo and icons; hovering an icon (or moving to it with the keyboard) shows its name. The search
+  icon opens the bar again with the cursor in the search box. The choice is remembered in the
+  browser. Phones keep the slide-out menu.
+
 ## 1.19.0-beta.6 - 2026-12-12
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
