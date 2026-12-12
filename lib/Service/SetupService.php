@@ -6,9 +6,12 @@ namespace OCA\NextSync\Service;
 
 use OCP\App\IAppManager;
 use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\Files\File;
+use OCP\Files\IRootFolder;
 use OCP\ICacheFactory;
 use OCP\IConfig;
 use OCP\IDBConnection;
+use OCP\IPreview;
 
 /**
  * The admin page's "Web app and server" section: what the web app needs from this server and
@@ -23,18 +26,171 @@ class SetupService {
         private IDBConnection $db,
         private VideoTranscodeService $videos,
         private PeopleService $people,
+        private IPreview $preview,
+        private IRootFolder $rootFolder,
+        private StatsService $stats,
     ) {
     }
 
-    public function info(): array {
+    /** @param bool $test run the thumbnail tests again instead of using the last result */
+    public function info(bool $test = false): array {
         return [
             'video' => $this->videos->stats(),
-            'previews' => $this->previews(),
+            'previews' => $this->previews() + ['tests' => $this->thumbnailTests($test)],
             'memcache' => $this->memcache(),
             'recognize' => $this->recognize(),
+            'apps' => $this->apps(),
             'usage' => $this->usage(),
-            'php' => ['version' => PHP_VERSION, 'memoryLimit' => (string)ini_get('memory_limit')],
+            'php' => $this->php(),
+            'db' => $this->database(),
+            'cron' => $this->stats->cron(),
         ];
+    }
+
+    /** PHP as the web server runs it (this request), which can differ from the command line. */
+    private function php(): array {
+        $out = [
+            'version' => PHP_VERSION,
+            'sapi' => PHP_SAPI,
+            'memoryLimit' => (string)ini_get('memory_limit'),
+            'imagick' => null,
+            'opcache' => null,
+            'fpm' => null,
+        ];
+        if (class_exists(\Imagick::class)) {
+            try {
+                $out['imagick'] = (string)(\Imagick::getVersion()['versionString'] ?? '');
+            } catch (\Throwable $e) {
+                $out['imagick'] = '';
+            }
+        }
+        if (function_exists('opcache_get_status')) {
+            $o = @opcache_get_status(false);
+            if (is_array($o)) {
+                $mem = $o['memory_usage'] ?? [];
+                $st = $o['opcache_statistics'] ?? [];
+                $out['opcache'] = [
+                    'enabled' => (bool)($o['opcache_enabled'] ?? false),
+                    'memoryUsed' => (int)($mem['used_memory'] ?? 0),
+                    'memoryFree' => (int)($mem['free_memory'] ?? 0),
+                    'hitRate' => round((float)($st['opcache_hit_rate'] ?? 0), 1),
+                    'restarts' => (int)($st['oom_restarts'] ?? 0),
+                ];
+            } else {
+                $out['opcache'] = ['enabled' => false];
+            }
+        }
+        if (function_exists('fpm_get_status')) {
+            $f = @fpm_get_status();
+            if (is_array($f)) {
+                $out['fpm'] = [
+                    'manager' => (string)($f['process-manager'] ?? ''),
+                    'maxChildrenReached' => (int)($f['max-children-reached'] ?? 0),
+                    'active' => (int)($f['active-processes'] ?? 0),
+                    'total' => (int)($f['total-processes'] ?? 0),
+                    'listenQueue' => (int)($f['listen-queue'] ?? 0),
+                ];
+            }
+        }
+        return $out;
+    }
+
+    private function database(): array {
+        $type = 'unknown';
+        try {
+            $type = $this->db->getDatabaseProvider();
+        } catch (\Throwable $e) {
+            $type = $this->config->getSystemValueString('dbtype', 'unknown');
+        }
+        $out = ['type' => $type, 'bufferPool' => null];
+        if ($type === 'mysql') {
+            try {
+                $out['bufferPool'] = (int)$this->db->executeQuery('SELECT @@innodb_buffer_pool_size')->fetchOne();
+            } catch (\Throwable $e) {
+                $out['bufferPool'] = null;
+            }
+        }
+        return $out;
+    }
+
+    /** Enabled for at least some users. */
+    private function appEnabled(string $app): bool {
+        try {
+            if (method_exists($this->appManager, 'isEnabledForAnyone')) {
+                return $this->appManager->isEnabledForAnyone($app);
+            }
+            return in_array($app, $this->appManager->getEnabledApps(), true);
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    private function apps(): array {
+        $out = [];
+        foreach (['photos', 'recognize', 'viewer', 'previewgenerator'] as $app) {
+            $installed = $this->appManager->isInstalled($app);
+            $out[$app] = ['installed' => $installed, 'enabled' => $installed && $this->appEnabled($app)];
+        }
+        return $out;
+    }
+
+    /**
+     * Make a real thumbnail of one HEIC photo and one video through Nextcloud's own preview code,
+     * in this web request, so problems the command line doesn't show (a different PHP, Imagick
+     * build or PATH) show up here. The result is kept for 6 hours unless $again.
+     */
+    private function thumbnailTests(bool $again): array {
+        $cache = $this->cacheFactory->createDistributed('nextsync-setup');
+        $saved = $again ? null : $cache->get('thumbs');
+        if (is_array($saved)) {
+            return $saved;
+        }
+        $out = [
+            'heic' => $this->thumbnailTest(['image/heic', 'image/heif']),
+            'video' => $this->thumbnailTest(['video/quicktime', 'video/mp4']),
+            'at' => time(),
+        ];
+        $cache->set('thumbs', $out, 6 * 3600);
+        return $out;
+    }
+
+    private function thumbnailTest(array $mimes): ?array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('f.fileid', 'f.name', 's.id')
+            ->from('filecache', 'f')
+            ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
+            ->innerJoin('f', 'storages', 's', $qb->expr()->eq('s.numeric_id', 'f.storage'))
+            ->where($qb->expr()->in('m.mimetype', $qb->createNamedParameter($mimes, IQueryBuilder::PARAM_STR_ARRAY)))
+            ->andWhere($qb->expr()->like('f.path', $qb->createNamedParameter('files/%')))
+            ->orderBy('f.fileid', 'DESC')
+            ->setMaxResults(5);
+        foreach ($qb->executeQuery()->fetchAll() as $r) {
+            $owner = HashService::ownerFromStorageId((string)$r['id']);
+            if ($owner === '') {
+                continue;
+            }
+            try {
+                $node = $this->rootFolder->getUserFolder($owner)->getFirstNodeById((int)$r['fileid']);
+            } catch (\Throwable $e) {
+                continue;
+            }
+            if (!($node instanceof File)) {
+                continue;
+            }
+            $start = microtime(true);
+            try {
+                $p = $this->preview->getPreview($node, 256, 256, true);
+                return ['ok' => true, 'file' => (string)$r['name'], 'size' => $p->getSize(), 'ms' => (int)((microtime(true) - $start) * 1000)];
+            } catch (\Throwable $e) {
+                $msg = $e->getMessage();
+                $prev = $e->getPrevious();
+                if ($prev !== null && $prev->getMessage() !== '') {
+                    $msg .= ' ' . $prev->getMessage();
+                }
+                return ['ok' => false, 'file' => (string)$r['name'], 'error' => mb_substr(trim($msg), 0, 300)];
+            }
+        }
+        return null;
     }
 
     /** Which preview providers are on, and whether this server can actually make HEIC/video previews. */
@@ -66,6 +222,9 @@ class SetupService {
             'maxX' => (int)$this->config->getSystemValue('preview_max_x', 4096),
             'maxY' => (int)$this->config->getSystemValue('preview_max_y', 4096),
             'imaginary' => $this->config->getSystemValueString('preview_imaginary_url', '') !== '',
+            'tiff' => $on('TIFF'),
+            'maxMemory' => (int)$this->config->getSystemValue('preview_max_memory', 256),
+            'maxFileSize' => (int)$this->config->getSystemValue('preview_max_filesize_image', 50),
         ];
     }
 
@@ -82,7 +241,7 @@ class SetupService {
         $installed = $this->appManager->isInstalled('recognize');
         $out = [
             'installed' => $installed,
-            'enabled' => $installed && $this->appManager->isEnabledForAnyone('recognize'),
+            'enabled' => $installed && $this->appEnabled('recognize'),
             'version' => $installed ? $this->appManager->getAppVersion('recognize') : null,
             'faces' => $this->config->getAppValue('recognize', 'faces.enabled', 'false') === 'true',
             'objects' => $this->config->getAppValue('recognize', 'imagenet.enabled', 'false') === 'true',
