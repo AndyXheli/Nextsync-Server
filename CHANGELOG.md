@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.19.0-beta.11 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Memories** above the timeline, the same as the phone apps: **On this day** (today's date exactly
+  one year ago) and one card for this month in each of the last 3 years ("December 2025 · 1 year ago").
+  A card opens its photos as a grid; a memory with no photos isn't shown.
+
 ## 1.19.0-beta.10 - 2026-12-12
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

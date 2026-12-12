@@ -2370,3 +2370,86 @@
         transform: translateX(-50%);
     }
 }
+
+/* ---------------------------------------------------------------- memories, above the timeline */
+
+.nsa-memories {
+    margin: 4px 0 22px;
+}
+
+.nsa-memories[hidden] {
+    display: none;
+}
+
+.nsa-memories__title {
+    margin: 0 0 10px;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.nsa-memories__row {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+}
+
+.nsa-memory {
+    position: relative;
+    flex: 0 0 160px;
+    aspect-ratio: 3 / 4;
+    overflow: hidden;
+    border-radius: 14px;
+    background: var(--color-background-dark);
+    color: #fff;
+    text-decoration: none;
+    scroll-snap-align: start;
+}
+
+.nsa-memory img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.nsa-memory__text {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 2px;
+    padding: 10px;
+    background: linear-gradient(transparent 45%, rgba(0, 0, 0, 0.7));
+}
+
+.nsa-memory__text strong {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: 15px;
+    line-height: 1.2;
+}
+
+.nsa-memory__text span {
+    overflow: hidden;
+    font-size: 12px;
+    opacity: 0.85;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nsa-memory:focus-visible {
+    outline: 2px solid var(--color-primary-element);
+    outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+    .nsa-memory {
+        flex-basis: 132px;
+    }
+}

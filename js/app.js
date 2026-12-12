@@ -2179,11 +2179,14 @@
         const src = serverSource(view, o.ctx || {});
         const grid = PhotoGrid(src, { onEmpty: () => emptyState(o.emptyIcon || 'photos', o.emptyTitle || T('Nothing here'), o.emptyText || null) });
         const bar = selectionBar(grid, Object.assign({ archive: view === 'archive' }, o.ctx || {}));
+        if (o.params) {
+            Object.assign(src.params, o.params);
+        }
         const head = header(title, sub, o.actions || null);
-        const tools = toolbar(grid, src, { noVideos: view === 'videos' });
-        main.append(bar, o.before || '', head, tools, grid.el);
+        const tools = o.noTools ? null : toolbar(grid, src, { noVideos: view === 'videos' });
+        main.append(bar, o.before || '', head, o.top || '', tools || '', grid.el);
         await grid.load();
-        tools.fillYears();
+        tools && tools.fillYears();
         if (!sub && grid.total) {
             head.querySelector('.nsa-head__titles').append(el('p', { class: 'nsa-head__sub', text: N('%n item', '%n items', grid.total) }));
         }
@@ -2191,7 +2194,95 @@
     }
 
     async function timelineView(view, title, emptyIcon, emptyTitle, emptyText) {
-        await gridView(view, title, null, { emptyIcon, emptyTitle, emptyText });
+        const top = view === 'timeline' ? memoriesRow() : null;
+        await gridView(view, title, null, { emptyIcon, emptyTitle, emptyText, top });
+    }
+
+    // ------------------------------------------------------------------ memories
+
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const daysIn = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+
+    /** One memory from its key: "day-2025-12-12" (one day) or "month-2024-12" (a whole month). */
+    function memoryOf(key) {
+        const thisYear = Number(dayKey(Date.now() / 1000).slice(0, 4));
+        let m = /^day-(\d{4})-(\d{2})-(\d{2})$/.exec(key);
+        if (m) {
+            const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+            const ago = thisYear - y;
+            return {
+                key,
+                title: T('On this day'),
+                sub: N('%n year ago', '%n years ago', ago),
+                date: rangeText(wallToEpoch(y, mo, d, 12, 0), wallToEpoch(y, mo, d, 12, 0)),
+                from: wallToEpoch(y, mo, d, 0, 0),
+                to: wallToEpoch(y, mo, d, 23, 59) + 59,
+            };
+        }
+        m = /^month-(\d{4})-(\d{2})$/.exec(key);
+        if (m) {
+            const [y, mo] = [Number(m[1]), Number(m[2])];
+            const ago = thisYear - y;
+            return {
+                key,
+                title: monthTitle(y + '-' + pad2(mo) + '-15'),
+                sub: N('%n year ago', '%n years ago', ago),
+                date: null,
+                from: wallToEpoch(y, mo, 1, 0, 0),
+                to: wallToEpoch(y, mo, daysIn(y, mo), 23, 59) + 59,
+            };
+        }
+        return null;
+    }
+
+    /** Today's memories: this day exactly a year ago, then this month in each of the last 3 years. */
+    function memoryKeys() {
+        const [y, m, d] = dayKey(Date.now() / 1000).split('-').map(Number);
+        const keys = ['day-' + (y - 1) + '-' + pad2(m) + '-' + pad2(Math.min(d, daysIn(y - 1, m)))];
+        for (let k = 1; k <= 3; k++) {
+            keys.push('month-' + (y - k) + '-' + pad2(m));
+        }
+        return keys;
+    }
+
+    /** The row of memory cards above the timeline. Stays hidden when no memory has photos. */
+    function memoriesRow() {
+        const row = el('div', { class: 'nsa-memories__row' });
+        const box = el('section', { class: 'nsa-memories', hidden: true, 'aria-label': T('Memories') }, el('h3', { class: 'nsa-memories__title', text: T('Memories') }), row);
+        (async () => {
+            const found = await Promise.all(memoryKeys().map(async (key) => {
+                const mem = memoryOf(key);
+                try {
+                    const r = await ocs('photos?view=timeline&offset=0&limit=1&from=' + mem.from + '&to=' + mem.to);
+                    return r.items && r.items[0] ? { mem, cover: r.items[0] } : null;
+                } catch (e) {
+                    return null;
+                }
+            }));
+            const cards = found.filter(Boolean).map(({ mem, cover }) => el('a', { class: 'nsa-memory', href: '#/memories/' + mem.key, title: mem.date ? mem.title + ' · ' + mem.date : mem.title },
+                el('img', { src: previewUrl(cover, 512, true), alt: '', loading: 'lazy' }),
+                el('span', { class: 'nsa-memory__text' }, el('strong', { text: mem.title }), el('span', { text: mem.sub }))));
+            if (cards.length) {
+                row.append(...cards);
+                box.hidden = false;
+            }
+        })();
+        return box;
+    }
+
+    async function memoryView(key) {
+        const mem = memoryOf(key);
+        if (!mem) {
+            location.hash = '#/photos';
+            return;
+        }
+        await gridView('timeline', mem.title, mem.date ? mem.date + ' · ' + mem.sub : mem.sub, {
+            before: el('a', { class: 'nsa-back', href: '#/photos' }, icon('left', 16), T('Timeline')),
+            params: { from: mem.from, to: mem.to },
+            noTools: true,
+            emptyIcon: 'photos',
+            emptyTitle: T('No photos from then'),
+        });
     }
 
     async function placesView() {
@@ -3024,12 +3115,14 @@
             }
         });
         const top = parts[0] || '';
-        const active = { '': 'timeline', videos: 'videos', places: 'places', albums: 'albums', people: 'people', tags: 'tags', map: 'map', folders: 'folders', archive: 'archive', search: '' }[top];
+        const active = { '': 'timeline', photos: 'timeline', memories: 'timeline', videos: 'videos', places: 'places', albums: 'albums', people: 'people', tags: 'tags', map: 'map', folders: 'folders', archive: 'archive', search: '' }[top];
         renderNav(active);
         app.classList.remove('is-nav-open');
         try {
             if (top === '' || top === 'photos') {
                 await timelineView('timeline', T('Timeline'), 'photos', T('No photos yet'), T('Photos and videos in your Nextcloud folder show up here, newest first. Upload some, or back up your phone with the NextSync app.'));
+            } else if (top === 'memories' && parts[1]) {
+                await memoryView(parts[1]);
             } else if (top === 'places' && parts[1]) {
                 await placeView(parts.slice(1).join('/'));
             } else if (top === 'places') {
