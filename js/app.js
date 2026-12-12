@@ -795,7 +795,7 @@
             scrub.querySelectorAll('.nsa-scrub__label').forEach((n) => n.remove());
             const total = parseFloat(canvas.style.height) || 1;
             const H = scrub.clientHeight || main.clientHeight;
-            if (total < main.clientHeight * 2 || g.sections.length < 2) {
+            if (g.off || total < main.clientHeight * 2 || g.sections.length < 2) {
                 scrub.hidden = true;
                 return;
             }
@@ -827,6 +827,9 @@
             const H = scrub.clientHeight || main.clientHeight;
             const target = (y / H) * total;
             let found = g.sections[0];
+            if (!found) {
+                return { s: null, target: 0 };
+            }
             for (const s of g.sections) {
                 if (s.top <= target) {
                     found = s;
@@ -932,6 +935,19 @@
         };
         g.itemAt = itemAt;
         g.ensure = ensure;
+        /** Switch the grid off (hidden) or on: no scrubber, nothing drawn while off. */
+        g.setOff = function (off) {
+            g.off = off;
+            if (off) {
+                scrub.hidden = true;
+                g.sections = [];
+                canvas.style.height = '0px';
+                for (const [i, node] of g.rendered) {
+                    node.remove();
+                    g.rendered.delete(i);
+                }
+            }
+        };
         g.clearSelection = function () {
             g.selected.clear();
             refreshVisible();
@@ -2782,7 +2798,11 @@
         side.id = 'nsa-map-list';
         mapBox.append(listBtn);
         const drawListBtn = () => {
-            listBtn.replaceChildren(icon(listOpen ? 'right' : 'photos', 18), el('span', { text: listOpen ? T('Hide photos') : T('Show photos') }), !listOpen && inView ? el('span', { class: 'nsa-map-listbtn__n', text: inView > 9999 ? Math.round(inView / 1000) + 'k' : String(inView) }) : null);
+            const kids = [icon(listOpen ? 'right' : 'photos', 18), el('span', { text: listOpen ? T('Hide photos') : T('Show photos') })];
+            if (!listOpen && inView > 0) {
+                kids.push(el('span', { class: 'nsa-map-listbtn__n', text: inView > 9999 ? Math.round(inView / 1000) + 'k' : String(inView) }));
+            }
+            listBtn.replaceChildren(...kids);
             listBtn.setAttribute('aria-expanded', String(listOpen));
             listBtn.title = listOpen ? T('Hide the photos in this area') : N('Show the %n photo in this area', 'Show the %n photos in this area', inView);
         };
@@ -2790,6 +2810,7 @@
             listOpen = on;
             split.classList.toggle('is-full', !on);
             side.hidden = !on;
+            grid.setOff(!on);
             main.scrollTop = 0;
             drawListBtn();
             if (!initial) {
@@ -2811,7 +2832,7 @@
         setList(listOpen, true);
 
         const map = L.map(mapEl, { zoomControl: true, worldCopyJump: true, minZoom: 2, maxZoom: 19 });
-        map.zoomControl.setPosition('topright');
+        map.zoomControl.setPosition('bottomright');
         map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
         const tiles = cfg.mapTiles || { mode: 'outline' };
         if (tiles.mode === 'outline' || !tiles.url) {
@@ -2840,12 +2861,29 @@
         const themeWatch = new MutationObserver(onScheme);
         themeWatch.observe(document.body, { attributes: true, attributeFilter: ['data-themes', 'class', 'data-theme-dark', 'data-theme-light', 'data-theme-default'] });
         onCleanup(() => themeWatch.disconnect());
+        let seq = 0;
+        let timer = 0;
+        let lastSize = '';
         const fit = () => {
-            mapBox.style.height = main.clientHeight + 'px';
+            const h = Math.max(240, main.clientHeight);
+            if (listOpen) {
+                mapBox.style.removeProperty('height');
+                mapBox.style.height = h + 'px';
+            } else {
+                // Full page: beats the phone layout's fixed map height.
+                mapBox.style.setProperty('height', h + 'px', 'important');
+            }
             map.invalidateSize();
+            const size = mapBox.clientWidth + 'x' + mapBox.clientHeight;
+            if (lastSize && size !== lastSize && mapBox.clientHeight > 0) {
+                clearTimeout(timer);
+                timer = setTimeout(refresh, 250);
+            }
+            lastSize = size;
         };
         const ro = new ResizeObserver(fit);
         ro.observe(main);
+        ro.observe(mapBox);
         onCleanup(() => {
             ro.disconnect();
             map.remove();
@@ -2905,10 +2943,12 @@
         }
 
         const fmt5 = (v) => v.toFixed(5);
-        let seq = 0;
-        let timer = 0;
         async function refresh() {
             const mine = ++seq;
+            if (mapBox.clientHeight < 10) {
+                return; // not laid out yet; the resize brings us back
+            }
+            map.invalidateSize();
             const b = map.getBounds();
             const z = Math.round(map.getZoom());
             const s0 = b.getSouth();
@@ -2931,13 +2971,13 @@
                 } else {
                     // List hidden: just count (the viewer can still page through the area).
                     const d = await src.days();
-                    grid.total = d.total;
+                    grid.total = Number(d.total) || 0;
                     grid.pages.clear();
                 }
                 if (mine !== seq) {
                     return;
                 }
-                inView = grid.total;
+                inView = Number(grid.total) || 0;
                 drawListBtn();
                 title.textContent = grid.total ? N('%n photo in this area', '%n photos in this area', grid.total) : '';
                 const c = map.getCenter();
