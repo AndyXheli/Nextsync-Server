@@ -1,10 +1,33 @@
 # Changelog
 
-## 1.19.0-beta.14 - 2026-12-12
-Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+## 1.19.0 - 2026-12-12
+A web app for your photos, in Nextcloud's top bar for every user. Everything the app did before
+for the phone apps stays as it was. Back up first; Nextcloud can't go back to an older version.
 
-- New screenshots of the web app and admin page, and the README, app description and API notes
-  brought up to date with everything in the betas so far. No change to how the app works.
+- **Timeline** of every photo and video by date taken, with a year bar to jump anywhere, filters
+  (photos, videos, Live Photos, with or without a place, changed, year), and **Videos** and
+  **Archive** views.
+- **Memories** above the timeline: **On this day** a year ago and this month in each of the last
+  3 years.
+- **Viewer:** full screen, swipe or arrow keys, details, Live Photo playback, download.
+- **Albums** are the Photos app's albums: create, add photos, share with people or groups or a
+  public link, the same in both apps. Without the Photos app NextSync keeps its own albums.
+- **Places** and **search** (names, places, people, things, albums).
+- **Map:** full page, light or dark with Nextcloud's theme, photos grouped into pins; **Show
+  photos** lists the photos in view. Map pictures from OpenStreetMap, your own tile server, or a
+  built-in outline map (admin: Server setup → Map). Photos and their locations never leave the
+  server.
+- **People and Things** from Recognize: name, merge, choose a face photo, "not this person".
+- **Folders**, **change date and place** of one photo or many (files aren't rewritten), and a
+  side bar that shrinks to icons.
+- **Smooth video playback is back** (removed in 1.18.0): a smaller H.264 stream made with ffmpeg.
+- **Admin page rebuilt around tabs** (Overview, Indexing, Library, Users, Server setup), with
+  recommendations and real thumbnail tests for HEIC and video.
+- **Phone apps:** the media feed sends corrected dates and places and an `archived` field; new
+  `library` and `albums` capabilities and endpoints (docs/API.md).
+- New app icon that matches the colour logo, and new screenshots in the README.
+
+Details of each step are in the 1.19.0 betas below.
 
 ## 1.19.0-beta.13 - 2026-12-12
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
