@@ -204,6 +204,15 @@ class LibraryService {
                 return array_values(array_filter($entries, static fn ($e) => ($e[self::FLAGS] & self::F_ARCHIVED) !== 0));
             case 'videos':
                 return array_values(array_filter($entries, static fn ($e) => ($e[self::FLAGS] & (self::F_VIDEO | self::F_ARCHIVED)) === self::F_VIDEO));
+            case 'bounds':
+                $b = self::parseBounds($arg);
+                $inside = [];
+                foreach ($this->mapPoints($userId) as [$id, $lat, $lon]) {
+                    if (self::inBounds($b, $lat, $lon)) {
+                        $inside[$id] = true;
+                    }
+                }
+                return array_values(array_filter($entries, static fn ($e) => isset($inside[$e[self::IDX]]) && ($e[self::FLAGS] & self::F_ARCHIVED) === 0));
             case 'folder':
                 if (!ctype_digit($arg)) {
                     throw new FeedException('Bad folder', Http::STATUS_BAD_REQUEST);
@@ -504,6 +513,20 @@ class LibraryService {
      * Location of every photo and video in the timeline that has one: [[fileId, lat, lon], ...].
      */
     public function mapPoints(string $userId): array {
+        $key = 'points:' . $userId . ':' . self::INDEX_FORMAT . ':' . $this->changes->maxId() . ':' . $this->editsVersion($userId);
+        if (isset($this->memo[$key])) {
+            return $this->memo[$key];
+        }
+        $cached = $this->cache?->get($key);
+        if (is_array($cached)) {
+            return $this->memo[$key] = $cached;
+        }
+        $points = $this->buildMapPoints($userId);
+        $this->cache?->set($key, $points, 86400);
+        return $this->memo[$key] = $points;
+    }
+
+    private function buildMapPoints(string $userId): array {
         $entries = $this->viewEntries($userId, 'timeline');
         $want = array_flip(array_map(static fn ($e) => $e[self::IDX], $entries));
         $storage = $this->homeStorage($userId);
@@ -546,6 +569,106 @@ class LibraryService {
         }
         $result->closeCursor();
         return $points;
+    }
+
+    // ------------------------------------------------------------------- map
+
+    /**
+     * "minLat,maxLat,minLon,maxLon" -> floats. Longitudes may run past ±180 when the map is
+     * scrolled sideways; a span of 360 or more means the whole world.
+     * @throws FeedException
+     */
+    public static function parseBounds(string $bounds): array {
+        $b = array_map('trim', explode(',', $bounds));
+        if (count($b) !== 4 || array_filter($b, static fn ($v) => !is_numeric($v)) !== []) {
+            throw new FeedException('bounds must be minLat,maxLat,minLon,maxLon', Http::STATUS_BAD_REQUEST);
+        }
+        return array_map('floatval', $b);
+    }
+
+    public static function inBounds(array $b, float $lat, float $lon): bool {
+        if ($lat < $b[0] || $lat > $b[1]) {
+            return false;
+        }
+        if ($b[3] - $b[2] >= 360) {
+            return true;
+        }
+        // Bring the longitude into the bounds' range (the map can show 190 as -170).
+        foreach ([$lon, $lon - 360, $lon + 360] as $l) {
+            if ($l >= $b[2] && $l <= $b[3]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Groups of photos for the map: the area is cut into squares of 180 / 2^zoom degrees, and
+     * each square with photos becomes one pin with its average position, how many photos it has,
+     * and its newest photo as the picture.
+     * @return list<array{center: array{float, float}, count: int, preview: array{fileId: int, etag: string}}>
+     * @throws FeedException
+     */
+    public function mapClusters(string $userId, string $bounds, int $zoom): array {
+        $b = self::parseBounds($bounds);
+        $zoom = max(0, min(22, $zoom));
+        $grid = 180.0 / (2 ** $zoom);
+        // Newest first, so the first photo seen in a square is its newest.
+        $rank = [];
+        foreach ($this->viewEntries($userId, 'timeline') as $i => $e) {
+            $rank[$e[self::IDX]] = $i;
+        }
+        $cells = [];
+        foreach ($this->mapPoints($userId) as [$id, $lat, $lon]) {
+            if (!isset($rank[$id]) || !self::inBounds($b, $lat, $lon)) {
+                continue;
+            }
+            $key = (int)floor($lat / $grid) . ':' . (int)floor($lon / $grid);
+            $c = &$cells[$key];
+            if ($c === null) {
+                $c = ['lat' => 0.0, 'lon' => 0.0, 'n' => 0, 'best' => PHP_INT_MAX, 'id' => $id];
+            }
+            $c['lat'] += $lat;
+            $c['lon'] += $lon;
+            $c['n']++;
+            if ($rank[$id] < $c['best']) {
+                $c['best'] = $rank[$id];
+                $c['id'] = $id;
+            }
+            unset($c);
+        }
+        $etags = [];
+        foreach (array_chunk(array_column($cells, 'id'), 1000) as $chunk) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('fileid', 'etag')->from('filecache')
+                ->where($qb->expr()->in('fileid', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+            foreach ($qb->executeQuery()->fetchAll() as $r) {
+                $etags[(int)$r['fileid']] = (string)$r['etag'];
+            }
+        }
+        $out = [];
+        foreach ($cells as $c) {
+            $out[] = [
+                'center' => [round($c['lat'] / $c['n'], 6), round($c['lon'] / $c['n'], 6)],
+                'count' => $c['n'],
+                'preview' => ['fileId' => $c['id'], 'etag' => $etags[$c['id']] ?? ''],
+            ];
+        }
+        return $out;
+    }
+
+    /** Where the map opens: the newest photo that has a location. */
+    public function mapStart(string $userId): ?array {
+        $where = [];
+        foreach ($this->mapPoints($userId) as [$id, $lat, $lon]) {
+            $where[$id] = [$lat, $lon];
+        }
+        foreach ($this->viewEntries($userId, 'timeline') as $e) {
+            if (isset($where[$e[self::IDX]])) {
+                return ['lat' => $where[$e[self::IDX]][0], 'lon' => $where[$e[self::IDX]][1], 'count' => count($where)];
+            }
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------- folders

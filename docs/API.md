@@ -176,6 +176,7 @@ by date taken. Phones can use it too. All under `/ocs/v2.php/apps/nextsync/api/v
 | `person:<id>` | With that person in them (Recognize). |
 | `tag:<id>` | With that tag, not archived. |
 | `place:<name>` | Taken in that place (a name from `places`). |
+| `bounds:<minLat>,<maxLat>,<minLon>,<maxLon>` | Taken inside that area (not archived). |
 | `search:<text>` | File or folder name contains the text, or the place, a named person, a tag or one of your albums matches it. |
 
 **Filters** (on `photos/days` and `photos`): `filter=` one or more of `photos`, `videos`, `live`
@@ -190,6 +191,8 @@ by date taken. Phones can use it too. All under `/ocs/v2.php/apps/nextsync/api/v
 | `POST photos/edit` | Change date and/or place, see below. Returns `{changed}`. |
 | `POST photos/archive` `{fileIds, archived}` | Archive (`true`) or bring back (`false`). Returns `{changed}`. |
 | `GET map` | `{points: [[fileId, lat, lon], …]}` for every timeline photo with a place. |
+| `GET map/clusters?bounds=&zoom=` | Pins for a map: `bounds` is `minLat,maxLat,minLon,maxLon` (longitudes may go past ±180), `zoom` 0-22. The area is cut into squares of 180 / 2^zoom degrees: `{clusters: [{center: [lat, lon], count, preview: {fileId, etag}}]}`, `preview` being the newest photo in the square. |
+| `GET map/start` | `{start: {lat, lon, count} \| null}`: where the newest photo with a place was taken. |
 | `GET folders?path=` | `{path, fileId, name, count, folders: [{fileId, name, path, count, cover}]}`: sub-folders that have photos somewhere inside, with how many and a cover `fileId`. `count` is the photos directly in `path`. |
 | `GET people` | `{available, people: [{id, name, count, cover: {fileId, x, y, w, h}}]}`. `available` is `false` without Recognize. The cover is the largest face, as fractions (0-1) of the photo. |
 | `PUT people/{id}` `{name}` | Name a person (updates Recognize's name, so it's the same everywhere). |

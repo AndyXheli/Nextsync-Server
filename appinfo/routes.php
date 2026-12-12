@@ -26,6 +26,7 @@ return [
         ['name' => 'admin#setup', 'url' => '/admin/setup', 'verb' => 'GET'],
         ['name' => 'admin#saveVideo', 'url' => '/admin/video', 'verb' => 'POST'],
         ['name' => 'admin#clearVideo', 'url' => '/admin/video/clear', 'verb' => 'POST'],
+        ['name' => 'admin#saveMap', 'url' => '/admin/map', 'verb' => 'POST'],
 
         // Smaller HLS copies of the user's own videos (web app and phones)
         ['name' => 'video#playlist', 'url' => '/video/{fileId}/index.m3u8', 'verb' => 'GET', 'requirements' => ['fileId' => '\d+']],
@@ -56,6 +57,8 @@ return [
         ['name' => 'photos#edit', 'url' => '/api/v1/photos/edit', 'verb' => 'POST'],
         ['name' => 'photos#archive', 'url' => '/api/v1/photos/archive', 'verb' => 'POST'],
         ['name' => 'photos#map', 'url' => '/api/v1/map', 'verb' => 'GET'],
+        ['name' => 'photos#mapClusters', 'url' => '/api/v1/map/clusters', 'verb' => 'GET'],
+        ['name' => 'photos#mapStart', 'url' => '/api/v1/map/start', 'verb' => 'GET'],
         ['name' => 'photos#folders', 'url' => '/api/v1/folders', 'verb' => 'GET'],
         ['name' => 'photos#people', 'url' => '/api/v1/people', 'verb' => 'GET'],
         ['name' => 'photos#renamePerson', 'url' => '/api/v1/people/{id}', 'verb' => 'PUT', 'requirements' => $id],

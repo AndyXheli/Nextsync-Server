@@ -273,6 +273,19 @@
                     </div>
                     <p class="ns-form-msg" id="ns-video-msg" role="status" aria-live="polite" hidden></p>
                 </form>
+                <form class="ns-card" id="ns-map-form">
+                    <h4><?php p($l->t('Map')); ?></h4>
+                    <p class="ns-muted"><?php p($l->t('Where the map gets its streets and place names. Photo pins always come from this server.')); ?></p>
+                    <label class="ns-radio"><input type="radio" name="ns-map-mode" value="osm"> <span><strong><?php p($l->t('OpenStreetMap')); ?></strong><br><small class="ns-muted"><?php p($l->t('Each browser loads the map from openstreetmap.org, which sees its address and the area shown, not the photos.')); ?></small></span></label>
+                    <label class="ns-radio"><input type="radio" name="ns-map-mode" value="custom"> <span><strong><?php p($l->t('Your own map server')); ?></strong><br><small class="ns-muted"><?php p($l->t('A tile server address with {z}, {x} and {y}.')); ?></small></span></label>
+                    <div class="ns-map-custom" id="ns-map-custom" hidden>
+                        <label class="ns-field"><span><?php p($l->t('Address')); ?></span><input type="text" id="ns-map-url" placeholder="https://tiles.example.com/{z}/{x}/{y}.png" spellcheck="false" autocomplete="off"></label>
+                        <label class="ns-field"><span><?php p($l->t('Credit shown on the map')); ?></span><input type="text" id="ns-map-attr" placeholder="© OpenStreetMap contributors" autocomplete="off"></label>
+                    </div>
+                    <label class="ns-radio"><input type="radio" name="ns-map-mode" value="outline"> <span><strong><?php p($l->t('Outline only')); ?></strong><br><small class="ns-muted"><?php p($l->t('Land outlines that ship with NextSync, no streets. Nothing is loaded from elsewhere.')); ?></small></span></label>
+                    <div class="ns-card-actions"><button type="submit" class="button primary"><?php p($l->t('Save')); ?></button></div>
+                    <p class="ns-form-msg" id="ns-map-msg" role="status" aria-live="polite" hidden></p>
+                </form>
                 <div class="ns-card">
                     <h4><?php p($l->t('Web app use')); ?></h4>
                     <dl class="ns-usage" id="ns-usage"></dl>

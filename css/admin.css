@@ -386,3 +386,7 @@
 #nextsync-admin .ns-groups .ns-check { background: transparent; }
 #nextsync-admin .ns-check-fix { white-space: pre-wrap; word-break: break-all; overflow-x: visible; }
 #nextsync-admin .ns-setup-side { min-width: 0; }
+#nextsync-admin .ns-radio { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 10px; cursor: pointer; }
+#nextsync-admin .ns-radio input { margin: 3px 0 0; }
+#nextsync-admin .ns-radio small { font-size: 12px; }
+#nextsync-admin .ns-map-custom { margin: -2px 0 10px 26px; }

@@ -950,6 +950,15 @@
                 }
             }
 
+            // ---- map form
+            const mp = x.map || { mode: 'osm' }
+            if (!$('#ns-map-form').dataset.dirty) {
+                root.querySelectorAll('input[name="ns-map-mode"]').forEach((r) => { r.checked = r.value === mp.mode })
+                $('#ns-map-url').value = mp.mode === 'custom' ? (mp.url || '') : ''
+                $('#ns-map-attr').value = mp.mode === 'custom' ? (mp.attribution || '') : ''
+                $('#ns-map-custom').hidden = mp.mode !== 'custom'
+            }
+
             // ---- video form and usage
             if (!$('#ns-video-form').dataset.dirty) {
                 $('#ns-video-on').checked = !!v.enabled
@@ -1035,6 +1044,30 @@
                 videoMsg(t('Not saved: {e}', { e: e.message }), 'error')
             }
             btn.disabled = false
+        })
+        $('#ns-map-form').addEventListener('input', () => {
+            $('#ns-map-form').dataset.dirty = '1'
+            const mode = (root.querySelector('input[name="ns-map-mode"]:checked') || {}).value
+            $('#ns-map-custom').hidden = mode !== 'custom'
+        })
+        $('#ns-map-form').addEventListener('submit', async (ev) => {
+            ev.preventDefault()
+            const msg = $('#ns-map-msg')
+            const mode = (root.querySelector('input[name="ns-map-mode"]:checked') || {}).value || 'osm'
+            try {
+                const res = await fetch(url('map'), {
+                    method: 'POST',
+                    headers: { requesttoken: OC.requestToken, Accept: 'application/json', 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ mode, url: $('#ns-map-url').value.trim(), attribution: $('#ns-map-attr').value.trim() }),
+                })
+                const body = await res.json().catch(() => ({}))
+                if (!res.ok) throw new Error(body.error || ('HTTP ' + res.status))
+                delete $('#ns-map-form').dataset.dirty
+                renderSetup(body)
+                msg.hidden = false; msg.dataset.kind = 'ok'; msg.textContent = t('Saved. Reload NextSync to see the new map.')
+            } catch (e) {
+                msg.hidden = false; msg.dataset.kind = 'error'; msg.textContent = t('Not saved: {e}', { e: e.message })
+            }
         })
         $('#ns-video-clear').addEventListener('click', async () => {
             if (!window.confirm(t('Delete all converted video copies? They are made again the next time each video is played.'))) return
