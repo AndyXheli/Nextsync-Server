@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.19.0-beta.6 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Map pictures from OpenStreetMap were blocked** ("App is not following the tile usage policy").
+  OpenStreetMap needs to know which site is asking, and the map sent nothing (Nextcloud's
+  default). It now sends this server's address, without the page path.
+
 ## 1.19.0-beta.5 - 2026-12-12
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

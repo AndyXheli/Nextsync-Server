@@ -2548,7 +2548,9 @@
             map.attributionControl.addAttribution('Natural Earth');
             map.setMaxZoom(10);
         } else {
-            L.tileLayer(tiles.url, { attribution: tiles.attribution || '', maxZoom: 19, referrerPolicy: 'no-referrer' }).addTo(map);
+            // OpenStreetMap's tile policy needs to know which site is asking: send this server's
+            // address only (no page path), since Nextcloud's own default sends nothing.
+            L.tileLayer(tiles.url, { attribution: tiles.attribution || '', maxZoom: 19, referrerPolicy: 'origin' }).addTo(map);
         }
         const fit = () => {
             mapBox.style.height = main.clientHeight + 'px';
