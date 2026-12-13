@@ -183,6 +183,10 @@ by date taken. Phones can use it too. All under `/ocs/v2.php/apps/nextsync/api/v
 (Live Photos), `located`, `unlocated`, `edited` (comma separated, all must match), and
 `from=`/`to=` (Unix seconds, inclusive).
 
+**Memories** in the web app are built from these: `view=timeline` with `from`/`to` covering one day
+(today's date a year ago) or one month (this month in each of the last 3 years), in the user's
+Nextcloud time zone. A memory with `total` 0 isn't shown. There's no separate endpoint.
+
 | Endpoint | What it does |
 |---|---|
 | `GET photos/days?view=&tz=` | `{view, tz, total, days: [["2026-12-11", 14], …]}`, newest day first. Days are in `tz` (an IANA name; default: the user's Nextcloud time zone). |
