@@ -450,6 +450,7 @@ class LibraryService {
                 'lat' => $m['lat'],
                 'lon' => $m['lon'],
                 'place' => $this->places->find($m['lat'], $m['lon']),
+                'country' => $this->places->country($m['lat'], $m['lon']),
                 'width' => $r['width'] === null ? null : (int)$r['width'],
                 'height' => $r['height'] === null ? null : (int)$r['height'],
                 'blurhash' => $blur[$id] ?? null,

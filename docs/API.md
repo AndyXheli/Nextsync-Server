@@ -102,7 +102,7 @@ GET /ocs/v2.php/apps/nextsync/api/v1/media?root=Photos&cursor=<cursor>&limit=200
   "items": [{
     "fileId": 1234, "path": "Photos/IMG_0001.HEIC", "size": 2345678, "mtime": 1795448405,
     "etag": "6741f0c2a1b2c", "mime": "image/heic", "sha1": "38f90fe0…",
-    "taken": 1795448400, "lat": 41.8781, "lon": -87.6298, "place": "Chicago",
+    "taken": 1795448400, "lat": 41.8781, "lon": -87.6298, "place": "Chicago", "country": "US",
     "width": 4032, "height": 3024, "livePhotoPeer": 1235, "blurhash": "LKO2?U%2Tw=w]~RBVZRi};RPxuwH"
   }],
   "deleted": [{"fileId": 999, "path": "Photos/old/IMG_9.jpg"}],
@@ -117,8 +117,8 @@ GET /ocs/v2.php/apps/nextsync/api/v1/media?root=Photos&cursor=<cursor>&limit=200
 - **With a cursor: changes.** `items` are added or changed files; a move comes as the same
   `fileId` with its new `path`. `deleted` are files deleted or moved out of `root`. Apply a page,
   then store its cursor; replaying a page is safe.
-- **`reset: true`:** the cursor is from another `root`, older than 30 days, or its changes were
-  removed. Drop the cache for that root and start again without a cursor.
+- **`reset: true`:** the cursor is from another `root`, older than 30 days, its changes were
+  removed, or it's from before items gained a field (1.20.0: `country`). Drop the cache for that root and start again without a cursor.
 - **`mounts`:** folders under `root` that aren't the user's own storage (incoming shares, group
   folders, external storage). Not listed in v1; clients list them with PROPFIND. Sent on the first
   snapshot page and whenever it changes; keep the last list when the key is absent.

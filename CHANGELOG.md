@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.20.0-beta.2 - 2026-12-13
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Countries for places.** Photos with a location now also carry their country (two-letter code,
+  e.g. `US`, from the same offline place list), in the phone feed and the library API, so the
+  apps can group places by country.
+- Phones re-read their photo list once after this update, to pick up the countries.
+
 ## 1.20.0-beta.1 - 2026-12-13
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
