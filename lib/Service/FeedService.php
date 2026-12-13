@@ -26,6 +26,7 @@ class FeedService {
 
     public function __construct(
         private IDBConnection $db,
+        private MediaTypes $media,
         private IRootFolder $rootFolder,
         private IUserMountCache $mountCache,
         private IUserManager $userManager,
@@ -120,10 +121,7 @@ class FeedService {
             ->where($qb->expr()->eq('f.storage', $qb->createNamedParameter($storage, IQueryBuilder::PARAM_INT)))
             ->andWhere($qb->expr()->gt('f.fileid', $qb->createNamedParameter($afterFileId, IQueryBuilder::PARAM_INT)))
             ->andWhere($qb->expr()->like('f.path', $qb->createNamedParameter($this->db->escapeLikeParameter($rootInternal) . '/%')))
-            ->andWhere($qb->expr()->orX(
-                $qb->expr()->like('m.mimetype', $qb->createNamedParameter('image/%')),
-                $qb->expr()->like('m.mimetype', $qb->createNamedParameter('video/%')),
-            ))
+            ->andWhere($this->media->where($qb))
             ->orderBy('f.fileid', 'ASC')
             ->setMaxResults($limit);
         $result = $qb->executeQuery();

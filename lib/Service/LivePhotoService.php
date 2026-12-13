@@ -12,7 +12,10 @@ use OCP\IDBConnection;
  * (IMG_1234.HEIC + IMG_1234.MOV; iPhone exports also use IMG_1234_HEVC.MOV).
  */
 class LivePhotoService {
-    public function __construct(private IDBConnection $db) {
+    public function __construct(
+        private IDBConnection $db,
+        private MediaTypes $media,
+    ) {
     }
 
     /** "IMG_1234.HEIC" and "IMG_1234_HEVC.MOV" -> "img_1234". */
@@ -39,10 +42,7 @@ class LivePhotoService {
                 ->from('filecache', 'f')
                 ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
                 ->where($qb->expr()->in('f.parent', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
-                ->andWhere($qb->expr()->orX(
-                    $qb->expr()->like('m.mimetype', $qb->createNamedParameter('image/%')),
-                    $qb->expr()->like('m.mimetype', $qb->createNamedParameter('video/%')),
-                ));
+                ->andWhere($this->media->where($qb));
             $result = $qb->executeQuery();
             while (($r = $result->fetch()) !== false) {
                 $kind = str_starts_with((string)$r['mimetype'], 'video/') ? 'video' : 'image';
@@ -103,10 +103,7 @@ class LivePhotoService {
         $qb->select('f.fileid', 'f.name')->from('filecache', 'f')
             ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
             ->where($qb->expr()->eq('f.parent', $qb->createNamedParameter($parent, IQueryBuilder::PARAM_INT)))
-            ->andWhere($qb->expr()->orX(
-                $qb->expr()->like('m.mimetype', $qb->createNamedParameter('image/%')),
-                $qb->expr()->like('m.mimetype', $qb->createNamedParameter('video/%')),
-            ));
+            ->andWhere($this->media->where($qb));
         $stem = self::stem($name);
         $out = [];
         $result = $qb->executeQuery();

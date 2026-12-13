@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.20.0-beta.1 - 2026-12-13
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Less work for the database.** Finding a user's photos and videos now uses Nextcloud's own
+  file-type index, so the database reads only photos and videos instead of every file the user
+  has. This speeds up building the timeline, the phone feed, hashing, Live Photo matching and
+  the other background jobs.
+- **A user's timeline is rebuilt only when their own files change.** Before, any user's upload
+  made every user's saved timeline, places and map rebuild on their next visit.
+- Nothing changes in what you see, and no database changes are needed.
+
 ## 1.19.0-beta.14 - 2026-12-12
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

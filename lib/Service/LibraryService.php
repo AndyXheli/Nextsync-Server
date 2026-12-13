@@ -47,9 +47,12 @@ class LibraryService {
     private ?ICache $cache;
     /** @var array<string, array> */
     private array $memo = [];
+    /** @var array<string, int> */
+    private array $memoChanges = [];
 
     public function __construct(
         private IDBConnection $db,
+        private MediaTypes $media,
         private IRootFolder $rootFolder,
         private IConfig $config,
         private ITimeFactory $time,
@@ -87,7 +90,7 @@ class LibraryService {
         if ($storage === null) {
             return [];
         }
-        $version = self::INDEX_FORMAT . ':' . $this->changes->maxId() . ':' . $this->editsVersion($userId);
+        $version = self::INDEX_FORMAT . ':' . $this->changesVersion($userId) . ':' . $this->editsVersion($userId);
         $key = $userId . ':' . $storage;
         if (isset($this->memo[$key]) && $this->memo[$key]['v'] === $version) {
             return $this->memo[$key]['e'];
@@ -103,6 +106,14 @@ class LibraryService {
         return $entries;
     }
 
+    /**
+     * Changes to this user's own files only (every change is logged for the file's owner), so
+     * another user's upload doesn't make this user's index rebuild. Once per request.
+     */
+    private function changesVersion(string $userId): int {
+        return $this->memoChanges[$userId] ??= $this->changes->maxIdFor($userId);
+    }
+
     private function buildIndex(int $storage): array {
         $qb = $this->db->getQueryBuilder();
         $qb->select('f.fileid', 'f.parent', 'f.name', 'f.mtime', 'm.mimetype', 'h.exif_taken', 'h.exif_lat', 'e.taken', 'e.archived', 'e.lat', 'e.no_location')
@@ -113,10 +124,7 @@ class LibraryService {
             ->leftJoin('f', self::EDITS, 'e', $qb->expr()->eq('e.fileid', 'f.fileid'))
             ->where($qb->expr()->eq('f.storage', $qb->createNamedParameter($storage, IQueryBuilder::PARAM_INT)))
             ->andWhere($qb->expr()->like('f.path', $qb->createNamedParameter('files/%')))
-            ->andWhere($qb->expr()->orX(
-                $qb->expr()->like('m.mimetype', $qb->createNamedParameter('image/%')),
-                $qb->expr()->like('m.mimetype', $qb->createNamedParameter('video/%')),
-            ));
+            ->andWhere($this->media->where($qb));
         $result = $qb->executeQuery();
         $rows = [];
         $groups = [];
@@ -307,7 +315,7 @@ class LibraryService {
      * same offline town list as the feed; cached with the index.
      */
     public function placeMap(string $userId): array {
-        $key = 'places:' . $userId . ':' . self::INDEX_FORMAT . ':' . $this->changes->maxId() . ':' . $this->editsVersion($userId) . ':' . ($this->placeList->info()['built'] ?? 0);
+        $key = 'places:' . $userId . ':' . self::INDEX_FORMAT . ':' . $this->changesVersion($userId) . ':' . $this->editsVersion($userId) . ':' . ($this->placeList->info()['built'] ?? 0);
         if (isset($this->memo[$key])) {
             return $this->memo[$key];
         }
@@ -513,7 +521,7 @@ class LibraryService {
      * Location of every photo and video in the timeline that has one: [[fileId, lat, lon], ...].
      */
     public function mapPoints(string $userId): array {
-        $key = 'points:' . $userId . ':' . self::INDEX_FORMAT . ':' . $this->changes->maxId() . ':' . $this->editsVersion($userId);
+        $key = 'points:' . $userId . ':' . self::INDEX_FORMAT . ':' . $this->changesVersion($userId) . ':' . $this->editsVersion($userId);
         if (isset($this->memo[$key])) {
             return $this->memo[$key];
         }
@@ -861,6 +869,7 @@ class LibraryService {
         }
         // Phones see the new date / location / archive state through the media feed.
         $this->changes->logCurrent($own);
+        $this->memoChanges = [];
         return count($own);
     }
 
