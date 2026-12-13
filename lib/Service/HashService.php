@@ -815,6 +815,38 @@ class HashService {
     }
 
     /**
+     * The user's own files with identical content (same SHA-1), grouped: [[fileId, ...], ...].
+     * Only groups of two or more; files of other users never count.
+     */
+    public function duplicateGroups(string $userId): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('sha1')->from(self::TABLE)
+            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+            ->andWhere($qb->expr()->neq('sha1', $qb->createNamedParameter('')))
+            ->groupBy('sha1')
+            ->having($qb->expr()->gt($qb->func()->count('fileid'), $qb->createNamedParameter(1, IQueryBuilder::PARAM_INT)));
+        $sums = [];
+        $result = $qb->executeQuery();
+        while (($h = $result->fetchOne()) !== false) {
+            $sums[] = (string)$h;
+        }
+        $result->closeCursor();
+        $groups = [];
+        foreach (array_chunk($sums, 500) as $chunk) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('fileid', 'sha1')->from(self::TABLE)
+                ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+                ->andWhere($qb->expr()->in('sha1', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_STR_ARRAY)));
+            $result = $qb->executeQuery();
+            while (($r = $result->fetch()) !== false) {
+                $groups[(string)$r['sha1']][] = (int)$r['fileid'];
+            }
+            $result->closeCursor();
+        }
+        return array_values(array_filter($groups, static fn ($g) => count($g) > 1));
+    }
+
+    /**
      * Which of these hashes does THIS user already have in their own files?
      * Strictly per user: other users' files and files shared with this user are never matched.
      *

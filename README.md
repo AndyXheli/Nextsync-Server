@@ -20,8 +20,10 @@ downloading or listing everything.
 - **Photos:** everything by date taken, grouped by day, with a year bar to jump anywhere; also
   Videos and Archive.
 - **Memories:** **On this day** a year ago and this month in past years, above the timeline.
+- **Favorites:** a heart on any photo; the same as Nextcloud's stars in Files and the phone apps.
+- **Duplicates:** exact copies of the same photo or video, so you can keep one.
 - **Albums:** the same albums as Nextcloud's Photos app; share with people, groups or a link.
-- **Places** and **search**, with filters.
+- **Places** by country and town, and **search**, with filters.
 - **Map:** a full-page map of where photos were taken, with the photos in view a click away.
 - **People and Things:** from Nextcloud's Recognize app, if installed. Name, merge and fix people.
 - **Folders**, and **changing the date or place** of one photo or many (files aren't rewritten).
@@ -102,8 +104,14 @@ Everyone gets **NextSync** in Nextcloud's top bar:
 - **Timeline, Videos, Archive:** newest first, grouped by day; the year bar on the right jumps
   anywhere. Filter by photos, videos, Live Photos, with or without a place, changed, or year.
   Click a photo to view it; **i** shows its details.
-- **Places:** every town and city your photos were taken in; click one to see them.
-- **Search** (top of the side bar): file and folder names, places, people, things and albums.
+- **Places:** your countries first, then every town and city your photos were taken in; click
+  one to see them.
+- **Favorites:** the heart in the viewer (or **F**), or **Favorite** on a selection. These are
+  Nextcloud's stars, so they match Files and the phone apps.
+- **Duplicates:** exact copies of the same photo or video, grouped, oldest copy first.
+  **Select extra copies**, then delete them to the Nextcloud trash.
+- **Search** (top of the side bar): file and folder names, places and countries, people, things
+  and albums.
 - **Select** photos (the circle on each one; shift-click for a range, or the circle next to a day)
   to add them to an album, change their date or place, archive, download or delete them.
 - **Albums** are the Photos app's albums: the same albums in both apps. **Share** with people or
