@@ -32,8 +32,16 @@
    `https://github.com/AndyXheli/Nextsync-Server/releases/download/v<version>/nextsync-<version>.tar.gz`.
 
    To build by hand instead, run `scripts/build-zip.sh`; the files land in `build/`.
-3. **App Store (by hand, optional):** nothing is uploaded automatically. To publish a version,
-   download the `.tar.gz` from the GitHub release, sign it
+3. **App Store (automatic):** after the GitHub release, the `appstore` job signs that `.tar.gz`
+   and uploads it to apps.nextcloud.com. It needs two secrets in the GitHub environment
+   `appstore` (Settings → Environments → appstore; limit it to the `main` branch):
+   - `APPSTORE_TOKEN`: your API token from <https://apps.nextcloud.com/account/token>
+   - `APP_PRIVATE_KEY`: the whole of `~/.nextcloud/certificates/nextsync.key`
+
+   Without them the job only prints a notice. Betas are never uploaded.
+
+   **By hand instead** (or if the job fails): download the `.tar.gz` from the GitHub release,
+   sign it
 
    ```bash
    openssl dgst -sha512 -sign ~/.nextcloud/certificates/nextsync.key nextsync-<version>.tar.gz | openssl base64
