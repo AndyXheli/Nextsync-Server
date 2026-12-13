@@ -21,6 +21,11 @@ use OCP\IUserManager;
  */
 class FeedService {
     public const VERSION = 1;
+    /**
+     * What each item carries. Raised when items gain a field (2: `country`), so phones with a
+     * cursor from before get `reset: true` once and re-read their items with the new field.
+     */
+    public const ITEMS = 2;
     public const PAGE_MAX = 5000;
     public const PAGE_DEFAULT = 2000;
 
@@ -255,6 +260,7 @@ class FeedService {
                 'lat' => $lat,
                 'lon' => $lon,
                 'place' => $this->places->find($lat, $lon),
+                'country' => $this->places->country($lat, $lon),
                 'width' => $h['width'] ?? null,
                 'height' => $h['height'] ?? null,
                 'livePhotoPeer' => $peers[$id] ?? null,
@@ -340,7 +346,7 @@ class FeedService {
     // ------------------------------------------------------------------- cursor
 
     private function encodeCursor(string $root, array $state): string {
-        $state += ['v' => self::VERSION, 'e' => $this->changes->epoch(), 'r' => self::rootKey($root), 't' => $this->time->getTime()];
+        $state += ['v' => self::VERSION, 'i' => self::ITEMS, 'e' => $this->changes->epoch(), 'r' => self::rootKey($root), 't' => $this->time->getTime()];
         return rtrim(strtr(base64_encode((string)json_encode($state)), '+/', '-_'), '=');
     }
 
@@ -358,7 +364,8 @@ class FeedService {
 
     /** Different root, change log recreated, too old, or entries after it already pruned. */
     private function isStale(array $s, string $root): bool {
-        return $s['r'] !== self::rootKey($root)
+        return (int)($s['i'] ?? 1) < self::ITEMS
+            || $s['r'] !== self::rootKey($root)
             || $s['e'] !== $this->changes->epoch()
             || $s['t'] < $this->time->getTime() - ChangeLogService::RETENTION_DAYS * 86400
             || $s['c'] < $this->changes->prunedUpTo();

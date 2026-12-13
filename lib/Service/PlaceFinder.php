@@ -16,7 +16,7 @@ class PlaceFinder {
     private const MAX_KM = 50.0;
 
     private ?array $index = null;
-    /** @var array<string, list<array{0:float,1:float,2:string}>> */
+    /** @var array<string, list<array{0:float,1:float,2:string,3:string}>> */
     private array $cells = [];
     /** @var resource|null */
     private $file = null;
@@ -31,6 +31,17 @@ class PlaceFinder {
 
     /** Name of the nearest town, or null. */
     public function find(?float $lat, ?float $lon): ?string {
+        return $this->findPlace($lat, $lon)[0] ?? null;
+    }
+
+    /** Country of the nearest town (ISO 3166 two-letter code, e.g. "US"), or null. */
+    public function country(?float $lat, ?float $lon): ?string {
+        $code = $this->findPlace($lat, $lon)[1] ?? null;
+        return $code === null || $code === '' ? null : $code;
+    }
+
+    /** @return array{0:string,1:string}|null the nearest town's name and country code */
+    public function findPlace(?float $lat, ?float $lon): ?array {
         if ($lat === null || $lon === null || !$this->load()) {
             return null;
         }
@@ -44,7 +55,8 @@ class PlaceFinder {
         return $this->memo[$key] = $this->nearest($lat, $lon);
     }
 
-    private function nearest(float $lat, float $lon): ?string {
+    /** @return array{0:string,1:string}|null */
+    private function nearest(float $lat, float $lon): ?array {
         $best = null;
         $bestKm = self::MAX_KM;
         $cy = (int)floor($lat);
@@ -54,11 +66,11 @@ class PlaceFinder {
             for ($dx = -1; $dx <= 1; $dx++) {
                 $x = $cx + $dx;
                 $x = $x < -180 ? $x + 360 : ($x >= 180 ? $x - 360 : $x);
-                foreach ($this->cell(($cy + $dy) . ',' . $x) as [$plat, $plon, $name]) {
+                foreach ($this->cell(($cy + $dy) . ',' . $x) as [$plat, $plon, $name, $country]) {
                     $km = self::km($lat, $lon, $plat, $plon);
                     if ($km < $bestKm) {
                         $bestKm = $km;
-                        $best = $name;
+                        $best = [$name, $country];
                     }
                 }
             }
@@ -90,7 +102,7 @@ class PlaceFinder {
                 foreach (explode("\n", rtrim((string)fread($this->file, (int)$length), "\n")) as $line) {
                     $p = explode("\t", $line);
                     if (count($p) >= 3) {
-                        $rows[] = [(float)$p[0], (float)$p[1], $p[2]];
+                        $rows[] = [(float)$p[0], (float)$p[1], $p[2], strtoupper(trim($p[3] ?? ''))];
                     }
                 }
             }
