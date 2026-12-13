@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.20.0-beta.3 - 2026-12-13
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Places by country.** The Places page starts with your countries (cover photo, how many towns
+  and photos), then towns and cities, each showing its country. A country opens its towns and all
+  its photos. Towns with the same name in different countries are no longer merged. Country names
+  are in your own language. Search finds countries too ("Albania", "United States").
+- **Favorites.** A heart in the photo viewer (or press F) and **Favorite** in the selection bar,
+  and a **Favorites** page. These are Nextcloud's own stars, so they're the same in Files and in
+  the phone apps.
+- **Duplicates.** A page listing photos and videos that are exact copies of each other, oldest copy
+  first, with how much space the extra copies take. **Select extra copies** picks all but the
+  oldest in each group; delete them to the Nextcloud trash.
+- Deleting from the web app unstars files first: on Nextcloud 35 a starred file in the trash
+  breaks favorites lists in Files and the phone apps.
+- **Search reads less.** Matching by file or folder name now only looks at photos and videos, using
+  the same file-type index as the timeline, instead of every file the user has. Same results.
+
 ## 1.20.0-beta.2 - 2026-12-13
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

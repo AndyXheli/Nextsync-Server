@@ -53,6 +53,7 @@ class LibraryService {
     public function __construct(
         private IDBConnection $db,
         private MediaTypes $media,
+        private FavoritesService $favorites,
         private IRootFolder $rootFolder,
         private IConfig $config,
         private ITimeFactory $time,
@@ -311,11 +312,12 @@ class LibraryService {
     }
 
     /**
-     * Place name of every timeline photo that has a location: [fileId => name]. Built from the
-     * same offline town list as the feed; cached with the index.
+     * Place of every timeline photo that has a location: [fileId => [name, country]] (country:
+     * two-letter code, '' if unknown). Built from the same offline town list as the feed; cached
+     * with the index.
      */
     public function placeMap(string $userId): array {
-        $key = 'places:' . $userId . ':' . self::INDEX_FORMAT . ':' . $this->changesVersion($userId) . ':' . $this->editsVersion($userId) . ':' . ($this->placeList->info()['built'] ?? 0);
+        $key = 'places2:' . $userId . ':' . self::INDEX_FORMAT . ':' . $this->changesVersion($userId) . ':' . $this->editsVersion($userId) . ':' . ($this->placeList->info()['built'] ?? 0);
         if (isset($this->memo[$key])) {
             return $this->memo[$key];
         }
@@ -326,16 +328,19 @@ class LibraryService {
         $out = [];
         foreach ($this->mapPoints($userId) as [$id, $lat, $lon]) {
             // Neighbouring photos share a lookup (about 1 km cells).
-            $name = $this->places->find(round($lat, 2), round($lon, 2));
-            if ($name !== null && $name !== '') {
-                $out[$id] = $name;
+            $place = $this->places->findPlace(round($lat, 2), round($lon, 2));
+            if ($place !== null && $place[0] !== '') {
+                $out[$id] = [$place[0], $place[1]];
             }
         }
         $this->cache?->set($key, $out, 86400);
         return $this->memo[$key] = $out;
     }
 
-    /** [{name, count, cover, lat, lon}] most photos first. */
+    /**
+     * [{name, country, count, cover, lat, lon}] most photos first. Towns with the same name in
+     * different countries are separate places. country: two-letter code or null.
+     */
     public function placesList(string $userId): array {
         $map = $this->placeMap($userId);
         $pos = [];
@@ -347,13 +352,13 @@ class LibraryService {
             $coords[$id] = [$lat, $lon];
         }
         $places = [];
-        foreach ($map as $id => $name) {
+        foreach ($map as $id => [$name, $cc]) {
             if (!isset($pos[$id])) {
                 continue;
             }
-            $p = &$places[$name];
+            $p = &$places[$name . "\t" . $cc];
             if ($p === null) {
-                $p = ['name' => $name, 'count' => 0, 'best' => PHP_INT_MAX, 'cover' => null, 'lat' => 0.0, 'lon' => 0.0];
+                $p = ['name' => $name, 'country' => $cc === '' ? null : $cc, 'count' => 0, 'best' => PHP_INT_MAX, 'cover' => null, 'lat' => 0.0, 'lon' => 0.0];
             }
             $p['count']++;
             if ($pos[$id] < $p['best']) {
@@ -363,14 +368,99 @@ class LibraryService {
             }
             unset($p);
         }
-        $out = array_map(static fn ($p) => ['name' => $p['name'], 'count' => $p['count'], 'cover' => $p['cover'], 'lat' => $p['lat'], 'lon' => $p['lon']], array_values($places));
-        usort($out, static fn ($a, $b) => $b['count'] <=> $a['count'] ?: strnatcasecmp($a['name'], $b['name']));
+        $out = array_map(static fn ($p) => ['name' => $p['name'], 'country' => $p['country'], 'count' => $p['count'], 'cover' => $p['cover'], 'lat' => $p['lat'], 'lon' => $p['lon']], array_values($places));
+        usort($out, static fn ($a, $b) => $b['count'] <=> $a['count'] ?: strnatcasecmp($a['name'], $b['name']) ?: strcmp((string)$a['country'], (string)$b['country']));
         return $out;
     }
 
+    /**
+     * [{code, count, places, cover, lat, lon}] countries of the user's places, most photos first
+     * (cover: the newest photo; lat/lon: the busiest town's). Photos whose town has no country
+     * aren't counted.
+     */
+    public function countriesList(string $userId): array {
+        $out = [];
+        foreach ($this->placesList($userId) as $p) {
+            if ($p['country'] === null) {
+                continue;
+            }
+            $c = &$out[$p['country']];
+            if ($c === null) {
+                // Places come most photos first, so the first town is the busiest.
+                $c = ['code' => $p['country'], 'count' => 0, 'places' => 0, 'cover' => null, 'best' => null, 'lat' => $p['lat'], 'lon' => $p['lon']];
+            }
+            $c['count'] += $p['count'];
+            $c['places']++;
+            unset($c);
+        }
+        // Cover: the country's newest photo (the timeline is newest first).
+        $want = [];
+        foreach ($this->placeMap($userId) as $id => [, $cc]) {
+            if ($cc !== '' && isset($out[$cc])) {
+                $want[$id] = $cc;
+            }
+        }
+        foreach ($this->viewEntries($userId, 'timeline') as $e) {
+            $cc = $want[$e[self::IDX]] ?? null;
+            if ($cc !== null && $out[$cc]['cover'] === null) {
+                $out[$cc]['cover'] = $e[self::IDX];
+            }
+        }
+        $out = array_map(static fn ($c) => ['code' => $c['code'], 'count' => $c['count'], 'places' => $c['places'], 'cover' => $c['cover'], 'lat' => $c['lat'], 'lon' => $c['lon']], array_values($out));
+        usort($out, static fn ($a, $b) => $b['count'] <=> $a['count'] ?: strcmp($a['code'], $b['code']));
+        return $out;
+    }
+
+    /** Files in a country (two-letter code). */
+    public function countryFiles(string $userId, string $code): array {
+        $code = strtoupper($code);
+        return array_keys(array_filter($this->placeMap($userId), static fn ($p) => $p[1] === $code));
+    }
+
+    /**
+     * Country names to match a search against: the name in the user's language and in English
+     * (needs PHP's intl extension; without it only the two-letter code matches).
+     * @return array<string, list<string>> code => lower-case names
+     */
+    public function countryNames(string $userId, array $codes): array {
+        $lang = (string)$this->config->getUserValue($userId, 'core', 'lang', 'en');
+        $out = [];
+        foreach ($codes as $cc) {
+            $names = [mb_strtolower($cc)];
+            if (class_exists(\Locale::class)) {
+                foreach (array_unique([$lang, 'en']) as $l) {
+                    $n = \Locale::getDisplayRegion('und-' . $cc, $l);
+                    if (is_string($n) && $n !== '' && $n !== $cc) {
+                        $names[] = mb_strtolower($n);
+                    }
+                }
+            }
+            $out[$cc] = array_values(array_unique($names));
+        }
+        return $out;
+    }
+
+    /** Codes of countries whose name (or code) contains $q. */
+    public function countriesMatching(string $userId, string $q): array {
+        $n = mb_strtolower(trim($q));
+        $codes = array_map(static fn ($c) => $c['code'], $this->countriesList($userId));
+        $hit = [];
+        foreach ($this->countryNames($userId, $codes) as $cc => $names) {
+            foreach ($names as $name) {
+                // The bare code only matches exactly ("us", not every word containing "us").
+                if ($name === mb_strtolower($cc) ? $n === $name : str_contains($name, $n)) {
+                    $hit[] = $cc;
+                    break;
+                }
+            }
+        }
+        return $hit;
+    }
+
     /** File ids taken in this place (timeline only). */
-    public function placeFiles(string $userId, string $name): array {
-        return array_keys(array_filter($this->placeMap($userId), static fn ($n) => $n === $name));
+    public function placeFiles(string $userId, string $name, ?string $country = null): array {
+        $country = $country === null ? null : strtoupper($country);
+        return array_keys(array_filter($this->placeMap($userId), static fn ($p) => $p[0] === $name && ($country === null || $p[1] === $country)));
     }
 
     /**
@@ -389,6 +479,7 @@ class LibraryService {
         $qb->select('f.fileid')->from('filecache', 'f')
             ->where($qb->expr()->eq('f.storage', $qb->createNamedParameter($storage, IQueryBuilder::PARAM_INT)))
             ->andWhere($qb->expr()->like('f.path', $qb->createNamedParameter('files/%')))
+            ->andWhere($this->media->where($qb))
             ->andWhere($qb->expr()->iLike('f.path', $qb->createNamedParameter($like)));
         $result = $qb->executeQuery();
         while (($id = $result->fetchOne()) !== false) {
@@ -396,8 +487,9 @@ class LibraryService {
         }
         $result->closeCursor();
         $needle = mb_strtolower($q);
-        foreach ($this->placeMap($userId) as $id => $name) {
-            if (str_contains(mb_strtolower($name), $needle)) {
+        $countries = array_flip($this->countriesMatching($userId, $q));
+        foreach ($this->placeMap($userId) as $id => [$name, $cc]) {
+            if (str_contains(mb_strtolower($name), $needle) || isset($countries[$cc])) {
                 $ids[$id] = true;
             }
         }
@@ -422,6 +514,8 @@ class LibraryService {
             $mimes[$id] = (string)$r['mimetype'];
         }
         $blur = $this->blurhash->forFiles($mimes, array_map(static fn ($r) => $r['blurhash'] === null ? null : (string)$r['blurhash'], $rows));
+        // The viewer's own stars (only for their own files).
+        $stars = $viewer !== null && !$public ? $this->favorites->ids($viewer) : [];
         $out = [];
         foreach ($ids as $id) {
             $id = (int)$id;
@@ -456,6 +550,7 @@ class LibraryService {
                 'blurhash' => $blur[$id] ?? null,
                 'livePhotoPeer' => $peers[$id] ?? null,
                 'archived' => (int)($r['archived'] ?? 0) === 1,
+                'favorite' => $own && isset($stars[$id]),
                 'edited' => $r['e_fileid'] !== null && ($r['e_taken'] !== null || $r['e_lat'] !== null || (int)$r['no_location'] === 1),
             ];
         }
@@ -800,6 +895,22 @@ class LibraryService {
      * The user's own files among $ids (the only ones they may edit, archive or add to albums).
      * @return int[]
      */
+    /** File sizes: [fileId => bytes]. */
+    public function sizes(array $ids): array {
+        $out = [];
+        foreach (array_chunk(array_values(array_unique(array_map('intval', $ids))), 1000) as $chunk) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('fileid', 'size')->from('filecache')
+                ->where($qb->expr()->in('fileid', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+            $result = $qb->executeQuery();
+            while (($r = $result->fetch()) !== false) {
+                $out[(int)$r['fileid']] = (int)$r['size'];
+            }
+            $result->closeCursor();
+        }
+        return $out;
+    }
+
     public function ownFiles(string $userId, array $ids): array {
         $ids = array_values(array_unique(array_map('intval', $ids)));
         if (count($ids) > self::EDIT_MAX) {

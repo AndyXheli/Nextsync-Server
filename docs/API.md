@@ -175,9 +175,12 @@ by date taken. Phones can use it too. All under `/ocs/v2.php/apps/nextsync/api/v
 | `album:<id>` | In an album you own or that's shared with you. |
 | `person:<id>` | With that person in them (Recognize). |
 | `tag:<id>` | With that tag, not archived. |
-| `place:<name>` | Taken in that place (a name from `places`). |
+| `place:<name>` | Taken in a place with that name, in any country. |
+| `town:<CC>:<name>` | Taken in that town or city (`name` and `country` from `places`; `CC` is `--` when the town has no country). |
+| `country:<CC>` | Taken in that country (two-letter code from `places` → `countries`). |
+| `favorites` | Starred (Nextcloud favorites), not archived. |
 | `bounds:<minLat>,<maxLat>,<minLon>,<maxLon>` | Taken inside that area (not archived). |
-| `search:<text>` | File or folder name contains the text, or the place, a named person, a tag or one of your albums matches it. |
+| `search:<text>` | File or folder name contains the text, or the place or country, a named person, a tag or one of your albums matches it. |
 
 **Filters** (on `photos/days` and `photos`): `filter=` one or more of `photos`, `videos`, `live`
 (Live Photos), `located`, `unlocated`, `edited` (comma separated, all must match), and
@@ -194,6 +197,8 @@ Nextcloud time zone. A memory with `total` 0 isn't shown. There's no separate en
 | `GET photos/items?ids=1,2,3` | Details of up to 1,000 of your own files, each with `people: [{id, name}]`. |
 | `POST photos/edit` | Change date and/or place, see below. Returns `{changed}`. |
 | `POST photos/archive` `{fileIds, archived}` | Archive (`true`) or bring back (`false`). Returns `{changed}`. |
+| `POST photos/favorite` `{fileIds, favorite}` | Star (`true`) or unstar (`false`) your own files. These are Nextcloud's favorites, the same as in Files and the phone apps' hearts. Returns `{changed, favorites: [ids still starred]}`. |
+| `GET duplicates` | `{groups: [{ids, size}], extra, bytes}`: your photos and videos that are exact copies of each other (same SHA-1). Each group's `ids` are oldest file first; groups with the most space to free come first. `extra` is the copies beyond the first, `bytes` the space they take. Only files the server has fingerprinted are compared. |
 | `GET map` | `{points: [[fileId, lat, lon], …]}` for every timeline photo with a place. |
 | `GET map/clusters?bounds=&zoom=` | Pins for a map: `bounds` is `minLat,maxLat,minLon,maxLon` (longitudes may go past ±180), `zoom` 0-22. The area is cut into squares of 180 / 2^zoom degrees: `{clusters: [{center: [lat, lon], count, preview: {fileId, etag}}]}`, `preview` being the newest photo in the square. |
 | `GET map/start` | `{start: {lat, lon, count} \| null}`: where the newest photo with a place was taken. |
@@ -205,12 +210,13 @@ Nextcloud time zone. A memory with `total` 0 isn't shown. There's no separate en
 | `POST people/{id}/merge` `{people: [ids]}` | Move those people's faces into this person and delete them (in Recognize). Returns `{moved}`. |
 | `POST people/{id}/remove` `{fileIds}` | "Not this person": unassign this person's faces in those photos. Returns `{removed}`. |
 | `GET tags` | `{tags: [{id, name, count, cover}]}`: visible tags on your photos (Recognize's object tags and any others). |
-| `GET places` | `{places: [{name, count, cover, lat, lon}]}`: towns and cities where your timeline photos were taken, most photos first (the same offline list as `place` in the feed). |
-| `GET search?q=` | For a search box: `{q, places, people, tags, albums, count}`: up to 8 matching places, named people, tags and albums, and how many photos `view=search:<q>` lists. At least 2 characters. |
+| `GET places` | `{places: [{name, country, count, cover, lat, lon}], countries: [{code, count, places, cover, lat, lon}]}`: towns and cities where your timeline photos were taken, and their countries, most photos first (the same offline list as `place` and `country` in the feed). Towns with the same name in different countries are separate. `country` / `code` is a two-letter code (`null` if unknown); `places` is how many towns. |
+| `GET search?q=` | For a search box: `{q, countries, places, people, tags, albums, count}`: up to 8 matching countries (by name in the user's language or English, or exact code), places, named people, tags and albums, and how many photos `view=search:<q>` lists. At least 2 characters. |
 
 **Items** have the same fields as the media feed (without `sha1`), plus `name`, `owner`,
 `dateSource` (`edited`, `file` or `modified` when the file has no date and its last-change time is
-used), `archived` and `edited`. `path` is `null` for other people's photos (shared albums).
+used), `archived`, `edited` and `favorite` (starred by you; always `false` for other people's
+photos). `path` is `null` for other people's photos (shared albums).
 
 **Changing date and place** (`POST photos/edit`): only your own files, up to 5,000 at once.
 
