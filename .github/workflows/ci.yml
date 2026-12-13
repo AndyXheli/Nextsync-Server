@@ -5,7 +5,8 @@ name: CI
 # both. Push to beta: the same, but the version must be a pre-release (1.19.0-beta.1, 1.19.0-rc.1)
 # and the GitHub release is marked Pre-release. main only takes plain versions (1.19.0).
 # A new version on main is also signed and uploaded to the Nextcloud App Store (job "appstore").
-# Betas never go to the App Store.
+# So is a new pre-release on beta: the store marks it as a pre-release, and only servers on
+# Nextcloud's beta update channel are offered it.
 
 on:
   push:
@@ -102,13 +103,13 @@ jobs:
             ${{ steps.build.outputs.tgz }}
 
   # Signs the released tar.gz and publishes it on apps.nextcloud.com. Runs only for a new version on
-  # main, in the "appstore" environment (limited to main), whose secrets pull request runs can't read:
+  # main or beta, in the "appstore" environment (limited to main and beta), whose secrets pull request runs can't read:
   #   APPSTORE_TOKEN   API token from https://apps.nextcloud.com/account/token
   #   APP_PRIVATE_KEY  the whole of ~/.nextcloud/certificates/nextsync.key
   # Without them the job does nothing; upload by hand as in docs/RELEASING.md.
   appstore:
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.outputs.new == 'true'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/beta') && needs.build.outputs.new == 'true'
     runs-on: ubuntu-latest
     environment: appstore
     permissions:

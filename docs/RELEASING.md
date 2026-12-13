@@ -34,11 +34,16 @@
    To build by hand instead, run `scripts/build-zip.sh`; the files land in `build/`.
 3. **App Store (automatic):** after the GitHub release, the `appstore` job signs that `.tar.gz`
    and uploads it to apps.nextcloud.com. It needs two secrets in the GitHub environment
-   `appstore` (Settings → Environments → appstore; limit it to the `main` branch):
+   `appstore` (Settings → Environments → appstore; limit it to the `main` and `beta` branches):
    - `APPSTORE_TOKEN`: your API token from <https://apps.nextcloud.com/account/token>
    - `APP_PRIVATE_KEY`: the whole of `~/.nextcloud/certificates/nextsync.key`
 
-   Without them the job only prints a notice. Betas are never uploaded.
+   Without them the job only prints a notice.
+
+   Betas (pre-release versions on `beta`) are uploaded the same way. They are not marked
+   *nightly*: the `-beta.N` in the version is what makes the store treat them as pre-releases,
+   and only servers on Nextcloud's **beta** (or daily/git) update channel are offered them.
+   Servers on the stable channel only ever get plain versions.
 
    **By hand instead** (or if the job fails): download the `.tar.gz` from the GitHub release,
    sign it
@@ -59,10 +64,11 @@ Try changes on the `beta` branch before they reach `main`.
    `1.19.0-beta.1`, `1.19.0-beta.2`, then `1.19.0-rc.1` when it's nearly done. CI refuses a plain
    version on `beta`.
 3. Each merge into `beta` with a new version publishes a GitHub **Pre-release**
-   (`v1.19.0-beta.1`) with the zip and tar.gz. It isn't marked Latest and never goes to the App
-   Store. Install it by hand with the commands in its release notes.
-4. When the beta is good: on `beta`, set the plain version (`1.19.0`) and a `## 1.19.0` CHANGELOG
-   entry, then open a pull request from `beta` into `main`. CI refuses a pre-release version on
+   (`v1.19.0-beta.1`) with the zip and tar.gz. It isn't marked Latest. It's also uploaded to the
+   App Store as a pre-release, for servers on Nextcloud's beta update channel. Or install it by
+   hand with the commands in its release notes.
+4. When the beta is good: branch from `beta`, set the plain version (`1.19.0`) and a `## 1.19.0`
+   CHANGELOG entry, then open a pull request from that branch into `main`. CI refuses a pre-release version on
    `main`.
 
 Nextcloud upgrades in order: 1.18.0 → 1.19.0-beta.1 → 1.19.0-beta.2 → 1.19.0-rc.1 → 1.19.0. It
