@@ -389,6 +389,7 @@ class LibraryService {
         $qb->select('f.fileid')->from('filecache', 'f')
             ->where($qb->expr()->eq('f.storage', $qb->createNamedParameter($storage, IQueryBuilder::PARAM_INT)))
             ->andWhere($qb->expr()->like('f.path', $qb->createNamedParameter('files/%')))
+            ->andWhere($this->media->where($qb))
             ->andWhere($qb->expr()->iLike('f.path', $qb->createNamedParameter($like)));
         $result = $qb->executeQuery();
         while (($id = $result->fetchOne()) !== false) {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.20.0-beta.3 - 2026-12-13
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Search reads less.** Matching by file or folder name now only looks at photos and videos, using
+  the same file-type index as the timeline, instead of every file the user has. Same results.
+
 ## 1.20.0-beta.2 - 2026-12-13
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
