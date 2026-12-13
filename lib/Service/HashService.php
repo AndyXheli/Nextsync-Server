@@ -41,6 +41,7 @@ class HashService {
 
     public function __construct(
         private IDBConnection $db,
+        private MediaTypes $media,
         private IRootFolder $rootFolder,
         private IUserMountCache $mountCache,
         private ITimeFactory $time,
@@ -307,10 +308,7 @@ class HashService {
             ->innerJoin('h', 'filecache', 'f', $qb->expr()->eq('f.fileid', 'h.fileid'))
             ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
             ->where($qb->expr()->eq('h.exif_state', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)))
-            ->andWhere($qb->expr()->orX(
-                $qb->expr()->like('m.mimetype', $qb->createNamedParameter('image/%')),
-                $qb->expr()->like('m.mimetype', $qb->createNamedParameter('video/%')),
-            ))
+            ->andWhere($this->media->where($qb))
             ->andWhere($qb->expr()->neq('h.sha1', $qb->createNamedParameter('')));
         $exifPending = (int)$qb->executeQuery()->fetchOne();
 
@@ -340,10 +338,7 @@ class HashService {
         $qb->from('filecache', 'f')
             ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
             ->leftJoin('f', self::TABLE, 'h', $qb->expr()->eq('h.fileid', 'f.fileid'))
-            ->where($qb->expr()->orX(
-                $qb->expr()->like('m.mimetype', $qb->createNamedParameter('image/%')),
-                $qb->expr()->like('m.mimetype', $qb->createNamedParameter('video/%')),
-            ))
+            ->where($this->media->where($qb))
             ->andWhere($qb->expr()->gt('f.size', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)));
         // Only users' own folders: their home storage, under files/.
         $qb->innerJoin('f', 'storages', 's', $qb->expr()->eq('s.numeric_id', 'f.storage'))
