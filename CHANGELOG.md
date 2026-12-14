@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.20.0-beta.4 - 2026-12-14
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Sharper, bigger app icon.** The icon is now plain shapes that fill their box like Nextcloud's
+  own icons, so it's crisp at any size and the same size as the other apps in the app menu.
+
 ## 1.20.0-beta.3 - 2026-12-13
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
