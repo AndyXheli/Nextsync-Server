@@ -1,33 +1,53 @@
 # Changelog
 
-## 1.19.0 - 2026-12-12
-A web app for your photos, in Nextcloud's top bar for every user. Everything the app did before
-for the phone apps stays as it was. Back up first; Nextcloud can't go back to an older version.
+## 1.20.0 - 2026-12-14
+Back up first; Nextcloud can't go back to an older version.
 
-- **Timeline** of every photo and video by date taken, with a year bar to jump anywhere, filters
-  (photos, videos, Live Photos, with or without a place, changed, year), and **Videos** and
-  **Archive** views.
-- **Memories** above the timeline: **On this day** a year ago and this month in each of the last
-  3 years.
-- **Viewer:** full screen, swipe or arrow keys, details, Live Photo playback, download.
-- **Albums** are the Photos app's albums: create, add photos, share with people or groups or a
-  public link, the same in both apps. Without the Photos app NextSync keeps its own albums.
-- **Places** and **search** (names, places, people, things, albums).
-- **Map:** full page, light or dark with Nextcloud's theme, photos grouped into pins; **Show
-  photos** lists the photos in view. Map pictures from OpenStreetMap, your own tile server, or a
-  built-in outline map (admin: Server setup → Map). Photos and their locations never leave the
-  server.
-- **People and Things** from Recognize: name, merge, choose a face photo, "not this person".
-- **Folders**, **change date and place** of one photo or many (files aren't rewritten), and a
-  side bar that shrinks to icons.
-- **Smooth video playback is back** (removed in 1.18.0): a smaller H.264 stream made with ffmpeg.
-- **Admin page rebuilt around tabs** (Overview, Indexing, Library, Users, Server setup), with
-  recommendations and real thumbnail tests for HEIC and video.
-- **Phone apps:** the media feed sends corrected dates and places and an `archived` field; new
-  `library` and `albums` capabilities and endpoints (docs/API.md).
-- New app icon that matches the colour logo, and new screenshots in the README.
+- **Sharper, bigger app icon.** The icon is now plain shapes that fill their box like Nextcloud's
+  own icons, so it's crisp at any size and the same size as the other apps in the app menu.
 
-Details of each step are in the 1.19.0 betas below.
+## 1.20.0-beta.3 - 2026-12-13
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Places by country.** The Places page starts with your countries (cover photo, how many towns
+  and photos), then towns and cities, each showing its country. A country opens its towns and all
+  its photos. Towns with the same name in different countries are no longer merged. Country names
+  are in your own language. Search finds countries too ("Albania", "United States").
+- **Favorites.** A heart in the photo viewer (or press F) and **Favorite** in the selection bar,
+  and a **Favorites** page. These are Nextcloud's own stars, so they're the same in Files and in
+  the phone apps.
+- **Duplicates.** A page listing photos and videos that are exact copies of each other, oldest copy
+  first, with how much space the extra copies take. **Select extra copies** picks all but the
+  oldest in each group; delete them to the Nextcloud trash.
+- Deleting from the web app unstars files first: on Nextcloud 35 a starred file in the trash
+  breaks favorites lists in Files and the phone apps.
+- **Search reads less.** Matching by file or folder name now only looks at photos and videos, using
+  the same file-type index as the timeline, instead of every file the user has. Same results.
+
+## 1.20.0-beta.2 - 2026-12-13
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Countries for places.** Photos with a location now also carry their country (two-letter code,
+  e.g. `US`, from the same offline place list), in the phone feed and the library API, so the
+  apps can group places by country.
+- Phones re-read their photo list once after this update, to pick up the countries.
+
+## 1.20.0-beta.1 - 2026-12-13
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Less work for the database.** Finding a user's photos and videos now uses Nextcloud's own
+  file-type index, so the database reads only photos and videos instead of every file the user
+  has. This speeds up building the timeline, the phone feed, hashing, Live Photo matching and
+  the other background jobs.
+- **A user's timeline is rebuilt only when their own files change.** Before, any user's upload
+  made every user's saved timeline, places and map rebuild on their next visit.
+- Nothing changes in what you see, and no database changes are needed.
+
+## 1.19.0-beta.14 - 2026-12-12
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- New screenshots of the web app and admin page, and the README, app description and API notes
+  brought up to date with everything in the betas so far. No change to how the app works.
 
 ## 1.19.0-beta.13 - 2026-12-12
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.

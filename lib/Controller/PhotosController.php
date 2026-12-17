@@ -6,7 +6,9 @@ namespace OCA\NextSync\Controller;
 
 use OCA\NextSync\Service\AlbumAccess;
 use OCA\NextSync\Service\AlbumService;
+use OCA\NextSync\Service\FavoritesService;
 use OCA\NextSync\Service\FeedException;
+use OCA\NextSync\Service\HashService;
 use OCA\NextSync\Service\LibraryService;
 use OCA\NextSync\Service\PeopleService;
 use OCP\AppFramework\Http;
@@ -27,6 +29,8 @@ class PhotosController extends OCSController {
         private LibraryService $library,
         private AlbumAccess $albums,
         private PeopleService $people,
+        private FavoritesService $favorites,
+        private HashService $hashes,
         private IUserSession $userSession,
     ) {
         parent::__construct($appName, $request);
@@ -48,10 +52,13 @@ class PhotosController extends OCSController {
         return $this->run(fn (string $uid) => $this->library->page(LibraryService::filter($this->entries($uid, $view), $filter, $from, $to), $offset, $limit, $uid));
     }
 
-    /** GET places : [{name, count, cover, lat, lon}] where the user's photos were taken. */
+    /**
+     * GET places : where the user's photos were taken. places: [{name, country, count, cover, lat,
+     * lon}] (towns); countries: [{code, count, places, cover, lat, lon}].
+     */
     #[NoAdminRequired]
     public function places(): DataResponse {
-        return $this->run(fn (string $uid) => ['places' => $this->library->placesList($uid)]);
+        return $this->run(fn (string $uid) => ['places' => $this->library->placesList($uid), 'countries' => $this->library->countriesList($uid)]);
     }
 
     /**
@@ -63,13 +70,17 @@ class PhotosController extends OCSController {
         return $this->run(function (string $uid) use ($q) {
             $q = trim($q);
             if (mb_strlen($q) < 2) {
-                return ['q' => $q, 'places' => [], 'people' => [], 'tags' => [], 'albums' => [], 'count' => 0];
+                return ['q' => $q, 'countries' => [], 'places' => [], 'people' => [], 'tags' => [], 'albums' => [], 'count' => 0];
             }
             $n = mb_strtolower($q);
             $has = static fn (string $name) => str_contains(mb_strtolower($name), $n);
             $albums = $this->albums->listFor($uid);
             return [
                 'q' => $q,
+                'countries' => (function () use ($uid, $q) {
+                    $hit = array_flip($this->library->countriesMatching($uid, $q));
+                    return array_slice(array_values(array_filter($this->library->countriesList($uid), static fn ($c) => isset($hit[$c['code']]))), 0, 8);
+                })(),
                 'places' => array_slice(array_values(array_filter($this->library->placesList($uid), fn ($p) => $has($p['name']))), 0, 8),
                 'people' => array_slice(array_values(array_filter($this->people->people($uid), fn ($p) => $p['name'] !== '' && $has($p['name']))), 0, 8),
                 'tags' => array_slice(array_values(array_filter($this->people->tags($uid), fn ($t) => $has($t['name']))), 0, 8),
@@ -190,6 +201,57 @@ class PhotosController extends OCSController {
         return $this->run(fn (string $uid) => ['removed' => $this->people->removeFaces($uid, $id, $fileIds)]);
     }
 
+    /**
+     * POST photos/favorite {fileIds, favorite} : star or unstar the user's own photos (Nextcloud's
+     * favorites, shared with Files and the phone apps). Returns {changed, favorites: [ids]}.
+     */
+    #[NoAdminRequired]
+    public function favorite(array $fileIds = [], bool $favorite = true): DataResponse {
+        return $this->run(function (string $uid) use ($fileIds, $favorite) {
+            $own = $this->library->ownFiles($uid, $fileIds);
+            $changed = $this->favorites->set($uid, $own, $favorite);
+            $stars = $this->favorites->ids($uid);
+            return ['changed' => $changed, 'favorites' => array_values(array_filter($own, static fn ($i) => isset($stars[$i])))];
+        });
+    }
+
+    /**
+     * GET duplicates : the user's photos and videos that are exact copies of each other (same
+     * content, found by the fingerprints the server keeps). groups: [{ids, size}] biggest waste
+     * first, ids oldest file first; extra: copies beyond the first; bytes: space they take.
+     */
+    #[NoAdminRequired]
+    public function duplicates(): DataResponse {
+        return $this->run(function (string $uid) {
+            $inLibrary = [];
+            foreach ($this->library->index($uid) as $e) {
+                $inLibrary[$e[0]] = true;
+            }
+            $groups = [];
+            $all = [];
+            foreach ($this->hashes->duplicateGroups($uid) as $ids) {
+                $ids = array_values(array_filter($ids, static fn ($i) => isset($inLibrary[$i])));
+                if (count($ids) > 1) {
+                    sort($ids);
+                    $groups[] = $ids;
+                    array_push($all, ...$ids);
+                }
+            }
+            $sizes = $this->library->sizes($all);
+            $out = [];
+            $extra = 0;
+            $bytes = 0;
+            foreach ($groups as $ids) {
+                $size = $sizes[$ids[0]] ?? 0;
+                $out[] = ['ids' => $ids, 'size' => $size];
+                $extra += count($ids) - 1;
+                $bytes += (count($ids) - 1) * $size;
+            }
+            usort($out, static fn ($a, $b) => (count($b['ids']) - 1) * $b['size'] <=> (count($a['ids']) - 1) * $a['size'] ?: $a['ids'][0] <=> $b['ids'][0]);
+            return ['groups' => $out, 'extra' => $extra, 'bytes' => $bytes];
+        });
+    }
+
     /** GET tags : visible tags on the user's photos. */
     #[NoAdminRequired]
     public function tags(): DataResponse {
@@ -205,7 +267,19 @@ class PhotosController extends OCSController {
         return match ($kind) {
             'album' => $this->albums->entries($this->albums->readable($uid, $arg)),
             'place' => LibraryService::onlyIds($this->library->viewEntries($uid, 'timeline'), $this->library->placeFiles($uid, $arg)),
+            // town:<CC>:<name> (CC "--" when the town has no country)
+            'town' => (function () use ($uid, $arg) {
+                [$cc, $name] = array_pad(explode(':', $arg, 2), 2, '');
+                if (!preg_match('/^([A-Za-z]{2}|--)$/', $cc) || $name === '') {
+                    throw new FeedException('Bad view', Http::STATUS_BAD_REQUEST);
+                }
+                return LibraryService::onlyIds($this->library->viewEntries($uid, 'timeline'), $this->library->placeFiles($uid, $name, $cc === '--' ? '' : $cc));
+            })(),
+            'country' => preg_match('/^[A-Za-z]{2}$/', $arg)
+                ? LibraryService::onlyIds($this->library->viewEntries($uid, 'timeline'), $this->library->countryFiles($uid, $arg))
+                : throw new FeedException('Bad view', Http::STATUS_BAD_REQUEST),
             'search' => $this->searchEntries($uid, $arg),
+            'favorites' => LibraryService::onlyIds($this->library->viewEntries($uid, 'timeline'), array_keys($this->favorites->ids($uid))),
             'person' => LibraryService::onlyIds($this->library->index($uid), $this->people->personFiles($uid, (int)$arg)),
             'tag' => LibraryService::onlyIds($this->library->viewEntries($uid, 'timeline'), $this->people->tagFiles((int)$arg)),
             default => $this->library->viewEntries($uid, $view),

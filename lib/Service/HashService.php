@@ -41,6 +41,7 @@ class HashService {
 
     public function __construct(
         private IDBConnection $db,
+        private MediaTypes $media,
         private IRootFolder $rootFolder,
         private IUserMountCache $mountCache,
         private ITimeFactory $time,
@@ -307,10 +308,7 @@ class HashService {
             ->innerJoin('h', 'filecache', 'f', $qb->expr()->eq('f.fileid', 'h.fileid'))
             ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
             ->where($qb->expr()->eq('h.exif_state', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)))
-            ->andWhere($qb->expr()->orX(
-                $qb->expr()->like('m.mimetype', $qb->createNamedParameter('image/%')),
-                $qb->expr()->like('m.mimetype', $qb->createNamedParameter('video/%')),
-            ))
+            ->andWhere($this->media->where($qb))
             ->andWhere($qb->expr()->neq('h.sha1', $qb->createNamedParameter('')));
         $exifPending = (int)$qb->executeQuery()->fetchOne();
 
@@ -340,10 +338,7 @@ class HashService {
         $qb->from('filecache', 'f')
             ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
             ->leftJoin('f', self::TABLE, 'h', $qb->expr()->eq('h.fileid', 'f.fileid'))
-            ->where($qb->expr()->orX(
-                $qb->expr()->like('m.mimetype', $qb->createNamedParameter('image/%')),
-                $qb->expr()->like('m.mimetype', $qb->createNamedParameter('video/%')),
-            ))
+            ->where($this->media->where($qb))
             ->andWhere($qb->expr()->gt('f.size', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)));
         // Only users' own folders: their home storage, under files/.
         $qb->innerJoin('f', 'storages', 's', $qb->expr()->eq('s.numeric_id', 'f.storage'))
@@ -817,6 +812,38 @@ class HashService {
                 ->executeStatement();
         }
         return count($ids);
+    }
+
+    /**
+     * The user's own files with identical content (same SHA-1), grouped: [[fileId, ...], ...].
+     * Only groups of two or more; files of other users never count.
+     */
+    public function duplicateGroups(string $userId): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('sha1')->from(self::TABLE)
+            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+            ->andWhere($qb->expr()->neq('sha1', $qb->createNamedParameter('')))
+            ->groupBy('sha1')
+            ->having($qb->expr()->gt($qb->func()->count('fileid'), $qb->createNamedParameter(1, IQueryBuilder::PARAM_INT)));
+        $sums = [];
+        $result = $qb->executeQuery();
+        while (($h = $result->fetchOne()) !== false) {
+            $sums[] = (string)$h;
+        }
+        $result->closeCursor();
+        $groups = [];
+        foreach (array_chunk($sums, 500) as $chunk) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('fileid', 'sha1')->from(self::TABLE)
+                ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+                ->andWhere($qb->expr()->in('sha1', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_STR_ARRAY)));
+            $result = $qb->executeQuery();
+            while (($r = $result->fetch()) !== false) {
+                $groups[(string)$r['sha1']][] = (int)$r['fileid'];
+            }
+            $result->closeCursor();
+        }
+        return array_values(array_filter($groups, static fn ($g) => count($g) > 1));
     }
 
     /**

@@ -76,6 +76,9 @@
         share: 'M18 2a3 3 0 1 1-2.8 4.1L8.9 9.4a3 3 0 0 1 0 1.2l6.3 3.3A3 3 0 1 1 15 15.5l-6.3-3.3a3 3 0 1 1 0-4.4L15 4.5A3 3 0 0 1 18 2z',
         link: 'M10.6 13.4a1 1 0 0 1 0-1.4l3.6-3.6a1 1 0 1 1 1.4 1.4L12 13.4a1 1 0 0 1-1.4 0zM7.1 20.5a4.5 4.5 0 0 1-3.2-7.7l2.8-2.8 1.4 1.4-2.8 2.8a2.5 2.5 0 0 0 3.5 3.5l2.8-2.8 1.4 1.4-2.8 2.8a4.5 4.5 0 0 1-3.1 1.4zm10.2-6.6-1.4-1.4 2.8-2.8a2.5 2.5 0 0 0-3.5-3.5L12.4 9 11 7.6l2.8-2.8a4.5 4.5 0 0 1 6.4 6.4z',
         edit: 'M15.2 3.3a2 2 0 0 1 2.8 0l2.7 2.7a2 2 0 0 1 0 2.8L9 20.5H3.5V15zm-1.4 4.2L5.5 15.8v2.7h2.7l8.3-8.3zm1.4-1.4 2.7 2.7 1.4-1.4-2.7-2.7z',
+        heart: 'M12 21s-7.4-4.6-9.5-9.2C1 8.3 3.1 4.5 6.8 4.5c2 0 3.4 1 4.2 2.3.8-1.3 2.2-2.3 4.2-2.3 3.7 0 5.8 3.8 4.3 7.3C19.4 16.4 12 21 12 21zm0-2.4c2.3-1.5 6-4.4 7.3-7.6.9-2.2-.3-4.5-2.7-4.5-1.6 0-2.8 1.1-3.5 2.6h-2.2c-.7-1.5-1.9-2.6-3.5-2.6-2.4 0-3.6 2.3-2.7 4.5C6 14.2 9.7 17.1 12 18.6z',
+        heartfill: 'M12 21s-7.4-4.6-9.5-9.2C1 8.3 3.1 4.5 6.8 4.5c2 0 3.4 1 4.2 2.3.8-1.3 2.2-2.3 4.2-2.3 3.7 0 5.8 3.8 4.3 7.3C19.4 16.4 12 21 12 21z',
+        copy: 'M8 3h11a2 2 0 0 1 2 2v11h-2V5H8zM5 7h10a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zm0 2v11h10V9z',
         star: 'M12 3l2.7 5.6 6.3.9-4.5 4.4 1 6.2L12 17.2 6.5 20.1l1-6.2L3 9.5l6.3-.9z',
         unarchive: 'M3 4h18v5h-1v11H4V9H3zm2 2v1h14V6zm1 3v9h12V9zm6 1 3.5 3.5-1.4 1.4L13 13.8V17h-2v-3.2l-1.1 1.1-1.4-1.4z',
         files: 'M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 2v16h12V9h-5V4z',
@@ -425,6 +428,7 @@
 
     const NAV = [
         ['timeline', T('Timeline'), 'timeline', '#/'],
+        ['favorites', T('Favorites'), 'heart', '#/favorites'],
         ['places', T('Places'), 'pin', '#/places'],
         ['albums', T('Albums'), 'album', '#/albums'],
         ['people', T('People'), 'people', '#/people'],
@@ -434,6 +438,7 @@
         ['folders', T('Folders'), 'folder', '#/folders'],
         ['videos', T('Videos'), 'video', '#/videos'],
         ['archive', T('Archive'), 'archive', '#/archive'],
+        ['duplicates', T('Duplicates'), 'copy', '#/duplicates'],
     ];
     const navSearch = PUBLIC ? null : searchBox();
     const navList = el('ul', { class: 'nsa-nav__list' });
@@ -1032,6 +1037,11 @@
                 }
             }));
         }
+        if (ctx.own !== false) {
+            actions.push(ctx.favorites
+                ? button(T('Remove from favorites'), 'heart', () => setFavorite(ids(), false).then((n) => done(N('%n item removed from favorites', '%n items removed from favorites', n))).catch(fail))
+                : button(T('Favorite'), 'heart', () => setFavorite(ids(), true).then((n) => done(N('%n item added to favorites', '%n items added to favorites', n))).catch(fail)));
+        }
         actions.push(button(T('Download'), 'download', () => downloadMany(items())));
         if (ctx.own !== false) {
             actions.push(button(T('Delete'), 'trash', () => deleteDialog(items(), () => done()), { danger: true }));
@@ -1438,6 +1448,17 @@
         ], { wide: true });
     }
 
+    /** Star or unstar (Nextcloud favorites). @return number of files changed */
+    async function setFavorite(fileIds, on) {
+        let n = 0;
+        // The server takes up to EDIT_MAX at a time.
+        for (let i = 0; i < fileIds.length; i += 500) {
+            const r = await ocs('photos/favorite', 'POST', { fileIds: fileIds.slice(i, i + 500), favorite: on });
+            n += r.changed;
+        }
+        return n;
+    }
+
     function deleteDialog(items, after) {
         const own = items.filter((i) => isOwn(i) && i.path);
         dialog(N('Delete %n item?', 'Delete %n items?', own.length), el('p', { text: T('They go to the Nextcloud trash, where you can restore them for a while.') }), (close) => [
@@ -1445,6 +1466,11 @@
             button(T('Delete'), 'trash', async () => {
                 close();
                 let ok = 0;
+                // Unstar first: a starred file in the trash breaks favorites lists in Nextcloud 35.
+                const starred = own.filter((i) => i.favorite).map((i) => i.fileId);
+                if (starred.length) {
+                    await setFavorite(starred, false).catch(() => 0);
+                }
                 for (const it of own) {
                     try {
                         const r = await fetch(davUrl(it), { method: 'DELETE', headers: { requesttoken: token() }, credentials: 'same-origin' });
@@ -1601,6 +1627,37 @@
         let counter;
         let prevFocus = null;
         let touchX = null;
+        let favBtn = null;
+
+        function drawFavorite() {
+            const own = !!(item && item.path !== null && item.path !== undefined);
+            favBtn.hidden = !own;
+            const on = !!(item && item.favorite);
+            favBtn.replaceChildren(icon(on ? 'heartfill' : 'heart', 20));
+            favBtn.classList.toggle('is-on', on);
+            favBtn.setAttribute('aria-pressed', String(on));
+            const label = on ? T('Remove from favorites') : T('Favorite');
+            favBtn.title = label;
+            favBtn.setAttribute('aria-label', label);
+        }
+        async function toggleFavorite() {
+            if (!item) {
+                return;
+            }
+            const it = item;
+            const on = !it.favorite;
+            it.favorite = on;
+            drawFavorite();
+            try {
+                await setFavorite([it.fileId], on);
+            } catch (e) {
+                it.favorite = !on;
+                if (item === it) {
+                    drawFavorite();
+                }
+                fail(e);
+            }
+        }
 
         function build() {
             stage = el('div', { class: 'nsa-viewer__stage' });
@@ -1610,13 +1667,14 @@
                 button(T('Close'), 'close', close, { iconOnly: true, cls: 'nsa-viewer__btn' }),
                 counter,
                 el('div', { class: 'nsa-viewer__tools' },
+                    favBtn = button(T('Favorite'), 'heart', toggleFavorite, { iconOnly: true, cls: 'nsa-viewer__btn nsa-viewer__fav' }),
                     button(T('Details'), 'info', () => {
                         infoOpen = !infoOpen;
                         box.classList.toggle('is-info', infoOpen);
                         if (infoOpen) {
                             renderInfo();
                         }
-                    }, { iconOnly: true, cls: 'nsa-viewer__btn' }),
+                    }, { iconOnly: true, cls: 'nsa-viewer__btn nsa-viewer__infobtn' }),
                     button(T('Download'), 'download', () => item && downloadMany([item]), { iconOnly: true, cls: 'nsa-viewer__btn' })));
             const prev = button(T('Previous'), 'left', () => go(-1), { iconOnly: true, cls: 'nsa-viewer__nav nsa-viewer__nav--prev' });
             const next = button(T('Next'), 'right', () => go(1), { iconOnly: true, cls: 'nsa-viewer__nav nsa-viewer__nav--next' });
@@ -1646,8 +1704,10 @@
                 go(-1);
             } else if (e.key === 'ArrowRight') {
                 go(1);
+            } else if (e.key === 'f' && favBtn && !favBtn.hidden) {
+                toggleFavorite();
             } else if (e.key === 'i') {
-                box.querySelector('.nsa-viewer__tools .nsa-btn').click();
+                box.querySelector('.nsa-viewer__infobtn').click();
             } else {
                 return;
             }
@@ -1706,6 +1766,7 @@
                 return;
             }
             counter.textContent = T('{i} of {n}', { i: off + 1, n: grid.total });
+            drawFavorite();
             box.querySelector('.nsa-viewer__nav--prev').disabled = off === 0;
             box.querySelector('.nsa-viewer__nav--next').disabled = off >= grid.total - 1;
             if (isVideo(item)) {
@@ -2178,7 +2239,7 @@
         const o = opts || {};
         const src = serverSource(view, o.ctx || {});
         const grid = PhotoGrid(src, { onEmpty: () => emptyState(o.emptyIcon || 'photos', o.emptyTitle || T('Nothing here'), o.emptyText || null) });
-        const bar = selectionBar(grid, Object.assign({ archive: view === 'archive' }, o.ctx || {}));
+        const bar = selectionBar(grid, Object.assign({ archive: view === 'archive', favorites: view === 'favorites' }, o.ctx || {}));
         if (o.params) {
             Object.assign(src.params, o.params);
         }
@@ -2196,6 +2257,87 @@
     async function timelineView(view, title, emptyIcon, emptyTitle, emptyText) {
         const top = view === 'timeline' ? memoriesRow() : null;
         await gridView(view, title, null, { emptyIcon, emptyTitle, emptyText, top });
+    }
+
+    // ------------------------------------------------------------------ duplicates
+
+    async function duplicatesView() {
+        const data = await ocs('duplicates');
+        main.append(header(T('Duplicates'), data.extra
+            ? N('%n extra copy', '%n extra copies', data.extra) + ' · ' + T('{size} you could free', { size: bytes(data.bytes) })
+            : null));
+        if (!data.groups.length) {
+            main.append(emptyState('copy', T('No duplicates'), T('Photos and videos that are exact copies of each other show up here, so you can keep one. Files are compared once the server has fingerprinted them.')));
+            return;
+        }
+        const picked = new Map();
+        const count = el('strong', { class: 'nsa-selbar__count' });
+        const delBtn = button(T('Delete selected'), 'trash', () => deleteDialog(Array.from(picked.values()), () => route()), { danger: true });
+        const bar = el('div', { class: 'nsa-dupbar' },
+            el('p', { class: 'nsa-dupbar__hint', text: T('Each group is the same photo or video. The oldest copy is listed first.') }),
+            el('div', { class: 'nsa-dupbar__actions' }, count,
+                button(T('Select extra copies'), 'check', () => {
+                    list.querySelectorAll('.nsa-dup').forEach((g) => {
+                        g.querySelectorAll('.nsa-dup__item').forEach((n, i) => setPick(n, i > 0));
+                    });
+                }),
+                button(T('Clear'), 'close', () => list.querySelectorAll('.nsa-dup__item').forEach((n) => setPick(n, false))),
+                delBtn));
+        const list = el('div', { class: 'nsa-dups' });
+        const more = button(T('Show more'), 'plus', () => loadMore());
+        main.append(bar, list, more);
+        const byId = new Map();
+        function draw() {
+            count.textContent = picked.size ? N('%n selected', '%n selected', picked.size) : '';
+            delBtn.disabled = picked.size === 0;
+        }
+        function setPick(node, on) {
+            const it = byId.get(Number(node.dataset.id));
+            if (!it) {
+                return;
+            }
+            node.classList.toggle('is-picked', on);
+            node.querySelector('input').checked = on;
+            if (on) {
+                picked.set(it.fileId, it);
+            } else {
+                picked.delete(it.fileId);
+            }
+            draw();
+        }
+        const folder = (p) => {
+            const i = p.lastIndexOf('/');
+            return i > 0 ? p.slice(0, i) : T('Home');
+        };
+        let next = 0;
+        const PAGE = 40;
+        async function loadMore() {
+            const groups = data.groups.slice(next, next + PAGE);
+            next += groups.length;
+            more.hidden = next >= data.groups.length;
+            const r = await ocs('photos/items?ids=' + groups.flatMap((g) => g.ids).join(','));
+            r.items.forEach((it) => byId.set(it.fileId, it));
+            for (const g of groups) {
+                const items = g.ids.map((id) => byId.get(id)).filter(Boolean);
+                if (items.length < 2) {
+                    continue;
+                }
+                list.append(el('section', { class: 'nsa-dup', 'aria-label': items[0].name },
+                    el('header', { class: 'nsa-dup__head' }, el('strong', { text: items[0].name }),
+                        el('span', { text: N('%n copy', '%n copies', items.length) + ' · ' + bytes(g.size) })),
+                    el('div', { class: 'nsa-dup__items' }, items.map((it, i) => {
+                        const box = el('input', { type: 'checkbox', 'aria-label': T('Select {name} in {folder}', { name: it.name, folder: folder(it.path || '') }) });
+                        const node = el('label', { class: 'nsa-dup__item', 'data-id': it.fileId },
+                            el('div', { class: 'nsa-dup__thumb' }, el('img', { src: previewUrl(it, 256, true), alt: '', loading: 'lazy' }), box),
+                            el('span', { class: 'nsa-dup__folder', title: it.path || '', text: folder(it.path || '') }),
+                            el('small', { text: (i === 0 ? T('Oldest copy') + ' · ' : '') + (it.taken ? rangeText(it.taken, it.taken) : '') }));
+                        box.addEventListener('change', () => setPick(node, box.checked));
+                        return node;
+                    }))));
+            }
+        }
+        draw();
+        await loadMore();
     }
 
     // ------------------------------------------------------------------ memories
@@ -2285,35 +2427,97 @@
         });
     }
 
+    // Country names in the user's language, from the two-letter code ("US" -> "United States").
+    const regionNames = (() => {
+        try {
+            return new Intl.DisplayNames([document.documentElement.lang || navigator.language || 'en', 'en'], { type: 'region' });
+        } catch (e) {
+            return null;
+        }
+    })();
+    function countryName(cc) {
+        if (!cc) {
+            return '';
+        }
+        try {
+            return (regionNames && regionNames.of(cc)) || cc;
+        } catch (e) {
+            return cc;
+        }
+    }
+    const placeHref = (p) => '#/places/@' + (p.country || '--') + '/' + encodeURIComponent(p.name);
+    const countryHref = (cc) => '#/countries/' + encodeURIComponent(cc);
+    const coverImg = (id, ic) => id ? el('img', { src: previewUrl({ fileId: id, etag: '', owner: cfg.user }, 512, true), alt: '', loading: 'lazy' }) : icon(ic, 40);
+
+    function placeCard(p, withCountry) {
+        const where = withCountry && p.country ? countryName(p.country) + ' · ' : '';
+        return el('a', { class: 'nsa-card nsa-card--place', href: placeHref(p), 'data-name': (p.name + ' ' + countryName(p.country)).toLocaleLowerCase() },
+            el('div', { class: 'nsa-card__cover' }, coverImg(p.cover, 'pin'),
+                el('div', { class: 'nsa-card__overlay' }, el('strong', { text: p.name }), el('span', { text: where + N('%n item', '%n items', p.count) }))));
+    }
+    function countryCard(c) {
+        return el('a', { class: 'nsa-card nsa-card--place nsa-card--country', href: countryHref(c.code), 'data-name': (countryName(c.code) + ' ' + c.code).toLocaleLowerCase() },
+            el('div', { class: 'nsa-card__cover' }, coverImg(c.cover, 'map'),
+                el('div', { class: 'nsa-card__overlay' }, el('strong', { text: countryName(c.code) }),
+                    el('span', { text: N('%n place', '%n places', c.places) + ' · ' + N('%n item', '%n items', c.count) }))));
+    }
+
     async function placesView() {
         const data = await ocs('places');
+        const countries = data.countries || [];
         const filter = el('input', { type: 'search', class: 'nsa-input nsa-input--search', placeholder: T('Find a place'), 'aria-label': T('Find a place') });
-        main.append(header(T('Places'), data.places.length ? N('%n place', '%n places', data.places.length) : null, [
+        const sub = data.places.length
+            ? (countries.length ? N('%n country', '%n countries', countries.length) + ' · ' : '') + N('%n place', '%n places', data.places.length)
+            : null;
+        main.append(header(T('Places'), sub, [
             data.places.length > 8 ? filter : null,
             el('a', { class: 'nsa-btn', href: '#/map' }, icon('map', 18), el('span', { text: T('Map') })),
         ].filter(Boolean)));
         if (data.places.length === 0) {
-            main.append(emptyState('pin', T('No places yet'), T('Photos with a location show up here by town or city. You can add a place to photos with "Change place".')));
+            main.append(emptyState('pin', T('No places yet'), T('Photos with a location show up here by country and by town or city. You can add a place to photos with "Change place".')));
             return;
         }
-        const grid = el('div', { class: 'nsa-cards nsa-cards--places' }, data.places.map((p) => el('a', { class: 'nsa-card nsa-card--place', href: '#/places/' + encodeURIComponent(p.name), 'data-name': p.name.toLocaleLowerCase() },
-            el('div', { class: 'nsa-card__cover' }, p.cover ? el('img', { src: previewUrl({ fileId: p.cover, etag: '', owner: cfg.user }, 512, true), alt: '', loading: 'lazy' }) : icon('pin', 40),
-                el('div', { class: 'nsa-card__overlay' }, el('strong', { text: p.name }), el('span', { text: N('%n item', '%n items', p.count) }))))));
-        main.append(grid);
+        const groups = [];
+        if (countries.length) {
+            groups.push(el('h3', { class: 'nsa-section-title', text: T('Countries') }), el('div', { class: 'nsa-cards nsa-cards--places' }, countries.map(countryCard)));
+            groups.push(el('h3', { class: 'nsa-section-title', text: T('Towns and cities') }));
+        }
+        groups.push(el('div', { class: 'nsa-cards nsa-cards--places' }, data.places.map((p) => placeCard(p, true))));
+        main.append(...groups);
         filter.addEventListener('input', () => {
             const q = filter.value.trim().toLocaleLowerCase();
-            grid.querySelectorAll('.nsa-card').forEach((c) => {
+            main.querySelectorAll('.nsa-card').forEach((c) => {
                 c.hidden = q !== '' && !c.dataset.name.includes(q);
             });
         });
     }
 
-    async function placeView(name) {
+    /** One town: name, and its country (two-letter code, "--" or null when unknown). */
+    async function placeView(name, cc) {
         const data = await ocs('places');
-        const p = data.places.find((x) => x.name === name);
-        await gridView('place:' + name, name, p ? N('%n item', '%n items', p.count) : null, {
-            before: el('a', { class: 'nsa-back', href: '#/places' }, icon('left', 16), T('Places')),
+        const p = data.places.find((x) => x.name === name && (cc === null || (x.country || '--') === cc));
+        const view = cc === null ? 'place:' + name : 'town:' + cc + ':' + name;
+        const where = p && p.country ? countryName(p.country) + ' · ' : '';
+        await gridView(view, name, p ? where + N('%n item', '%n items', p.count) : null, {
+            before: el('div', { class: 'nsa-crumbs' },
+                el('a', { class: 'nsa-back', href: '#/places' }, icon('left', 16), T('Places')),
+                p && p.country ? el('a', { class: 'nsa-back', href: countryHref(p.country), text: countryName(p.country) }) : null),
             actions: p ? [el('a', { class: 'nsa-btn', href: '#/map/@' + p.lat + ',' + p.lon }, icon('map', 18), el('span', { text: T('On the map') }))] : null,
+            emptyIcon: 'pin',
+        });
+    }
+
+    /** A country: its towns, then all its photos. */
+    async function countryView(cc) {
+        cc = String(cc).toUpperCase();
+        const data = await ocs('places');
+        const c = (data.countries || []).find((x) => x.code === cc);
+        const towns = data.places.filter((p) => p.country === cc);
+        await gridView('country:' + cc, countryName(cc), c ? N('%n place', '%n places', c.places) + ' · ' + N('%n item', '%n items', c.count) : null, {
+            before: el('a', { class: 'nsa-back', href: '#/places' }, icon('left', 16), T('Places')),
+            actions: c ? [el('a', { class: 'nsa-btn', href: '#/map/@' + c.lat + ',' + c.lon + ',6' }, icon('map', 18), el('span', { text: T('On the map') }))] : null,
+            top: towns.length > 1 ? el('div', { class: 'nsa-memories' }, el('h3', { class: 'nsa-memories__title', text: T('Towns and cities') }),
+                el('div', { class: 'nsa-cards nsa-cards--places nsa-cards--row' }, towns.map((p) => placeCard(p, false)))) : null,
             emptyIcon: 'pin',
         });
     }
@@ -2322,7 +2526,8 @@
         const r = await ocs('search?q=' + encodeURIComponent(q));
         const links = [];
         const chip = (href, ic, label, sub) => el('a', { class: 'nsa-hit', href }, icon(ic, 16), el('span', { text: label }), sub ? el('small', { text: sub }) : null);
-        r.places.forEach((p) => links.push(chip('#/places/' + encodeURIComponent(p.name), 'pin', p.name, String(p.count))));
+        (r.countries || []).forEach((c) => links.push(chip(countryHref(c.code), 'map', countryName(c.code), String(c.count))));
+        r.places.forEach((p) => links.push(chip(placeHref(p), 'pin', p.country ? p.name + ', ' + countryName(p.country) : p.name, String(p.count))));
         r.people.forEach((p) => links.push(chip('#/people/' + p.id, 'people', p.name, String(p.count))));
         r.tags.forEach((t) => links.push(chip('#/tags/' + t.id, 'tag', t.name, String(t.count))));
         r.albums.forEach((a) => links.push(chip('#/albums/' + a.id, 'album', a.name, String(a.count))));
@@ -2330,7 +2535,7 @@
             before: links.length ? el('div', { class: 'nsa-hits' }, links) : '',
             emptyIcon: 'photos',
             emptyTitle: T('Nothing found'),
-            emptyText: T('Search looks at file and folder names, places, people, things and album names.'),
+            emptyText: T('Search looks at file and folder names, places and countries, people, things and album names.'),
         });
     }
 
@@ -2366,7 +2571,8 @@
                         pop.hidden = true;
                     } }, icon(ic, 16), el('span', { text: label }), sub ? el('small', { text: sub }) : null);
                     const rows = [];
-                    r.places.slice(0, 4).forEach((p) => rows.push(row('#/places/' + encodeURIComponent(p.name), 'pin', p.name, N('%n item', '%n items', p.count))));
+                    (r.countries || []).slice(0, 3).forEach((c) => rows.push(row(countryHref(c.code), 'map', countryName(c.code), N('%n item', '%n items', c.count))));
+                    r.places.slice(0, 4).forEach((p) => rows.push(row(placeHref(p), 'pin', p.country ? p.name + ', ' + countryName(p.country) : p.name, N('%n item', '%n items', p.count))));
                     r.people.slice(0, 4).forEach((p) => rows.push(row('#/people/' + p.id, 'people', p.name, N('%n photo', '%n photos', p.count))));
                     r.tags.slice(0, 4).forEach((t) => rows.push(row('#/tags/' + t.id, 'tag', t.name, N('%n photo', '%n photos', t.count))));
                     r.albums.slice(0, 4).forEach((a) => rows.push(row('#/albums/' + a.id, 'album', a.name, N('%n item', '%n items', a.count))));
@@ -3115,7 +3321,7 @@
             }
         });
         const top = parts[0] || '';
-        const active = { '': 'timeline', photos: 'timeline', memories: 'timeline', videos: 'videos', places: 'places', albums: 'albums', people: 'people', tags: 'tags', map: 'map', folders: 'folders', archive: 'archive', search: '' }[top];
+        const active = { '': 'timeline', photos: 'timeline', memories: 'timeline', favorites: 'favorites', videos: 'videos', places: 'places', countries: 'places', albums: 'albums', people: 'people', tags: 'tags', map: 'map', folders: 'folders', archive: 'archive', duplicates: 'duplicates', search: '' }[top];
         renderNav(active);
         app.classList.remove('is-nav-open');
         try {
@@ -3123,8 +3329,12 @@
                 await timelineView('timeline', T('Timeline'), 'photos', T('No photos yet'), T('Photos and videos in your Nextcloud folder show up here, newest first. Upload some, or back up your phone with the NextSync app.'));
             } else if (top === 'memories' && parts[1]) {
                 await memoryView(parts[1]);
+            } else if (top === 'places' && parts[1] && /^@([A-Za-z]{2}|--)$/.test(parts[1]) && parts[2]) {
+                await placeView(parts.slice(2).join('/'), parts[1].slice(1).toUpperCase());
             } else if (top === 'places' && parts[1]) {
-                await placeView(parts.slice(1).join('/'));
+                await placeView(parts.slice(1).join('/'), null);
+            } else if (top === 'countries' && parts[1]) {
+                await countryView(parts[1]);
             } else if (top === 'places') {
                 await placesView();
             } else if (top === 'search' && parts[1]) {
@@ -3133,6 +3343,10 @@
                     navSearch.querySelector('input').value = q;
                 }
                 await searchView(q);
+            } else if (top === 'duplicates') {
+                await duplicatesView();
+            } else if (top === 'favorites') {
+                await gridView('favorites', T('Favorites'), null, { emptyIcon: 'heart', emptyTitle: T('No favorites yet'), emptyText: T('Tap the heart on a photo to add it here. Favorites are Nextcloud\'s stars, so they\'re the same in Files and in the NextSync phone apps.') });
             } else if (top === 'videos') {
                 await timelineView('videos', T('Videos'), 'video', T('No videos yet'), null);
             } else if (top === 'archive') {

@@ -25,6 +25,7 @@ class BlurhashService {
     public function __construct(
         private IFilesMetadataManager $metadata,
         private IDBConnection $db,
+        private MediaTypes $media,
         private IAppConfig $config,
         private ChangeLogService $changes,
         private LoggerInterface $logger,
@@ -106,7 +107,7 @@ class BlurhashService {
                 ->innerJoin('h', 'filecache', 'f', $qb->expr()->eq('f.fileid', 'h.fileid'))
                 ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
                 ->where($qb->expr()->gt('h.fileid', $qb->createNamedParameter($after, IQueryBuilder::PARAM_INT)))
-                ->andWhere($qb->expr()->like('m.mimetype', $qb->createNamedParameter('image/%')))
+                ->andWhere($this->media->where($qb, 'f', 'image'))
                 ->orderBy('h.fileid', 'ASC')
                 ->setMaxResults(self::BATCH);
             $rows = $qb->executeQuery()->fetchAll();

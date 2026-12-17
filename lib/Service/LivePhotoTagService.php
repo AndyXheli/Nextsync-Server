@@ -29,6 +29,7 @@ class LivePhotoTagService {
     public function __construct(
         private IFilesMetadataManager $metadata,
         private IDBConnection $db,
+        private MediaTypes $media,
         private IAppConfig $config,
         private LivePhotoService $pairs,
         private LoggerInterface $logger,
@@ -78,10 +79,7 @@ class LivePhotoTagService {
             ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
             ->where($qb->expr()->gte('h.fileid', $qb->createNamedParameter($from, IQueryBuilder::PARAM_INT)))
             ->andWhere($qb->expr()->neq('h.sha1', $qb->createNamedParameter('')))   // hashed: a user's own photo/video
-            ->andWhere($qb->expr()->orX(
-                $qb->expr()->like('m.mimetype', $qb->createNamedParameter('image/%')),
-                $qb->expr()->like('m.mimetype', $qb->createNamedParameter('video/%')),
-            ))
+            ->andWhere($this->media->where($qb))
             ->orderBy('h.fileid', 'ASC')
             ->setMaxResults($limit);
         if ($to !== null) {

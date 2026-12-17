@@ -2453,3 +2453,156 @@
         flex-basis: 132px;
     }
 }
+
+/* ---------------------------------------------------------------- places by country */
+
+.nsa-crumbs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+}
+
+.nsa-crumbs + .nsa-head {
+    padding-top: 4px;
+}
+
+.nsa-crumbs .nsa-back + .nsa-back::before {
+    content: '›';
+    margin-right: 12px;
+}
+
+.nsa-cards--row {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 170px;
+    grid-template-columns: none;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scroll-snap-type: x proximity;
+}
+
+.nsa-cards--row > .nsa-card {
+    scroll-snap-align: start;
+}
+
+/* ---------------------------------------------------------------- favorites */
+
+.nsa-viewer__fav.is-on {
+    color: #ff4f6d;
+}
+
+/* ---------------------------------------------------------------- duplicates */
+
+.nsa-dupbar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin: 0 -4px 16px;
+    padding: 10px 4px;
+    background: var(--color-main-background);
+}
+
+.nsa-dupbar__hint {
+    margin: 0;
+    color: var(--color-text-maxcontrast);
+}
+
+.nsa-dupbar__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.nsa-dups {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+}
+
+.nsa-dup__head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 8px;
+    min-width: 0;
+}
+
+.nsa-dup__head strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nsa-dup__head span {
+    flex: none;
+    color: var(--color-text-maxcontrast);
+    font-size: 13px;
+}
+
+.nsa-dup__items {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 180px));
+    gap: 12px;
+}
+
+.nsa-dup__item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    cursor: pointer;
+}
+
+.nsa-dup__thumb {
+    position: relative;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--color-background-dark);
+    outline: 3px solid transparent;
+    outline-offset: -3px;
+}
+
+.nsa-dup__thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.nsa-dup__thumb input {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    accent-color: var(--color-error);
+}
+
+.nsa-dup__item.is-picked .nsa-dup__thumb {
+    outline-color: var(--color-error);
+}
+
+.nsa-dup__item.is-picked img {
+    opacity: 0.6;
+}
+
+.nsa-dup__folder {
+    overflow: hidden;
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nsa-dup__item small {
+    color: var(--color-text-maxcontrast);
+    font-size: 12px;
+}

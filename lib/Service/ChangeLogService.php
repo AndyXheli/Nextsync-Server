@@ -263,6 +263,14 @@ class ChangeLogService {
         return $out;
     }
 
+    /** Newest log id for one user's files (uses the (user_id, id) index). 0 if none. */
+    public function maxIdFor(string $userId): int {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select($qb->func()->max('id'))->from(self::TABLE)
+            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
+        return (int)$qb->executeQuery()->fetchOne();
+    }
+
     public function maxId(): int {
         $qb = $this->db->getQueryBuilder();
         $qb->select($qb->func()->max('id'))->from(self::TABLE);

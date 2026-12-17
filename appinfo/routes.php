@@ -55,6 +55,8 @@ return [
         ['name' => 'photos#list', 'url' => '/api/v1/photos', 'verb' => 'GET'],
         ['name' => 'photos#items', 'url' => '/api/v1/photos/items', 'verb' => 'GET'],
         ['name' => 'photos#edit', 'url' => '/api/v1/photos/edit', 'verb' => 'POST'],
+        ['name' => 'photos#favorite', 'url' => '/api/v1/photos/favorite', 'verb' => 'POST'],
+        ['name' => 'photos#duplicates', 'url' => '/api/v1/duplicates', 'verb' => 'GET'],
         ['name' => 'photos#archive', 'url' => '/api/v1/photos/archive', 'verb' => 'POST'],
         ['name' => 'photos#map', 'url' => '/api/v1/map', 'verb' => 'GET'],
         ['name' => 'photos#mapClusters', 'url' => '/api/v1/map/clusters', 'verb' => 'GET'],
