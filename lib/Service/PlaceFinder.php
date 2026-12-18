@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace OCA\NextSync\Service;
 
+use OCP\ITempManager;
+use Psr\Log\LoggerInterface;
+
 /**
  * Offline place names: the nearest town or city (population > 1000) to a GPS position.
  *
@@ -24,7 +27,7 @@ class PlaceFinder {
     private array $memo = [];
     private string $dir;
 
-    public function __construct(PlaceListService $list) {
+    public function __construct(PlaceListService $list, private ?ITempManager $temp = null, private ?LoggerInterface $logger = null) {
         // The shipped list, or a newer one downloaded with "Update place list".
         $this->dir = $list->activeDir();
     }
@@ -133,9 +136,22 @@ class PlaceFinder {
             return [];
         }
         $region = strtoupper($region);
-        preg_match_all('/^([^\t\n]*' . preg_quote($q, '/') . '[^\t\n]*)\t([^\t\n]*)\t([^\t\n]*)\t([^\t\n]*)\t([^\t\n]*)$/m', $data, $m, PREG_SET_ORDER);
+        // Plain substring scan (no regular expression over the whole list, which can hit PCRE
+        // limits on some servers).
         $hits = [];
-        foreach ($m as [, $folded, $lat, $lon, $name, $cc]) {
+        $len = strlen($data);
+        $pos = 0;
+        while ($pos < $len && ($pos = strpos($data, $q, $pos)) !== false) {
+            $nl = $pos === 0 ? false : strrpos($data, "\n", $pos - $len);
+            $start = $nl === false ? 0 : $nl + 1;
+            $end = strpos($data, "\n", $pos);
+            $end = $end === false ? $len : $end;
+            $p = explode("\t", substr($data, $start, $end - $start));
+            $pos = $end + 1;
+            if (count($p) < 5 || !str_contains($p[0], $q)) {
+                continue; // matched in another column
+            }
+            [$folded, $lat, $lon, $name, $cc] = $p;
             if ($folded === $q) {
                 $score = 0;
             } elseif (str_starts_with($folded, $q)) {
@@ -171,15 +187,15 @@ class PlaceFinder {
         return $out;
     }
 
-    /** Lower case, accents and other scripts written in plain Latin letters where possible. */
+    /** Lower case with accents removed ("São Paulo" -> "sao paulo", "Łódź" -> "lodz"). Fast. */
     private static function fold(string $s): string {
-        if (function_exists('transliterator_transliterate')) {
-            $t = transliterator_transliterate('Any-Latin; Latin-ASCII; Lower()', $s);
-            if (is_string($t)) {
-                return $t;
+        if (class_exists(\Normalizer::class)) {
+            $d = \Normalizer::normalize($s, \Normalizer::FORM_D);
+            if (is_string($d)) {
+                $s = (string)preg_replace('/\p{Mn}+/u', '', $d);
             }
         }
-        return mb_strtolower($s);
+        return strtr(mb_strtolower($s), ['ł' => 'l', 'ø' => 'o', 'ß' => 'ss', 'đ' => 'd', 'ð' => 'd', 'æ' => 'ae', 'œ' => 'oe', 'þ' => 'th', 'ı' => 'i', 'ħ' => 'h']);
     }
 
     /**
@@ -192,7 +208,9 @@ class PlaceFinder {
         if ($mtime === false) {
             return '';
         }
-        $tmp = sys_get_temp_dir() . '/nextsync-places-' . md5($src . ':' . $mtime . ':' . filesize($src)) . '.tsv';
+        // Nextcloud's temp folder (follows its "tempdirectory" setting and open_basedir).
+        $base = $this->temp !== null ? $this->temp->getTempBaseDir() : sys_get_temp_dir();
+        $tmp = rtrim($base, '/') . '/nextsync-places2-' . md5($src . ':' . $mtime . ':' . filesize($src)) . '.tsv';
         $data = @file_get_contents($tmp);
         if (is_string($data) && $data !== '') {
             return $data;
@@ -215,7 +233,9 @@ class PlaceFinder {
         foreach ($rows as $i => $p) {
             $out .= str_replace("\t", ' ', $folded[$i]) . "\t" . $p[0] . "\t" . $p[1] . "\t" . $p[2] . "\t" . strtoupper(trim($p[3] ?? '')) . "\n";
         }
-        @file_put_contents($tmp . '.' . getmypid(), $out) && @rename($tmp . '.' . getmypid(), $tmp);
+        if (!(@file_put_contents($tmp . '.' . getmypid(), $out) && @rename($tmp . '.' . getmypid(), $tmp))) {
+            $this->logger?->warning('NextSync: couldn\'t save the town search list in ' . $base . '; it is made again for every search');
+        }
         return $out;
     }
 

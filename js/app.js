@@ -1567,7 +1567,7 @@
                 }
             }
         };
-        const showResults = (results, addresses) => {
+        const showResults = (results, addresses, busy) => {
             const q = findInput.value.trim();
             const items = results.map((r) => {
                 const li = el('li', { role: 'option', tabindex: '-1', class: 'nsa-findlist__item' + (r.address ? ' nsa-findlist__item--address' : '') },
@@ -1604,7 +1604,7 @@
                 return li;
             }));
             if (!results.length) {
-                findList.prepend(el('li', { class: 'nsa-findlist__none nsa-muted', text: addresses ? T('No address found') : T('No town or city by that name') }));
+                findList.prepend(el('li', { class: 'nsa-findlist__none nsa-muted', text: busy ? T('Searching…') : addresses ? T('No address found') : T('No town or city by that name') }));
             }
             findList.hidden = false;
         };
@@ -1615,6 +1615,8 @@
                 findList.hidden = true;
                 return;
             }
+            // Show the list straight away (with the address row), then fill in the towns.
+            showResults([], false, true);
             findTimer = setTimeout(async () => {
                 const my = ++findSeq;
                 try {
@@ -1624,7 +1626,8 @@
                     }
                 } catch (e) {
                     if (my === findSeq) {
-                        findList.hidden = true;
+                        showResults([], false);
+                        findList.firstChild.textContent = T('Town search isn\'t working right now ({e})', { e: e.message });
                     }
                 }
             }, 250);
