@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.21.0-beta.1 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **The library is kept in its own table.** Every photo and video's date, folder, flags, location
+  and place are stored once and kept up to date as files are uploaded, moved, deleted, changed or
+  fingerprinted. Opening the timeline, places, the map or a filter reads that table instead of
+  rebuilding each user's whole library after every change, so big libraries load as fast as small
+  ones and a phone backing up no longer causes rebuilds.
+- Each user's table is built once by a background job after you upgrade; until then everything
+  works the old way. `occ nextsync:library [user…]` builds it straight away. The admin page shows
+  how many users are ready.
+- Nothing changes in what you see, in the API or in the phone apps.
+
 ## 1.20.1-beta.5 - 2026-12-18
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

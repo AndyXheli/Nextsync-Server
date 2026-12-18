@@ -158,6 +158,7 @@ sudo -u www-data php occ files:scan --all --generate-metadata
 
 | Command | What it does |
 |---|---|
+| `occ nextsync:library [user…]` | Builds the library table now (normally a background job does it after an upgrade), for every user or the ones named. |
 | `occ nextsync:delta` | Fingerprints new and changed files, and cleans up deleted ones. The same work as the background job, all at once. |
 | `occ nextsync:full` | Reads every photo and video again and corrects any wrong fingerprint. Continues the admin page's **Check everything** if one is running. |
 | `occ nextsync:status` | How many files are done, waiting and unreadable. |
