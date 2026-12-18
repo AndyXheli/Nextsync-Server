@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.21.1-beta.3 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Recently deleted: big deletes and restores report correctly.** Nextcloud deletes or restores a
+  Live Photo's photo and video together, so the second file's request found nothing and was
+  counted as failed, though it went. NextSync now checks the trash afterwards and only reports
+  files that are really still there. It also shows progress ("Deleting 40 of 216…") and works
+  four files at a time, so large selections finish faster.
+
 ## 1.21.1-beta.2 - 2026-12-18
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

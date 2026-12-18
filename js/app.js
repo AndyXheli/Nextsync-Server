@@ -2840,20 +2840,45 @@
         }
         draw();
 
+        /**
+         * Runs one request per item, 4 at a time, showing progress in the bar. Then reads the trash
+         * again: an item counts as done when it's no longer there. (Nextcloud handles a Live
+         * Photo's two files together, so the second one's request answers 404 although it went.)
+         * @return {Promise<{done: number, failed: number}>}
+         */
+        async function runAll(items, label, send) {
+            restoreBtn.disabled = deleteBtn.disabled = allBtn.disabled = true;
+            let n = 0;
+            const queue = items.slice();
+            const worker = async () => {
+                while (queue.length) {
+                    const m = queue.shift();
+                    await send(m).catch(() => null);
+                    n++;
+                    count.textContent = label(n, items.length);
+                }
+            };
+            await Promise.all([worker(), worker(), worker(), worker()]);
+            let left = 0;
+            try {
+                const still = new Set((await trashItems()).media.map((x) => x.href));
+                left = items.filter((m) => still.has(m.href)).length;
+            } catch (e) {
+                left = 0;
+            }
+            return { done: items.length - left, failed: left };
+        }
+
         async function restore(items) {
-            let ok = 0;
-            for (const m of items) {
+            const r = await runAll(items, (n, total) => T('Restoring {n} of {total}…', { n, total }), (m) => {
                 const name = m.href.replace(/\/$/, '').split('/').pop();
-                const r = await fetch(m.href, {
+                return fetch(m.href, {
                     method: 'MOVE',
                     headers: { requesttoken: token(), Destination: absDav(`/trashbin/${enc(cfg.user)}/restore/${name}`) },
                     credentials: 'same-origin',
-                }).catch(() => null);
-                if (r && r.ok) {
-                    ok++;
-                }
-            }
-            toast(N('%n item restored', '%n items restored', ok) + (ok < items.length ? ' · ' + N('%n failed', '%n failed', items.length - ok) : ''), ok < items.length);
+                });
+            });
+            toast(N('%n item restored', '%n items restored', r.done) + (r.failed ? ' · ' + N('%n couldn\'t be restored', '%n couldn\'t be restored', r.failed) : ''), r.failed > 0);
             route();
         }
         function forever(items) {
@@ -2862,14 +2887,9 @@
                 (close) => [button(T('Cancel'), null, close),
                     button(T('Delete forever'), 'trash', async () => {
                         close();
-                        let ok = 0;
-                        for (const m of items) {
-                            const r = await fetch(m.href, { method: 'DELETE', headers: { requesttoken: token() }, credentials: 'same-origin' }).catch(() => null);
-                            if (r && r.ok) {
-                                ok++;
-                            }
-                        }
-                        toast(N('%n item deleted forever', '%n items deleted forever', ok) + (ok < items.length ? ' · ' + N('%n failed', '%n failed', items.length - ok) : ''), ok < items.length);
+                        const r = await runAll(items, (n, total) => T('Deleting {n} of {total}…', { n, total }),
+                            (m) => fetch(m.href, { method: 'DELETE', headers: { requesttoken: token() }, credentials: 'same-origin' }));
+                        toast(N('%n item deleted forever', '%n items deleted forever', r.done) + (r.failed ? ' · ' + N('%n couldn\'t be deleted', '%n couldn\'t be deleted', r.failed) : ''), r.failed > 0);
                         route();
                     }, { danger: true })]);
         }
