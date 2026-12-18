@@ -57,6 +57,7 @@ return [
         ['name' => 'photos#edit', 'url' => '/api/v1/photos/edit', 'verb' => 'POST'],
         ['name' => 'photos#favorite', 'url' => '/api/v1/photos/favorite', 'verb' => 'POST'],
         ['name' => 'photos#duplicates', 'url' => '/api/v1/duplicates', 'verb' => 'GET'],
+        ['name' => 'client_log#report', 'url' => '/api/v1/client-error', 'verb' => 'POST'],
         ['name' => 'photos#archive', 'url' => '/api/v1/photos/archive', 'verb' => 'POST'],
         ['name' => 'photos#map', 'url' => '/api/v1/map', 'verb' => 'GET'],
         ['name' => 'photos#mapClusters', 'url' => '/api/v1/map/clusters', 'verb' => 'GET'],

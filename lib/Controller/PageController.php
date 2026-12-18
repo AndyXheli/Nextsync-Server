@@ -18,6 +18,7 @@ use OCP\AppFramework\Http\Attribute\PublicPage;
 use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\Template\PublicTemplateResponse;
 use OCP\AppFramework\Http\TemplateResponse;
+use OCP\App\IAppManager;
 use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IUserSession;
@@ -35,6 +36,7 @@ class PageController extends Controller {
         private VideoTranscodeService $videos,
         private MapTilesService $tiles,
         private IL10N $l,
+        private IAppManager $appManager,
     ) {
         parent::__construct($appName, $request);
     }
@@ -53,6 +55,7 @@ class PageController extends Controller {
             'transcode' => $this->videos->available(),
             'photosAlbums' => $this->albums->photosAvailable(),
             'mapTiles' => array_diff_key($this->tiles->get(), ['host' => 1]),
+            'version' => $this->appManager->getAppVersion('nextsync'),
         ]]);
         return $this->prepare($response);
     }
