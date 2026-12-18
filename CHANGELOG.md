@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.21.0-beta.5 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Hearts reach the phone apps sooner.** Adding or removing a heart (in the web app, Files or a
+  phone) now sends that photo through the phone feed as a change, and every photo in the feed
+  says whether it's a favorite (`favorite`). Phone apps updated to read it show the change on
+  their next refresh. A photo also hearted in the phone's own gallery keeps that heart; the app
+  never changes the phone's own favorites.
+
 ## 1.21.0-beta.4 - 2026-12-18
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

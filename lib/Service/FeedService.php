@@ -40,6 +40,7 @@ class FeedService {
         private ChangeLogService $changes,
         private ITimeFactory $time,
         private BlurhashService $blurhash,
+        private FavoritesService $favorites,
     ) {
     }
 
@@ -108,7 +109,7 @@ class FeedService {
             'cursor' => $this->encodeCursor($root, $next),
             'more' => $more,
             'reset' => false,
-            'items' => $this->buildItems($rows),
+            'items' => $this->buildItems($rows, $userId),
             'deleted' => [],
         ];
         if ($first) {
@@ -175,7 +176,7 @@ class FeedService {
             'cursor' => $this->encodeCursor($root, ['p' => 'c', 'c' => $lastId, 'm' => $mountsHash]),
             'more' => $more,
             'reset' => false,
-            'items' => $this->buildItems($itemRows),
+            'items' => $this->buildItems($itemRows, $userId),
             'deleted' => $deleted,
         ];
         if (($state['m'] ?? '') !== $mountsHash) {
@@ -214,10 +215,12 @@ class FeedService {
      * sha1, location, date taken and size from our table, the place name from the offline
      * GeoNames list, the Live Photo partner from file names.
      */
-    private function buildItems(array $rows): array {
+    private function buildItems(array $rows, string $userId): array {
         if ($rows === []) {
             return [];
         }
+        // The user's Nextcloud stars (favorites), the same as Files and the web app's heart.
+        $stars = $this->favorites->ids($userId);
         $ids = array_map(static fn ($r) => (int)$r['fileid'], $rows);
         $own = $this->hashes($ids);
         $edits = $this->edits($ids);
@@ -266,6 +269,7 @@ class FeedService {
                 'livePhotoPeer' => $peers[$id] ?? null,
                 'blurhash' => $blur[$id] ?? null,
                 'archived' => $e !== null && (int)$e['archived'] === 1,
+                'favorite' => isset($stars[$id]),
             ];
         }
         return $items;

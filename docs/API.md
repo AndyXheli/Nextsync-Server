@@ -133,10 +133,12 @@ known.
 | `taken` | Unix seconds. Photos: EXIF date taken, in the photo's own time zone when it has one, else UTC. Videos: the iPhone's local creation date, else the recorded creation time. |
 | `lat`, `lon` | Photos: EXIF GPS. Videos: iPhone location, Android `©xyz` or 3GPP `loci`. `0,0` counts as none. |
 | `place` | Nearest town within 50 km, from the built-in GeoNames list. |
+| `country` | 1.20.0+: two-letter country code of that town, or `null`. |
 | `width`, `height` | Pixels as shown: rotated photos and portrait videos are reported portrait. |
 | `livePhotoPeer` | `fileId` of the Live Photo partner: a photo and a video with the same name in the same folder (`IMG_1234.HEIC` + `IMG_1234.MOV`). Set on both. |
 | `blurhash` | Nextcloud's own blurred placeholder (files metadata `blurhash`, the same as WebDAV `nc:metadata-blurhash`). `null` for videos and images without one. |
 | `archived` | 1.19.0+: `true` when the user archived it in the web app (kept out of the timeline). |
+| `favorite` | 1.21.0+: `true` when the user starred it in Nextcloud (web app heart, Files, phone). Adding or removing a star sends the item through as a change. |
 
 **Corrections win.** From 1.19.0, when the user changed a photo's date or place in the web app,
 `taken`, `lat`, `lon` and `place` are the corrected values (the file itself isn't changed).
