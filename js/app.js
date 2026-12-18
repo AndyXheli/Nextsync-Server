@@ -557,6 +557,10 @@
             if (!force && width === lastWidth) {
                 return;
             }
+            // Keep the photo at the top of the screen in place when the width changes (side bar
+            // shrunk or shown, window resized): the columns change, so the same scroll position
+            // would show different photos.
+            const anchor = lastWidth > 0 ? topAnchor() : null;
             lastWidth = width;
             const min = width < 600 ? 96 : 168;
             g.gap = width < 600 ? 2 : 4;
@@ -570,12 +574,40 @@
                 top += s.height;
             }
             canvas.style.height = top + 'px';
+            if (anchor) {
+                const sec = g.sections[anchor.si];
+                const step = g.tile + g.gap;
+                const head = (sec.monthStart ? MONTH : 0) + HEAD;
+                const y = anchor.item < 0 ? sec.top + anchor.px : sec.top + head + Math.floor(anchor.item / g.cols) * step + anchor.frac * step;
+                main.scrollTop = wrap.offsetTop + y;
+            }
             for (const [i, node] of g.rendered) {
                 node.remove();
                 g.rendered.delete(i);
             }
             drawScrubber();
             update();
+        }
+
+        /** Which photo is at the top of the screen: section, item, how far into its row. */
+        function topAnchor() {
+            const viewTop = main.scrollTop - wrap.offsetTop;
+            if (viewTop <= 0 || !g.sections.length) {
+                return null;
+            }
+            let si = 0;
+            while (si + 1 < g.sections.length && g.sections[si + 1].top <= viewTop) {
+                si++;
+            }
+            const sec = g.sections[si];
+            const head = (sec.monthStart ? MONTH : 0) + HEAD;
+            const local = viewTop - sec.top - head;
+            if (local < 0) {
+                return { si, item: -1, px: viewTop - sec.top };
+            }
+            const step = g.tile + g.gap;
+            const row = Math.floor(local / step);
+            return { si, item: Math.min(sec.count - 1, row * g.cols), frac: Math.min(1, (local - row * step) / step) };
         }
 
         function visibleRange() {

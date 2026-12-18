@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.20.1-beta.3 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **The photos stay put when you shrink or show the side bar** (or resize the window). The grid
+  changes its number of columns, and it used to keep the same scroll position, so you jumped to
+  other photos. It now keeps the photo at the top of the screen where it was.
+
 ## 1.20.1-beta.2 - 2026-12-18
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
