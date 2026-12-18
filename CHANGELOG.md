@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.20.1-beta.4 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Deleting no longer jumps to the end.** After you delete, archive or change photos, the grid
+  stays on the same day and photo instead of jumping to the bottom (a bug from beta.3).
+
 ## 1.20.1-beta.3 - 2026-12-18
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
