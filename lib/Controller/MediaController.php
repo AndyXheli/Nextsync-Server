@@ -20,6 +20,7 @@ use OCP\AppFramework\Http\Response;
 use OCP\IPreview;
 use OCP\IRequest;
 use OCP\IUserSession;
+use Psr\Log\LoggerInterface;
 
 /**
  * Previews and files of photos in albums that someone shared with you, and in public album
@@ -33,6 +34,7 @@ class MediaController extends Controller {
         private LibraryService $library,
         private IPreview $preview,
         private IUserSession $userSession,
+        private LoggerInterface $logger,
     ) {
         parent::__construct($appName, $request);
     }
@@ -151,6 +153,8 @@ class MediaController extends Controller {
         try {
             $p = $this->preview->getPreview($file, $x, $y, !$keepAspect);
         } catch (\Throwable $e) {
+            // e.g. a server that can't make HEIC or video thumbnails: say which file and why.
+            $this->logger->warning('NextSync: no thumbnail for file ' . $fileId . ' (' . $file->getMimetype() . '): ' . $e->getMessage(), ['exception' => $e]);
             return $this->notFound();
         }
         $response = new FileDisplayResponse($p, Http::STATUS_OK, ['Content-Type' => $p->getMimeType()]);

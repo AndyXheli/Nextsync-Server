@@ -235,6 +235,12 @@ CB=$(sudo -u www-data php occ config:app:get theming cachebuster)
 sudo -u www-data php occ config:app:set theming cachebuster --value=$((CB+1))
 ```
 
+**Where to look when something goes wrong.**
+NextSync writes warnings and errors to Nextcloud's log, under the app `nextsync`: Administration
+settings → Logging, or `occ log:tail` / `data/nextcloud.log`. That includes errors in the web app
+itself (reported by the browser), thumbnails that couldn't be made, and files whose date or
+location couldn't be read.
+
 **Nothing happens in the background.**
 Check that background jobs use **Cron** and that the system cron runs `cron.php` every 5 minutes.
 The admin page's **Activity** section shows when cron and the job last ran.

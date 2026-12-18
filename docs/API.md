@@ -198,6 +198,7 @@ Nextcloud time zone. A memory with `total` 0 isn't shown. There's no separate en
 | `POST photos/edit` | Change date and/or place, see below. Returns `{changed}`. |
 | `POST photos/archive` `{fileIds, archived}` | Archive (`true`) or bring back (`false`). Returns `{changed}`. |
 | `POST photos/favorite` `{fileIds, favorite}` | Star (`true`) or unstar (`false`) your own files. These are Nextcloud's favorites, the same as in Files and the phone apps' hearts. Returns `{changed, favorites: [ids still starred]}`. |
+| `POST client-error` `{message, where, stack, view, version}` | The web app reports its own script errors; logged as a warning in Nextcloud's log. At most 20 per user per hour. |
 | `GET duplicates` | `{groups: [{ids, size}], extra, bytes}`: your photos and videos that are exact copies of each other (same SHA-1). Each group's `ids` are oldest file first; groups with the most space to free come first. `extra` is the copies beyond the first, `bytes` the space they take. Only files the server has fingerprinted are compared. |
 | `GET map` | `{points: [[fileId, lat, lon], …]}` for every timeline photo with a place. |
 | `GET map/clusters?bounds=&zoom=` | Pins for a map: `bounds` is `minLat,maxLat,minLon,maxLon` (longitudes may go past ±180), `zoom` 0-22. The area is cut into squares of 180 / 2^zoom degrees: `{clusters: [{center: [lat, lon], count, preview: {fileId, etag}}]}`, `preview` being the newest photo in the square. |

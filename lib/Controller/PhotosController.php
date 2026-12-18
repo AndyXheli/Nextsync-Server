@@ -17,6 +17,7 @@ use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\OCSController;
 use OCP\IRequest;
 use OCP\IUserSession;
+use Psr\Log\LoggerInterface;
 
 /**
  * The web app's photo API (also usable by the phones), all under /ocs/v2.php/apps/nextsync/api/v1/.
@@ -32,6 +33,7 @@ class PhotosController extends OCSController {
         private FavoritesService $favorites,
         private HashService $hashes,
         private IUserSession $userSession,
+        private LoggerInterface $logger,
     ) {
         parent::__construct($appName, $request);
     }
@@ -324,6 +326,9 @@ class PhotosController extends OCSController {
         try {
             return new DataResponse($fn($user->getUID()));
         } catch (FeedException $e) {
+            if ($e->getStatus() >= 500) {
+                $this->logger->error('NextSync: ' . $this->request->getPathInfo() . ' failed for ' . $user->getUID() . ': ' . $e->getMessage(), ['exception' => $e]);
+            }
             return new DataResponse(['message' => $e->getMessage()], $e->getStatus());
         }
     }

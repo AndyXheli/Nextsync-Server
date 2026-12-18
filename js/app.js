@@ -8,6 +8,48 @@
         return;
     }
     const cfg = JSON.parse(root.dataset.config || '{}');
+
+    // Script errors go to Nextcloud's log (signed-in users only; the server keeps at most 20 an
+    // hour per user), so problems in the browser show up next to the server's.
+    let report = () => {};
+    if (cfg.mode === 'user') {
+        let sent = 0;
+        report = (message, where, stack) => {
+            // Harmless browser notices, and errors from other sites' scripts the browser hides.
+            if (sent >= 5 || /ResizeObserver loop|^Script error\.?$/.test(String(message))) {
+                return;
+            }
+            sent++;
+            try {
+                fetch(window.OC.linkToOCS('apps/nextsync/api/v1', 2) + 'client-error', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'OCS-APIRequest': 'true', 'Content-Type': 'application/json', requesttoken: (window.OC && window.OC.requestToken) || '' },
+                    body: JSON.stringify({ message: String(message || ''), where: String(where || ''), stack: String(stack || ''), view: location.hash, version: cfg.version || '' }),
+                }).catch(() => {});
+            } catch (e) {
+                // nothing to do
+            }
+        };
+        window.addEventListener('error', (e) => {
+            // Only our own script (not other apps' or the browser's).
+            if (e.filename && !e.filename.includes('/nextsync/')) {
+                return;
+            }
+            report(e.message, (e.filename || '') + ':' + (e.lineno || 0) + ':' + (e.colno || 0), e.error && e.error.stack);
+        });
+        window.addEventListener('unhandledrejection', (e) => {
+            const r = e.reason;
+            if (r && r.name === 'AbortError') {
+                return;
+            }
+            const stack = r && r.stack ? String(r.stack) : '';
+            if (stack && !stack.includes('/nextsync/')) {
+                return;
+            }
+            report(r && r.message ? r.message : String(r), 'promise', stack);
+        });
+    }
     const PUBLIC = cfg.mode === 'public';
     const TZ = PUBLIC ? (Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC') : (cfg.tz || 'UTC');
     const PAGE = 200;
@@ -161,6 +203,10 @@
     }
     function fail(e) {
         console.error(e);
+        // A bug in the web app (not a server answer like "not found"): log it on the server too.
+        if (e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError || e instanceof SyntaxError) {
+            report(e.message, 'caught', e.stack);
+        }
         toast(e && e.message ? e.message : String(e), true);
     }
     function bytes(n) {

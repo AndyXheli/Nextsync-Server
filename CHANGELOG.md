@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.21.0-beta.4 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **More goes into Nextcloud's log** (Administration settings → Logging, app "nextsync"), as
+  warnings, so problems can be traced:
+  - errors in the web app itself (script errors in the browser), with the page, version and
+    browser; at most 20 an hour per user;
+  - a thumbnail that couldn't be made, with the file and why (e.g. HEIC or video thumbnails the
+    server can't make);
+  - a photo or video whose date or location couldn't be read;
+  - a change the phone apps should hear about that couldn't be recorded;
+  - server errors in the web app's requests.
+  Expected cases (a file that's gone, a wrong link) still aren't logged.
+
 ## 1.21.0-beta.3 - 2026-12-18
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
