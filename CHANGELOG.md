@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.21.0 - 2026-12-18
+Back up first; Nextcloud can't go back to an older version. Covers 1.20.1-beta.1 to 1.21.0-beta.5.
+
+**New**
+- **Recently deleted.** A page with the photos and videos in your Nextcloud trash, newest first,
+  showing where each came from and when it was deleted. **Restore** them or **Delete forever**.
+- **Zoom both ways.** Mouse wheel, click or double-click, pinch or double-tap, the **+** and **−**
+  buttons, or the + − 0 keys. Drag to move around; on phones, swiping pans while zoomed in.
+- **Hearts reach the phone apps sooner.** Adding or removing a heart (web, Files or a phone) sends
+  that photo through the phone feed as a change, and feed items now carry `favorite`. Phone apps
+  updated to read it show the change on their next refresh.
+
+**Faster and lighter on the server**
+- **The library is kept in its own table**, updated as files are uploaded, moved, deleted or
+  changed. The timeline, places, map and filters read it instead of rebuilding each user's library
+  after every change, so big libraries load as fast as small ones. Each user's table is built
+  once, in a few seconds, when first needed; `occ nextsync:library [user…]` builds it straight away.
+- **Big backups no longer flood the job list.** New uploads go into NextSync's own queue and one
+  background job fingerprints them in batches, instead of one job per file.
+- **People's pictures are kept in their own table** instead of in each user's settings.
+
+**Fixes**
+- **Videos start right away.** The original file plays first; the converted stream is only used
+  when the browser can't play it.
+- **A person's picture stays put** after merging people or Recognize regrouping them. The person
+  you merge into keeps their picture.
+- **The grid stays on the same photos** when you show or hide the side bar, resize the window, or
+  delete, archive or change photos.
+
+**For admins**
+- **More goes into Nextcloud's log** (app "nextsync") as warnings: web app script errors (at most
+  20 an hour per user), thumbnails that couldn't be made, dates or locations that couldn't be read,
+  and server errors in the web app's requests.
+
 ## 1.21.0-beta.5 - 2026-12-18
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
