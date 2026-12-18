@@ -61,7 +61,10 @@ class PeopleService {
             ->where($qb->expr()->eq('c.user_id', $qb->createNamedParameter($userId)))
             ->andWhere($qb->expr()->eq('d.user_id', $qb->createNamedParameter($userId)));
         $people = [];
-        $chosen = $this->chosenCovers($userId);
+        // Faces kept as covers, by detection id (they follow the face through merges and
+        // Recognize regrouping): the ones the user picked win over the ones shown before.
+        $chosen = array_flip($this->covers($userId, self::CHOSEN));
+        $auto = array_flip($this->covers($userId, self::AUTO));
         $result = $qb->executeQuery();
         while (($r = $result->fetch()) !== false) {
             $fid = (int)$r['file_id'];
@@ -73,10 +76,14 @@ class PeopleService {
                 $people[$id] = ['id' => $id, 'name' => (string)$r['title'], 'files' => [], 'cover' => null, 'coverSize' => 0.0];
             }
             $people[$id]['files'][$fid] = true;
-            // The face the user picked; otherwise the biggest face makes the clearest cover.
+            // The face the user picked (the latest pick if a merge brought several), else the
+            // face this person was shown with before, else the biggest face.
+            $det = (int)$r['det'];
             $size = (float)$r['width'] * (float)$r['height'];
-            if ((int)$r['det'] === ($chosen[$id] ?? -1)) {
-                $size = INF;
+            if (isset($chosen[$det])) {
+                $size = 2e9 + $chosen[$det];
+            } elseif (isset($auto[$det])) {
+                $size = 1e9 + $auto[$det];
             }
             if ($size > $people[$id]['coverSize']) {
                 $people[$id]['coverSize'] = $size;
@@ -85,9 +92,15 @@ class PeopleService {
         }
         $result->closeCursor();
         $out = [];
+        $keep = [];
         foreach ($people as $p) {
             $out[] = ['id' => $p['id'], 'name' => $p['name'], 'count' => count($p['files']), 'cover' => $p['cover']];
+            if ($p['cover'] !== null && $p['coverSize'] < 2e9) {
+                $keep[] = $p['cover']['detectionId'];
+            }
         }
+        // Remember the faces shown, so a newly found bigger face doesn't swap the picture.
+        $this->rememberAuto($userId, $keep);
         usort($out, static fn ($a, $b) => [($a['name'] === '' ? 1 : 0), -$a['count']] <=> [($b['name'] === '' ? 1 : 0), -$b['count']]);
         return $out;
     }
@@ -191,23 +204,46 @@ class PeopleService {
         if (!in_array($detectionId, $ids, true)) {
             throw new FeedException('That face isn\'t one of this person\'s', Http::STATUS_BAD_REQUEST);
         }
-        $chosen = $this->chosenCovers($userId);
-        $chosen[$personId] = $detectionId;
-        $this->saveCovers($userId, $chosen);
+        // One pick per person: drop their earlier picks, add this one as the latest.
+        $mine = array_flip($ids);
+        $chosen = array_values(array_filter($this->covers($userId, self::CHOSEN), static fn ($d) => !isset($mine[$d])));
+        $chosen[] = $detectionId;
+        $this->saveCovers($userId, self::CHOSEN, $chosen);
     }
 
-    /** [personId => detectionId] chosen by this user. */
-    private function chosenCovers(string $userId): array {
-        $raw = json_decode($this->config->getUserValue($userId, 'nextsync', 'face_covers', '{}'), true);
-        $out = [];
-        foreach (is_array($raw) ? $raw : [] as $k => $v) {
-            $out[(int)$k] = (int)$v;
+    /** Covers picked by the user, and covers shown automatically (kept so they don't change). */
+    private const CHOSEN = 'face_covers';
+    private const AUTO = 'face_covers_auto';
+    private const COVERS_MAX = 5000;
+
+    /**
+     * Detection ids, oldest first. Older versions kept picks as {personId: detectionId}; those
+     * still count (person ids are only used for the order).
+     * @return list<int>
+     */
+    private function covers(string $userId, string $key): array {
+        $raw = json_decode($this->config->getUserValue($userId, 'nextsync', $key, '[]'), true);
+        if (!is_array($raw)) {
+            return [];
         }
-        return $out;
+        if (!array_is_list($raw)) {
+            ksort($raw);
+        }
+        return array_values(array_unique(array_map('intval', array_values($raw))));
     }
 
-    private function saveCovers(string $userId, array $chosen): void {
-        $this->config->setUserValue($userId, 'nextsync', 'face_covers', json_encode((object)$chosen));
+    private function saveCovers(string $userId, string $key, array $ids): void {
+        $ids = array_slice(array_values(array_unique(array_map('intval', $ids))), -self::COVERS_MAX);
+        $this->config->setUserValue($userId, 'nextsync', $key, json_encode($ids));
+    }
+
+    private function rememberAuto(string $userId, array $shown): void {
+        $have = $this->covers($userId, self::AUTO);
+        $set = array_flip($have);
+        $new = array_values(array_filter($shown, static fn ($d) => !isset($set[$d])));
+        if ($new !== []) {
+            $this->saveCovers($userId, self::AUTO, array_merge($have, $new));
+        }
     }
 
     /**
@@ -234,6 +270,9 @@ class PeopleService {
         $qb = $this->db->getQueryBuilder();
         $qb->select('title')->from(self::CLUSTERS)->where($qb->expr()->eq('id', $qb->createNamedParameter($personId, IQueryBuilder::PARAM_INT)));
         $title = (string)$qb->executeQuery()->fetchOne();
+        // Faces before the merge, to keep the right picture afterwards.
+        $targetFaces = $this->detectionIds($userId, [$personId]);
+        $otherFaces = $this->detectionIds($userId, $others);
         $this->db->beginTransaction();
         try {
             $qb = $this->db->getQueryBuilder();
@@ -259,11 +298,18 @@ class PeopleService {
             $this->db->rollBack();
             throw $e;
         }
-        $chosen = $this->chosenCovers($userId);
-        foreach ($others as $o) {
-            unset($chosen[$o]);
+        // The picture stays the one this person had: their picked face if any (the merged people's
+        // picks are dropped), else a merged person's picked face, else the face they were shown
+        // with (the merged people's shown faces are forgotten).
+        $chosen = $this->covers($userId, self::CHOSEN);
+        $targetPicked = array_intersect($chosen, $targetFaces) !== [];
+        if ($targetPicked) {
+            $drop = array_flip($otherFaces);
+            $this->saveCovers($userId, self::CHOSEN, array_filter($chosen, static fn ($d) => !isset($drop[$d])));
         }
-        $this->saveCovers($userId, $chosen);
+        $auto = $this->covers($userId, self::AUTO);
+        $drop = array_flip($otherFaces);
+        $this->saveCovers($userId, self::AUTO, array_filter($auto, static fn ($d) => !isset($drop[$d])));
         return $moved;
     }
 
@@ -288,6 +334,21 @@ class PeopleService {
                 ->executeStatement();
         }
         return $n;
+    }
+
+    /** Detection ids of these people's faces. @return list<int> */
+    private function detectionIds(string $userId, array $personIds): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('id')->from(self::DETECTIONS)
+            ->where($qb->expr()->in('cluster_id', $qb->createNamedParameter($personIds, IQueryBuilder::PARAM_INT_ARRAY)))
+            ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
+        $out = [];
+        $result = $qb->executeQuery();
+        while (($id = $result->fetchOne()) !== false) {
+            $out[] = (int)$id;
+        }
+        $result->closeCursor();
+        return $out;
     }
 
     private function ownCluster(string $userId, int $personId): void {

@@ -206,7 +206,7 @@ Nextcloud time zone. A memory with `total` 0 isn't shown. There's no separate en
 | `GET people` | `{available, people: [{id, name, count, cover: {fileId, x, y, w, h}}]}`. `available` is `false` without Recognize. The cover is the largest face, as fractions (0-1) of the photo. |
 | `PUT people/{id}` `{name}` | Name a person (updates Recognize's name, so it's the same everywhere). 409 if another person already has that name. |
 | `GET people/{id}/faces` | `{faces: [{detectionId, fileId, x, y, w, h}]}`: every face of this person in your photos, biggest first. |
-| `PUT people/{id}/cover` `{detectionId}` | Show this face for the person (kept per user by NextSync). |
+| `PUT people/{id}/cover` `{detectionId}` | Show this face for the person (kept per user by NextSync, by face, so it survives merges and Recognize regrouping). Without a pick, a person keeps the face they were first shown with. |
 | `POST people/{id}/merge` `{people: [ids]}` | Move those people's faces into this person and delete them (in Recognize). Returns `{moved}`. |
 | `POST people/{id}/remove` `{fileIds}` | "Not this person": unassign this person's faces in those photos. Returns `{removed}`. |
 | `GET tags` | `{tags: [{id, name, count, cover}]}`: visible tags on your photos (Recognize's object tags and any others). |
