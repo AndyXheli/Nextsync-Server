@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.20.1-beta.5 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Lighter on the server during big backups.** New uploads used to add one background job each
+  to Nextcloud's job list (5,000 photos = 5,000 jobs). They now go into NextSync's own queue,
+  and one job fingerprints them in batches. Jobs already waiting from before still run.
+- **People's pictures are kept in their own table** instead of a long list in each user's
+  settings, which Nextcloud loads on many requests. Existing picks move over when you upgrade.
+  Removed with the user's other NextSync data when a user is deleted.
+
 ## 1.20.1-beta.4 - 2026-12-18
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
