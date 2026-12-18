@@ -136,7 +136,8 @@ them too.
 ## First run
 
 The background job catches up an existing library a little at a time (about 2 minutes of work
-every 5 minutes). To do it all now:
+every 5 minutes). New uploads wait in NextSync's own queue and are fingerprinted in batches, up to
+a minute each cron run. To do it all now:
 
 ```bash
 sudo -u www-data php occ nextsync:delta

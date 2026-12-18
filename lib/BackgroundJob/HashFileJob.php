@@ -11,6 +11,7 @@ use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\QueuedJob;
 
 /** Hashes one file that was just uploaded, changed or copied, and tags it if it's half of a Live Photo. */
+/** Before 1.20.1-beta.5 every upload queued one of these; still run so leftovers finish. New uploads use HashQueueJob. */
 class HashFileJob extends QueuedJob {
     public function __construct(
         ITimeFactory $time,

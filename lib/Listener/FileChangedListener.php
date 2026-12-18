@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace OCA\NextSync\Listener;
 
-use OCA\NextSync\BackgroundJob\HashFileJob;
 use OCA\NextSync\Service\ChangeLogService;
+use OCA\NextSync\Service\HashQueue;
 use OCA\NextSync\Service\HashService;
-use OCP\BackgroundJob\IJobList;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 use OCP\Files\Events\Node\BeforeNodeDeletedEvent;
@@ -41,7 +40,7 @@ class FileChangedListener implements IEventListener {
     private static array $pendingMoves = [];
 
     public function __construct(
-        private IJobList $jobList,
+        private HashQueue $queue,
         private HashService $hashes,
         private ChangeLogService $changes,
         private IRequest $request,
@@ -73,9 +72,7 @@ class FileChangedListener implements IEventListener {
                 $target = $this->rootFolder->get($event->getTarget()->getPath());
                 $restored = array_keys($this->changes->mediaAt((int)$target->getId()));
                 $this->changes->logCurrent($restored);
-                foreach ($restored as $id) {
-                    $this->jobList->add(HashFileJob::class, ['fileId' => $id]);
-                }
+                $this->queue->add($restored);
             } elseif ($event instanceof NodeCopiedEvent) {
                 $this->queue($event->getTarget());
                 $this->changes->logCurrent(array_keys($this->changes->mediaAt((int)$event->getTarget()->getId())));
@@ -132,6 +129,6 @@ class FileChangedListener implements IEventListener {
         if ($where === null || $where['owner'] === '' || $where['path'] === null) {
             return; // external storage, group folder, trash...: not handled
         }
-        $this->jobList->add(HashFileJob::class, ['fileId' => $id]);
+        $this->queue->add([$id]);
     }
 }
