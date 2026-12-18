@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.21.1-beta.2 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Search in Change place answers right away.** The first search on a server took 10 seconds or
+  more (preparing the town list), so nothing seemed to happen. It now takes under a second, and
+  the list opens as soon as you type, with "Searching…" and the address search row. If town
+  search fails, the list says so instead of staying closed.
+- The prepared town list is kept in Nextcloud's own temp folder.
+
 ## 1.21.1-beta.1 - 2026-12-18
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
