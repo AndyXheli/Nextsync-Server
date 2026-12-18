@@ -22,6 +22,7 @@ downloading or listing everything.
 - **Memories:** **On this day** a year ago and this month in past years, above the timeline.
 - **Favorites:** a heart on any photo; the same as Nextcloud's stars in Files and the phone apps.
 - **Duplicates:** exact copies of the same photo or video, so you can keep one.
+- **Recently deleted:** restore photos and videos from the Nextcloud trash.
 - **Albums:** the same albums as Nextcloud's Photos app; share with people, groups or a link.
 - **Places** by country and town, and **search**, with filters.
 - **Map:** a full-page map of where photos were taken, with the photos in view a click away.
@@ -110,6 +111,8 @@ Everyone gets **NextSync** in Nextcloud's top bar:
   Nextcloud's stars, so they match Files and the phone apps.
 - **Duplicates:** exact copies of the same photo or video, grouped, oldest copy first.
   **Select extra copies**, then delete them to the Nextcloud trash.
+- **Recently deleted:** photos and videos in your Nextcloud trash. **Restore** puts them back;
+  **Delete forever** removes them for good.
 - **Search** (top of the side bar): file and folder names, places and countries, people, things
   and albums.
 - **Select** photos (the circle on each one; shift-click for a range, or the circle next to a day)

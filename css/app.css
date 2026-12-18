@@ -2623,3 +2623,25 @@
 .nsa-btn[hidden] {
     display: none !important;
 }
+
+/* ---------------------------------------------------------------- recently deleted */
+
+.nsa-trash {
+    margin-top: 4px;
+}
+
+.nsa-trash__video {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    display: flex;
+    padding: 4px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+}
+
+.nsa-note {
+    margin: 0 0 14px;
+    color: var(--color-text-maxcontrast);
+}

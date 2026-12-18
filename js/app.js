@@ -62,6 +62,7 @@
         archive: 'M3 4h18v5h-1v11H4V9H3zm2 2v1h14V6zm1 3v9h12V9zm3 2h6v2H9z',
         video: 'M4 5h11a2 2 0 0 1 2 2v2.5l4-3v11l-4-3V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm0 2v10h11V7z',
         play: 'M8 5v14l11-7z',
+        restore: 'M13 3a9 9 0 0 0-9 9H1l3.9 3.9.1.1L9 12H6a7 7 0 1 1 2.05 4.95l-1.42 1.42A9 9 0 1 0 13 3zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8z',
         live: 'M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm0-6a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16z',
         close: 'M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z',
         left: 'M15.4 5.4 14 4l-8 8 8 8 1.4-1.4L8.8 12z',
@@ -439,6 +440,7 @@
         ['videos', T('Videos'), 'video', '#/videos'],
         ['archive', T('Archive'), 'archive', '#/archive'],
         ['duplicates', T('Duplicates'), 'copy', '#/duplicates'],
+        ['deleted', T('Recently deleted'), 'trash', '#/deleted'],
     ];
     const navSearch = PUBLIC ? null : searchBox();
     const navList = el('ul', { class: 'nsa-nav__list' });
@@ -2493,6 +2495,145 @@
         await gridView(view, title, null, { emptyIcon, emptyTitle, emptyText, top });
     }
 
+    // ------------------------------------------------------------------ recently deleted
+
+    /** Photos and videos in the user's Nextcloud trash (Files → Deleted files), newest first. */
+    async function trashItems() {
+        const body = '<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns"><d:prop>'
+            + '<nc:trashbin-filename/><nc:trashbin-original-location/><nc:trashbin-deletion-time/><d:getcontenttype/><oc:fileid/><d:getcontentlength/><d:resourcetype/>'
+            + '</d:prop></d:propfind>';
+        const r = await dav('PROPFIND', `/trashbin/${enc(cfg.user)}/trash`, { Depth: '1', 'Content-Type': 'application/xml' }, body);
+        if (!r.ok) {
+            throw new Error(T('Could not read the deleted files ({status})', { status: r.status }));
+        }
+        const doc = new DOMParser().parseFromString(await r.text(), 'application/xml');
+        const D = 'DAV:';
+        const NC = 'http://nextcloud.org/ns';
+        const OCNS = 'http://owncloud.org/ns';
+        const val = (n, ns, tag) => {
+            const e = n.getElementsByTagNameNS(ns, tag)[0];
+            return e ? e.textContent : '';
+        };
+        const media = [];
+        let folders = 0;
+        for (const n of doc.getElementsByTagNameNS(D, 'response')) {
+            const href = val(n, D, 'href');
+            if (/\/trash\/?$/.test(href)) {
+                continue;
+            }
+            const type = val(n, D, 'getcontenttype');
+            if (n.getElementsByTagNameNS(D, 'collection').length) {
+                folders++;
+                continue;
+            }
+            if (!/^(image|video)\//.test(type) || type === 'image/svg+xml') {
+                continue;
+            }
+            media.push({
+                href,
+                fileId: Number(val(n, OCNS, 'fileid')),
+                name: val(n, NC, 'trashbin-filename'),
+                from: val(n, NC, 'trashbin-original-location'),
+                deleted: Number(val(n, NC, 'trashbin-deletion-time')) || 0,
+                size: Number(val(n, D, 'getcontentlength')) || 0,
+                video: type.startsWith('video/'),
+            });
+        }
+        media.sort((a, b) => b.deleted - a.deleted || b.fileId - a.fileId);
+        return { media, folders };
+    }
+
+    async function deletedView() {
+        const data = await trashItems();
+        main.append(header(T('Recently deleted'), data.media.length ? N('%n item', '%n items', data.media.length) : null));
+        const note = data.folders
+            ? el('p', { class: 'nsa-note', text: N('Deleted folders aren\'t listed here (%n folder). Find them in Files → Deleted files.', 'Deleted folders aren\'t listed here (%n folders). Find them in Files → Deleted files.', data.folders) })
+            : null;
+        if (!data.media.length) {
+            main.append(emptyState('trash', T('Nothing deleted'), T('Photos and videos you delete stay here until Nextcloud empties its trash, so you can bring them back.')), note || '');
+            return;
+        }
+        const picked = new Map();
+        const count = el('strong', { class: 'nsa-selbar__count' });
+        const restoreBtn = button(T('Restore'), 'restore', () => restore(Array.from(picked.values())));
+        const deleteBtn = button(T('Delete forever'), 'trash', () => forever(Array.from(picked.values())), { danger: true });
+        const allBtn = button(T('Select all'), 'check', () => {
+            const on = picked.size < data.media.length;
+            list.querySelectorAll('.nsa-dup__item').forEach((n) => setPick(n, on));
+        });
+        const bar = el('div', { class: 'nsa-dupbar' },
+            el('p', { class: 'nsa-dupbar__hint', text: T('Restore puts photos back in their folder and on the timeline. Nextcloud empties the trash on its own after a while.') }),
+            el('div', { class: 'nsa-dupbar__actions' }, count, allBtn, restoreBtn, deleteBtn));
+        const list = el('div', { class: 'nsa-dup__items nsa-trash' });
+        main.append(bar, note || '', list);
+        const byHref = new Map(data.media.map((m) => [m.href, m]));
+        function draw() {
+            count.textContent = picked.size ? N('%n selected', '%n selected', picked.size) : '';
+            restoreBtn.disabled = deleteBtn.disabled = picked.size === 0;
+            allBtn.querySelector('span:last-child').textContent = picked.size === data.media.length ? T('Clear') : T('Select all');
+        }
+        function setPick(node, on) {
+            const m = byHref.get(node.dataset.href);
+            node.classList.toggle('is-picked', on);
+            node.querySelector('input').checked = on;
+            if (on) {
+                picked.set(m.href, m);
+            } else {
+                picked.delete(m.href);
+            }
+            draw();
+        }
+        const folderOf = (p) => {
+            const i = p.lastIndexOf('/');
+            return i > 0 ? p.slice(0, i) : T('Home');
+        };
+        for (const m of data.media) {
+            const box = el('input', { type: 'checkbox', 'aria-label': T('Select {name}', { name: m.name }) });
+            const thumb = el('img', { src: url('/apps/files_trashbin/preview') + '?fileId=' + m.fileId + '&x=256&y=256&a=1', alt: '', loading: 'lazy' });
+            const node = el('label', { class: 'nsa-dup__item', 'data-href': m.href, title: m.from },
+                el('div', { class: 'nsa-dup__thumb' }, thumb, box, m.video ? el('span', { class: 'nsa-trash__video' }, icon('play', 14)) : null),
+                el('span', { class: 'nsa-dup__folder', text: m.name }),
+                el('small', { text: T('From {folder}', { folder: folderOf(m.from) }) + ' · ' + T('Deleted {when}', { when: rangeText(m.deleted, m.deleted) }) }));
+            box.addEventListener('change', () => setPick(node, box.checked));
+            list.append(node);
+        }
+        draw();
+
+        async function restore(items) {
+            let ok = 0;
+            for (const m of items) {
+                const name = m.href.replace(/\/$/, '').split('/').pop();
+                const r = await fetch(m.href, {
+                    method: 'MOVE',
+                    headers: { requesttoken: token(), Destination: absDav(`/trashbin/${enc(cfg.user)}/restore/${name}`) },
+                    credentials: 'same-origin',
+                }).catch(() => null);
+                if (r && r.ok) {
+                    ok++;
+                }
+            }
+            toast(N('%n item restored', '%n items restored', ok) + (ok < items.length ? ' · ' + N('%n failed', '%n failed', items.length - ok) : ''), ok < items.length);
+            route();
+        }
+        function forever(items) {
+            dialog(N('Delete %n item forever?', 'Delete %n items forever?', items.length),
+                el('p', { text: T('They are removed from Nextcloud for good. This can\'t be undone.') }),
+                (close) => [button(T('Cancel'), null, close),
+                    button(T('Delete forever'), 'trash', async () => {
+                        close();
+                        let ok = 0;
+                        for (const m of items) {
+                            const r = await fetch(m.href, { method: 'DELETE', headers: { requesttoken: token() }, credentials: 'same-origin' }).catch(() => null);
+                            if (r && r.ok) {
+                                ok++;
+                            }
+                        }
+                        toast(N('%n item deleted forever', '%n items deleted forever', ok) + (ok < items.length ? ' · ' + N('%n failed', '%n failed', items.length - ok) : ''), ok < items.length);
+                        route();
+                    }, { danger: true })]);
+        }
+    }
+
     // ------------------------------------------------------------------ duplicates
 
     async function duplicatesView() {
@@ -3555,7 +3696,7 @@
             }
         });
         const top = parts[0] || '';
-        const active = { '': 'timeline', photos: 'timeline', memories: 'timeline', favorites: 'favorites', videos: 'videos', places: 'places', countries: 'places', albums: 'albums', people: 'people', tags: 'tags', map: 'map', folders: 'folders', archive: 'archive', duplicates: 'duplicates', search: '' }[top];
+        const active = { '': 'timeline', photos: 'timeline', memories: 'timeline', favorites: 'favorites', videos: 'videos', places: 'places', countries: 'places', albums: 'albums', people: 'people', tags: 'tags', map: 'map', folders: 'folders', archive: 'archive', duplicates: 'duplicates', deleted: 'deleted', search: '' }[top];
         renderNav(active);
         app.classList.remove('is-nav-open');
         try {
@@ -3577,6 +3718,8 @@
                     navSearch.querySelector('input').value = q;
                 }
                 await searchView(q);
+            } else if (top === 'deleted') {
+                await deletedView();
             } else if (top === 'duplicates') {
                 await duplicatesView();
             } else if (top === 'favorites') {
