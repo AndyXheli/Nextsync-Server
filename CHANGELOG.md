@@ -3,10 +3,10 @@
 ## 1.21.1-beta.1 - 2026-12-18
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
-- **Change place uses a real map.** When the admin has chosen OpenStreetMap or their own map server
-  (Administration settings → NextSync → Map), the Change place window shows that street map, like
-  the Map page: zoom in to the street, click to drop the pin, or drag the pin. With the built-in
-  outline map (the default) nothing changes, and no map server is used.
+- **Change place uses a real map.** The Change place window now shows the same street map as the
+  Map page (OpenStreetMap unless the admin picked their own map server in Administration settings →
+  NextSync → Map): zoom in to the street, click to drop the pin, or drag the pin. With **Outline
+  only** it keeps the built-in outline and no map server is used.
 
 ## 1.21.0 - 2026-12-18
 Back up first; Nextcloud can't go back to an older version. Covers 1.20.1-beta.1 to 1.21.0-beta.5.
