@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace OCA\NextSync\Service;
 
-use OCA\NextSync\BackgroundJob\MediaRebuildJob;
-use OCP\BackgroundJob\IJobList;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
+use OCP\Lock\ILockingProvider;
+use OCP\Lock\LockedException;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -16,9 +16,9 @@ use Psr\Log\LoggerInterface;
  * moves, deletes, edits, fingerprinting), so reading a user's library is one indexed query
  * instead of rebuilding it from all their files.
  *
- * A user's rows are first built by a background job (MediaRebuildJob). Until then, and whenever
- * they need building again (older format, change log pruned past them, too many changes at
- * once), sync() returns null and the caller builds the library the old way.
+ * When a user's rows need building (first time, older format, change log pruned past them, too
+ * many changes at once), sync() builds them there and then, once: about 4 seconds for 20,000
+ * photos. Only one request builds; others wait for it.
  */
 class MediaIndexService {
     public const TABLE = 'nextsync_media';
@@ -33,7 +33,7 @@ class MediaIndexService {
     /**
      * user => [when, version]: synced at most once a second (a request asks several times; cron
      * runs many jobs in one process, so it isn't kept longer).
-     * @var array<string, array{0: float, 1: ?string}>
+     * @var array<string, array{0: float, 1: string}>
      */
     private array $memo = [];
 
@@ -43,21 +43,22 @@ class MediaIndexService {
         private ChangeLogService $changes,
         private PlaceFinder $places,
         private PlaceListService $placeList,
-        private IJobList $jobList,
+        private ILockingProvider $locking,
         private LoggerInterface $logger,
     ) {
     }
 
-    /**
-     * Bring the user's rows up to date. Returns a version string that changes whenever the rows
-     * do, or null when the rows aren't ready (a rebuild is then queued).
-     */
-    public function sync(string $userId, int $storage): ?string {
+    /** Bring the user's rows up to date. Returns a version string that changes whenever the rows do. */
+    public function sync(string $userId, int $storage): string {
         $now = microtime(true);
         if (isset($this->memo[$userId]) && $now - $this->memo[$userId][0] < 1.0) {
             return $this->memo[$userId][1];
         }
         $v = $this->doSync($userId, $storage);
+        if ($v === null) {
+            $this->rebuildOnce($userId, $storage);
+            $v = $this->doSync($userId, $storage) ?? 'unready';
+        }
         $this->memo[$userId] = [$now, $v];
         return $v;
     }
@@ -71,11 +72,11 @@ class MediaIndexService {
         }
     }
 
+    /** null: the rows need building first. */
     private function doSync(string $userId, int $storage): ?string {
         $state = $this->state($userId);
         if ($state === null || $state['format'] !== self::FORMAT || $state['storage'] !== $storage
             || $state['change_id'] < $this->changes->prunedUpTo()) {
-            $this->queueRebuild($userId);
             return null;
         }
         $now = time();
@@ -83,7 +84,6 @@ class MediaIndexService {
         try {
             if ($latest > $state['change_id']) {
                 if (!$this->applyChanges($userId, $storage, $state['change_id'], $latest)) {
-                    $this->queueRebuild($userId);
                     return null;
                 }
                 $state['change_id'] = $latest;
@@ -102,8 +102,7 @@ class MediaIndexService {
                 $this->saveState($userId, ['places_built' => $built]);
             }
         } catch (\Throwable $e) {
-            $this->logger->warning('NextSync: library table update failed for ' . $userId . ': ' . $e->getMessage(), ['exception' => $e]);
-            $this->queueRebuild($userId);
+            $this->logger->warning('NextSync: library table update failed for ' . $userId . ', building it again: ' . $e->getMessage(), ['exception' => $e]);
             return null;
         }
         return self::FORMAT . ':' . $state['change_id'] . ':' . $state['max_fileid'] . ':' . $state['places_built'] . ':' . $state['built_at'] . ':' . $state['checked_at'];
@@ -160,8 +159,31 @@ class MediaIndexService {
 
     // ------------------------------------------------------------------- building
 
-    public function queueRebuild(string $userId): void {
-        $this->jobList->add(MediaRebuildJob::class, ['user' => $userId]);
+    /**
+     * Build the user's rows unless another request is already doing it (then wait for that one,
+     * up to a minute).
+     */
+    private function rebuildOnce(string $userId, int $storage): void {
+        $lock = 'nextsync/library/' . $userId;
+        try {
+            $this->locking->acquireLock($lock, ILockingProvider::LOCK_EXCLUSIVE);
+        } catch (LockedException $e) {
+            for ($i = 0; $i < 60; $i++) {
+                sleep(1);
+                if ($this->doSync($userId, $storage) !== null) {
+                    return;
+                }
+            }
+            return;
+        }
+        try {
+            // It may have been built while we waited for the lock.
+            if ($this->doSync($userId, $storage) === null) {
+                $this->rebuild($userId, $storage);
+            }
+        } finally {
+            $this->locking->releaseLock($lock, ILockingProvider::LOCK_EXCLUSIVE);
+        }
     }
 
     /** Build all of a user's rows from their files. @return int rows */

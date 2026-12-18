@@ -37,7 +37,6 @@ class LibraryService {
     public const F_LOCATED = 8;
     public const F_EDITED = 16;
     /** Bump when what the index holds changes, so cached copies are rebuilt. */
-    private const INDEX_FORMAT = 2;
 
     private const IDX = 0;
     private const TS = 1;
@@ -47,8 +46,6 @@ class LibraryService {
     private ?ICache $cache;
     /** @var array<string, array> */
     private array $memo = [];
-    /** @var array<string, int> */
-    private array $memoChanges = [];
 
     public function __construct(
         private IDBConnection $db,
@@ -58,7 +55,6 @@ class LibraryService {
         private IConfig $config,
         private ITimeFactory $time,
         private PlaceFinder $places,
-        private PlaceListService $placeList,
         private LivePhotoService $livePhotos,
         private ChangeLogService $changes,
         private BlurhashService $blurhash,
@@ -102,90 +98,19 @@ class LibraryService {
         if ($storage === null) {
             return [];
         }
-        // The library table, once it's ready for this user: one query, kept up to date.
+        // The library table: one query, kept up to date from the change log.
         $tableVersion = $this->mediaIndex->sync($userId, $storage);
-        if ($tableVersion !== null) {
-            $key = 'tbl:' . $userId . ':' . $tableVersion;
-            if (!isset($this->memo[$key])) {
-                $cached = $this->cache?->get($key);
-                if (is_string($cached)) {
-                    $this->memo[$key] = $this->unpack($cached);
-                } else {
-                    $this->memo[$key] = $this->mediaIndex->entries($userId);
-                    $this->cache?->set($key, $this->pack($this->memo[$key]), 86400);
-                }
-            }
-            return $this->memo[$key];
-        }
-        $version = self::INDEX_FORMAT . ':' . $this->changesVersion($userId) . ':' . $this->editsVersion($userId);
-        $key = $userId . ':' . $storage;
-        if (isset($this->memo[$key]) && $this->memo[$key]['v'] === $version) {
-            return $this->memo[$key]['e'];
-        }
-        $cached = $this->cache?->get('idx:' . $key);
-        if (is_array($cached) && ($cached['v'] ?? null) === $version) {
-            $entries = $this->unpack($cached['e']);
-        } else {
-            $entries = $this->buildIndex($storage);
-            $this->cache?->set('idx:' . $key, ['v' => $version, 'e' => $this->pack($entries)], 86400);
-        }
-        $this->memo[$key] = ['v' => $version, 'e' => $entries];
-        return $entries;
-    }
-
-    /**
-     * Changes to this user's own files only (every change is logged for the file's owner), so
-     * another user's upload doesn't make this user's index rebuild. Once per request.
-     */
-    private function changesVersion(string $userId): int {
-        return $this->memoChanges[$userId] ??= $this->changes->maxIdFor($userId);
-    }
-
-    private function buildIndex(int $storage): array {
-        $qb = $this->db->getQueryBuilder();
-        $qb->select('f.fileid', 'f.parent', 'f.name', 'f.mtime', 'm.mimetype', 'h.exif_taken', 'h.exif_lat', 'e.taken', 'e.archived', 'e.lat', 'e.no_location')
-            ->selectAlias('e.fileid', 'e_fileid')
-            ->from('filecache', 'f')
-            ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
-            ->leftJoin('f', HashService::TABLE, 'h', $qb->expr()->eq('h.fileid', 'f.fileid'))
-            ->leftJoin('f', self::EDITS, 'e', $qb->expr()->eq('e.fileid', 'f.fileid'))
-            ->where($qb->expr()->eq('f.storage', $qb->createNamedParameter($storage, IQueryBuilder::PARAM_INT)))
-            ->andWhere($qb->expr()->like('f.path', $qb->createNamedParameter('files/%')))
-            ->andWhere($this->media->where($qb));
-        $result = $qb->executeQuery();
-        $rows = [];
-        $groups = [];
-        while (($r = $result->fetch()) !== false) {
-            $mime = (string)$r['mimetype'];
-            if (!self::showable($mime)) {
-                continue;
-            }
-            $id = (int)$r['fileid'];
-            $video = str_starts_with($mime, 'video/');
-            $ts = $r['taken'] !== null ? (int)$r['taken'] : ($r['exif_taken'] !== null ? (int)$r['exif_taken'] : (int)$r['mtime']);
-            $noLoc = (int)($r['no_location'] ?? 0) === 1;
-            $located = !$noLoc && ($r['lat'] !== null || $r['exif_lat'] !== null);
-            $edited = $r['e_fileid'] !== null && ($r['taken'] !== null || $r['lat'] !== null || $noLoc);
-            $flags = ($video ? self::F_VIDEO : 0) | ((int)($r['archived'] ?? 0) === 1 ? self::F_ARCHIVED : 0)
-                | ($located ? self::F_LOCATED : 0) | ($edited ? self::F_EDITED : 0);
-            $rows[$id] = [$id, $ts, (int)$r['parent'], $flags];
-            $gk = $r['parent'] . '|' . LivePhotoService::stem((string)$r['name']);
-            $kind = $video ? 'v' : 'i';
-            $groups[$gk][$kind] = isset($groups[$gk][$kind]) ? -1 : $id;
-        }
-        $result->closeCursor();
-        // Live Photos: exactly one photo and one video with the same name -> hide the video.
-        foreach ($groups as $g) {
-            if (($g['i'] ?? 0) > 0 && ($g['v'] ?? 0) > 0) {
-                unset($rows[$g['v']]);
-                if (isset($rows[$g['i']])) {
-                    $rows[$g['i']][self::FLAGS] |= self::F_LIVE;
-                }
+        $key = 'tbl:' . $userId . ':' . $tableVersion;
+        if (!isset($this->memo[$key])) {
+            $cached = $this->cache?->get($key);
+            if (is_string($cached)) {
+                $this->memo[$key] = $this->unpack($cached);
+            } else {
+                $this->memo[$key] = $this->mediaIndex->entries($userId);
+                $this->cache?->set($key, $this->pack($this->memo[$key]), 86400);
             }
         }
-        $entries = array_values($rows);
-        usort($entries, static fn ($a, $b) => [$b[self::TS], $b[self::IDX]] <=> [$a[self::TS], $a[self::IDX]]);
-        return $entries;
+        return $this->memo[$key];
     }
 
     /** Image types a browser can show through Nextcloud's previews; icons and vector art are left out. */
@@ -194,15 +119,6 @@ class LibraryService {
             return true;
         }
         return str_starts_with($mime, 'image/') && !in_array($mime, ['image/svg+xml', 'image/x-icon', 'image/vnd.microsoft.icon'], true);
-    }
-
-    private function editsVersion(string $userId): string {
-        $qb = $this->db->getQueryBuilder();
-        $qb->select($qb->func()->count('*', 'n'))->selectAlias($qb->func()->max('updated_at'), 'm')
-            ->from(self::EDITS)
-            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
-        $row = $qb->executeQuery()->fetch();
-        return ($row['n'] ?? 0) . '.' . ($row['m'] ?? 0);
     }
 
     private function pack(array $entries): string {
@@ -344,28 +260,11 @@ class LibraryService {
      */
     public function placeMap(string $userId): array {
         $storage = $this->homeStorage($userId);
-        $tableVersion = $storage === null ? null : $this->mediaIndex->sync($userId, $storage);
-        if ($tableVersion !== null) {
-            return $this->memo['tplaces:' . $userId . ':' . $tableVersion] ??= $this->mediaIndex->placeMap($userId);
+        if ($storage === null) {
+            return [];
         }
-        $key = 'places2:' . $userId . ':' . self::INDEX_FORMAT . ':' . $this->changesVersion($userId) . ':' . $this->editsVersion($userId) . ':' . ($this->placeList->info()['built'] ?? 0);
-        if (isset($this->memo[$key])) {
-            return $this->memo[$key];
-        }
-        $cached = $this->cache?->get($key);
-        if (is_array($cached)) {
-            return $this->memo[$key] = $cached;
-        }
-        $out = [];
-        foreach ($this->mapPoints($userId) as [$id, $lat, $lon]) {
-            // Neighbouring photos share a lookup (about 1 km cells).
-            $place = $this->places->findPlace(round($lat, 2), round($lon, 2));
-            if ($place !== null && $place[0] !== '') {
-                $out[$id] = [$place[0], $place[1]];
-            }
-        }
-        $this->cache?->set($key, $out, 86400);
-        return $this->memo[$key] = $out;
+        $tableVersion = $this->mediaIndex->sync($userId, $storage);
+        return $this->memo['tplaces:' . $userId . ':' . $tableVersion] ??= $this->mediaIndex->placeMap($userId);
     }
 
     /**
@@ -649,67 +548,13 @@ class LibraryService {
      */
     public function mapPoints(string $userId): array {
         $storage = $this->homeStorage($userId);
-        $tableVersion = $storage === null ? null : $this->mediaIndex->sync($userId, $storage);
-        if ($tableVersion !== null) {
-            return $this->memo['tpoints:' . $userId . ':' . $tableVersion] ??= $this->mediaIndex->points($userId);
-        }
-        $key = 'points:' . $userId . ':' . self::INDEX_FORMAT . ':' . $this->changesVersion($userId) . ':' . $this->editsVersion($userId);
-        if (isset($this->memo[$key])) {
-            return $this->memo[$key];
-        }
-        $cached = $this->cache?->get($key);
-        if (is_array($cached)) {
-            return $this->memo[$key] = $cached;
-        }
-        $points = $this->buildMapPoints($userId);
-        $this->cache?->set($key, $points, 86400);
-        return $this->memo[$key] = $points;
-    }
-
-    private function buildMapPoints(string $userId): array {
-        $entries = $this->viewEntries($userId, 'timeline');
-        $want = array_flip(array_map(static fn ($e) => $e[self::IDX], $entries));
-        $storage = $this->homeStorage($userId);
         if ($storage === null) {
             return [];
         }
-        $qb = $this->db->getQueryBuilder();
-        $qb->select('h.fileid', 'h.exif_lat', 'h.exif_lon')
-            ->selectAlias('e.lat', 'e_lat')->selectAlias('e.lon', 'e_lon')->selectAlias('e.no_location', 'no_location')
-            ->from(HashService::TABLE, 'h')
-            ->leftJoin('h', self::EDITS, 'e', $qb->expr()->eq('e.fileid', 'h.fileid'))
-            ->where($qb->expr()->eq('h.user_id', $qb->createNamedParameter($userId)));
-        $points = [];
-        $seen = [];
-        $result = $qb->executeQuery();
-        while (($r = $result->fetch()) !== false) {
-            $id = (int)$r['fileid'];
-            if (!isset($want[$id])) {
-                continue;
-            }
-            $m = self::effective($r + ['mtime' => 0]);
-            if ($m['lat'] !== null) {
-                $points[] = [$id, round($m['lat'], 5), round($m['lon'], 5)];
-            }
-            $seen[$id] = true;
-        }
-        $result->closeCursor();
-        // Locations only set by hand on files we haven't read yet.
-        $qb = $this->db->getQueryBuilder();
-        $qb->select('fileid', 'lat', 'lon')->from(self::EDITS)
-            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-            ->andWhere($qb->expr()->isNotNull('lat'))
-            ->andWhere($qb->expr()->eq('no_location', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)));
-        $result = $qb->executeQuery();
-        while (($r = $result->fetch()) !== false) {
-            $id = (int)$r['fileid'];
-            if (isset($want[$id]) && !isset($seen[$id]) && $r['lon'] !== null) {
-                $points[] = [$id, round((float)$r['lat'], 5), round((float)$r['lon'], 5)];
-            }
-        }
-        $result->closeCursor();
-        return $points;
+        $tableVersion = $this->mediaIndex->sync($userId, $storage);
+        return $this->memo['tpoints:' . $userId . ':' . $tableVersion] ??= $this->mediaIndex->points($userId);
     }
+
 
     // ------------------------------------------------------------------- map
 
@@ -1017,7 +862,6 @@ class LibraryService {
         }
         // Phones see the new date / location / archive state through the media feed.
         $this->changes->logCurrent($own);
-        $this->memoChanges = [];
         $this->mediaIndex->forget($userId);
         return count($own);
     }

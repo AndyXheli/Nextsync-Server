@@ -10,7 +10,7 @@ use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\QueuedJob;
 use Psr\Log\LoggerInterface;
 
-/** Builds one user's rows in the library table (first time, or when they need building again). */
+/** Builds one user's rows in the library table. Not queued any more (the library builds them when needed); kept so jobs queued by 1.21.0-beta.1 finish. */
 class MediaRebuildJob extends QueuedJob {
     public function __construct(
         ITimeFactory $time,
