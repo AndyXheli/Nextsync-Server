@@ -1166,6 +1166,95 @@
     border-radius: var(--nsa-radius);
 }
 
+.nsa-find {
+    position: relative;
+    margin-top: 8px;
+}
+
+.nsa-find .nsa-input {
+    width: 100%;
+}
+
+.nsa-findlist {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 1100;
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    max-height: 300px;
+    overflow-y: auto;
+    background: var(--color-main-background);
+    border: 1px solid var(--color-border);
+    border-radius: var(--nsa-radius);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+}
+
+.nsa-findlist__item {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.nsa-findlist__item:hover,
+.nsa-findlist__item:focus {
+    background: var(--color-background-hover);
+    outline: none;
+}
+
+.nsa-findlist__more {
+    border-top: 1px solid var(--color-border);
+    margin-top: 2px;
+    color: var(--color-primary-element);
+}
+
+.nsa-find__credit {
+    margin: 4px 2px 0;
+    font-size: 12px;
+}
+
+.nsa-findlist__none {
+    padding: 8px 10px;
+}
+
+.nsa-map--real {
+    height: 340px;
+}
+
+.nsa-pickmap {
+    position: absolute;
+    inset: 0;
+    cursor: crosshair;
+}
+
+.nsa-pickmap.leaflet-container {
+    cursor: crosshair;
+    font: inherit;
+}
+
+.nsa-pickmap.is-dark.leaflet-container {
+    background: #1b1d21;
+}
+
+.nsa-pickpin {
+    background: none;
+    border: 0;
+}
+
+.nsa-pickpin svg {
+    display: block;
+    overflow: visible;
+    fill: var(--color-primary-element);
+    stroke: #fff;
+    stroke-width: 1.5;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4));
+}
+
 .nsa-map__svg {
     display: block;
     width: 100%;
@@ -1996,7 +2085,8 @@
 
 /* Dark map for a dark Nextcloud theme: the map pictures are darkened in the browser (map servers
    only offer light pictures); photo pins keep their colours. */
-.nsa .nsa-lmap.is-dark .leaflet-tile-pane {
+.nsa .nsa-lmap.is-dark .leaflet-tile-pane,
+.nsa-pickmap.is-dark .leaflet-tile-pane {
     filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88) saturate(0.7);
 }
 

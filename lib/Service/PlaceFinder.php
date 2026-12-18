@@ -113,6 +113,112 @@ class PlaceFinder {
         return $this->cells[$key] = $rows;
     }
 
+    /**
+     * Towns whose name contains $query (any letters, accents ignored), best matches first: the
+     * whole name, then names starting with it, then a word starting with it. Towns in $region
+     * (two-letter country code) come first among equals, and towns in $known ("name|CC" keys, e.g.
+     * where the user's photos are) before those. Read from the same offline list; nothing is looked
+     * up elsewhere.
+     *
+     * @param array<string, true> $known
+     * @return list<array{name:string,country:string,lat:float,lon:float}>
+     */
+    public function search(string $query, int $limit = 10, string $region = '', array $known = []): array {
+        $q = self::fold(trim($query));
+        if (mb_strlen($q) < 2) {
+            return [];
+        }
+        $data = $this->foldedList();
+        if ($data === '') {
+            return [];
+        }
+        $region = strtoupper($region);
+        preg_match_all('/^([^\t\n]*' . preg_quote($q, '/') . '[^\t\n]*)\t([^\t\n]*)\t([^\t\n]*)\t([^\t\n]*)\t([^\t\n]*)$/m', $data, $m, PREG_SET_ORDER);
+        $hits = [];
+        foreach ($m as [, $folded, $lat, $lon, $name, $cc]) {
+            if ($folded === $q) {
+                $score = 0;
+            } elseif (str_starts_with($folded, $q)) {
+                $score = 2;
+            } elseif (preg_match('/[\s\-\'(]' . preg_quote($q, '/') . '/', $folded)) {
+                $score = 4;
+            } else {
+                $score = 6;
+            }
+            if ($region !== '' && $cc === $region) {
+                $score--;
+            }
+            if (isset($known[$name . '|' . $cc])) {
+                $score -= 2;
+            }
+            $hits[] = [$score, strlen($folded), $name, $cc, (float)$lat, (float)$lon];
+        }
+        usort($hits, fn ($a, $b) => [$a[0], $a[1], $a[2], $a[3]] <=> [$b[0], $b[1], $b[2], $b[3]]);
+        $out = [];
+        $seen = [];
+        foreach ($hits as [, , $name, $cc, $lat, $lon]) {
+            // The list has a few near-copies of one town (a city and its centre): keep one.
+            $key = $name . '|' . $cc . '|' . round($lat) . '|' . round($lon);
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $out[] = ['name' => $name, 'country' => $cc, 'lat' => $lat, 'lon' => $lon];
+            if (count($out) >= $limit) {
+                break;
+            }
+        }
+        return $out;
+    }
+
+    /** Lower case, accents and other scripts written in plain Latin letters where possible. */
+    private static function fold(string $s): string {
+        if (function_exists('transliterator_transliterate')) {
+            $t = transliterator_transliterate('Any-Latin; Latin-ASCII; Lower()', $s);
+            if (is_string($t)) {
+                return $t;
+            }
+        }
+        return mb_strtolower($s);
+    }
+
+    /**
+     * The list as "folded name, lat, lon, name, country" lines, made once per list and kept in
+     * the server's temp folder (about 8 MB), so each search is one pass over it.
+     */
+    private function foldedList(): string {
+        $src = $this->dir . '/places.tsv';
+        $mtime = @filemtime($src);
+        if ($mtime === false) {
+            return '';
+        }
+        $tmp = sys_get_temp_dir() . '/nextsync-places-' . md5($src . ':' . $mtime . ':' . filesize($src)) . '.tsv';
+        $data = @file_get_contents($tmp);
+        if (is_string($data) && $data !== '') {
+            return $data;
+        }
+        $rows = [];
+        $names = [];
+        foreach (explode("\n", (string)@file_get_contents($src)) as $line) {
+            $p = explode("\t", $line);
+            if (count($p) >= 3 && $p[2] !== '') {
+                $rows[] = $p;
+                $names[] = str_replace("\n", ' ', $p[2]);
+            }
+        }
+        // One call for all names (much faster than one per name).
+        $folded = explode("\n", self::fold(implode("\n", $names)));
+        if (count($folded) !== count($rows)) {
+            $folded = array_map(fn ($n) => mb_strtolower($n), $names);
+        }
+        $out = '';
+        foreach ($rows as $i => $p) {
+            $out .= str_replace("\t", ' ', $folded[$i]) . "\t" . $p[0] . "\t" . $p[1] . "\t" . $p[2] . "\t" . strtoupper(trim($p[3] ?? '')) . "\n";
+        }
+        @file_put_contents($tmp . '.' . getmypid(), $out) && @rename($tmp . '.' . getmypid(), $tmp);
+        return $out;
+    }
+
     private static function km(float $lat1, float $lon1, float $lat2, float $lon2): float {
         $r = M_PI / 180;
         $dlat = ($lat2 - $lat1) * $r;

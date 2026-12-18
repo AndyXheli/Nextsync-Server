@@ -1190,6 +1190,11 @@
             }
         };
         const onKey = (e) => {
+            // Escape in an open suggestion list closes the list, not the dialog.
+            const find = e.target && e.target.closest ? e.target.closest('.nsa-find') : null;
+            if (e.key === 'Escape' && find && find.querySelector('.nsa-findlist:not([hidden])')) {
+                return;
+            }
             if (e.key === 'Escape') {
                 e.stopPropagation();
                 close();
@@ -1500,11 +1505,15 @@
         const first = items.find((i) => i.lat != null) || items[0];
         const lat = el('input', { type: 'number', class: 'nsa-input', step: 'any', min: '-90', max: '90', value: first.lat != null ? first.lat : '', placeholder: '41.8781' });
         const lon = el('input', { type: 'number', class: 'nsa-input', step: 'any', min: '-180', max: '180', value: first.lon != null ? first.lon : '', placeholder: '-87.6298' });
-        const mini = WorldMap({ compact: true, onPick: (la, lo) => {
+        const onPick = (la, lo) => {
             lat.value = la.toFixed(5);
             lon.value = lo.toFixed(5);
             mini.setPin(la, lo);
-        } });
+        };
+        const tiles = cfg.mapTiles || { mode: 'outline' };
+        // The same map as the Map page: streets and place names when the admin chose a map
+        // server, else the built-in outline.
+        const mini = tiles.mode !== 'outline' && tiles.url ? PickMap(tiles, onPick) : WorldMap({ compact: true, onPick });
         if (first.lat != null) {
             mini.setPin(first.lat, first.lon);
             mini.focus(first.lat, first.lon, 8);
@@ -1518,12 +1527,135 @@
         };
         lat.addEventListener('change', sync);
         lon.addEventListener('change', sync);
+        // Town search: from the server's own place list, so nothing typed leaves the server.
+        // Street addresses (optional, admin setting): OpenStreetMap's Nominatim, only when the user
+        // asks for it (Enter on that row or the search button), never while typing.
+        const canAddress = !!cfg.addressSearch;
+        const findLabel = canAddress ? T('Find a town, city or address') : T('Find a town or city');
+        const findInput = el('input', { type: 'search', class: 'nsa-input', placeholder: findLabel, 'aria-label': findLabel, autocomplete: 'off', spellcheck: 'false' });
+        const findList = el('ul', { class: 'nsa-findlist', role: 'listbox', hidden: true });
+        const region = ((navigator.language || '').split('-')[1] || '').slice(0, 2);
+        let findSeq = 0;
+        let findTimer = 0;
+        const choose = (r) => {
+            lat.value = r.lat.toFixed(5);
+            lon.value = r.lon.toFixed(5);
+            mini.setPin(r.lat, r.lon);
+            mini.focus(r.lat, r.lon, r.address ? 16 : 8);
+            findInput.value = r.address || (r.name + (r.country ? ', ' + countryName(r.country) : ''));
+            findList.hidden = true;
+        };
+        const searchAddress = async (q) => {
+            const my = ++findSeq;
+            clearTimeout(findTimer);
+            findList.replaceChildren(el('li', { class: 'nsa-findlist__none nsa-muted', text: T('Searching OpenStreetMap…') }));
+            findList.hidden = false;
+            try {
+                const lang = (navigator.language || 'en').slice(0, 35);
+                const res = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&q=' + encodeURIComponent(q) + '&accept-language=' + encodeURIComponent(lang), { credentials: 'omit', referrerPolicy: 'origin', headers: { Accept: 'application/json' } });
+                if (!res.ok) {
+                    throw new Error('HTTP ' + res.status);
+                }
+                const rows = await res.json();
+                if (my !== findSeq) {
+                    return;
+                }
+                showResults((Array.isArray(rows) ? rows : []).map((r) => ({ address: String(r.display_name || ''), lat: parseFloat(r.lat), lon: parseFloat(r.lon) })).filter((r) => !isNaN(r.lat) && !isNaN(r.lon)), true);
+            } catch (e) {
+                if (my === findSeq) {
+                    findList.replaceChildren(el('li', { class: 'nsa-findlist__none nsa-muted', text: T('Address search isn\'t available right now. Try a town name or click the map.') }));
+                }
+            }
+        };
+        const showResults = (results, addresses) => {
+            const q = findInput.value.trim();
+            const items = results.map((r) => {
+                const li = el('li', { role: 'option', tabindex: '-1', class: 'nsa-findlist__item' + (r.address ? ' nsa-findlist__item--address' : '') },
+                    r.address ? el('span', { text: r.address })
+                        : [el('span', { text: r.name }), el('span', { class: 'nsa-muted', text: (r.country ? countryName(r.country) + ' · ' : '') + r.lat.toFixed(2) + ', ' + r.lon.toFixed(2) })]);
+                li.addEventListener('mousedown', (e) => e.preventDefault());
+                li.addEventListener('click', () => choose(r));
+                return li;
+            });
+            if (canAddress && !addresses && q.length >= 3) {
+                const li = el('li', { role: 'option', tabindex: '-1', class: 'nsa-findlist__item nsa-findlist__more' },
+                    el('span', { text: T('Search addresses for “{q}”', { q }) }),
+                    el('span', { class: 'nsa-muted', text: 'OpenStreetMap' }));
+                li.addEventListener('mousedown', (e) => e.preventDefault());
+                li.addEventListener('click', () => searchAddress(q));
+                items.push(li);
+            }
+            findList.replaceChildren(...items.map((li) => {
+                li.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        li.click();
+                    } else if (e.key === 'ArrowDown' && li.nextElementSibling) {
+                        e.preventDefault();
+                        li.nextElementSibling.focus();
+                    } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        (li.previousElementSibling || findInput).focus();
+                    } else if (e.key === 'Escape') {
+                        findList.hidden = true;
+                        findInput.focus();
+                    }
+                });
+                return li;
+            }));
+            if (!results.length) {
+                findList.prepend(el('li', { class: 'nsa-findlist__none nsa-muted', text: addresses ? T('No address found') : T('No town or city by that name') }));
+            }
+            findList.hidden = false;
+        };
+        findInput.addEventListener('input', () => {
+            clearTimeout(findTimer);
+            const q = findInput.value.trim();
+            if (q.length < 2) {
+                findList.hidden = true;
+                return;
+            }
+            findTimer = setTimeout(async () => {
+                const my = ++findSeq;
+                try {
+                    const r = await ocs('places/search?q=' + encodeURIComponent(q) + (region ? '&region=' + encodeURIComponent(region) : ''));
+                    if (my === findSeq) {
+                        showResults(r.results || []);
+                    }
+                } catch (e) {
+                    if (my === findSeq) {
+                        findList.hidden = true;
+                    }
+                }
+            }, 250);
+        });
+        findInput.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowDown' && !findList.hidden && findList.querySelector('[role=option]')) {
+                e.preventDefault();
+                findList.querySelector('[role=option]').focus();
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                const firstHit = findList.querySelector('[role=option]');
+                firstHit && !findList.hidden && firstHit.click();
+            } else if (e.key === 'Escape' && !findList.hidden) {
+                e.stopPropagation();
+                findList.hidden = true;
+            }
+        });
+        findInput.addEventListener('blur', () => setTimeout(() => {
+            if (!findList.contains(document.activeElement)) {
+                findList.hidden = true;
+            }
+        }, 150));
         const body = [
-            el('p', { class: 'nsa-muted', text: T('Click the map, or type the latitude and longitude.') }),
+            el('p', { class: 'nsa-muted', text: canAddress ? T('Search for a town or address, click the map, or type the latitude and longitude.') : T('Search for a town, click the map, or type the latitude and longitude.') }),
+            el('div', { class: 'nsa-find' }, findInput, findList),
+            canAddress ? el('p', { class: 'nsa-find__credit nsa-muted' }, T('Addresses:') + ' ', el('a', { href: 'https://nominatim.openstreetmap.org', target: '_blank', rel: 'noopener', text: 'Nominatim' }), ' © ', el('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener', text: 'OpenStreetMap' }), ' ' + T('contributors')) : null,
             mini.el,
             el('div', { class: 'nsa-row' }, el('label', { class: 'nsa-field' }, el('span', { text: T('Latitude') }), lat), el('label', { class: 'nsa-field' }, el('span', { text: T('Longitude') }), lon)),
             el('p', { class: 'nsa-note', text: T('Only NextSync\'s copy of the place changes; your files stay as they are.') }),
-        ];
+
+        ].filter(Boolean);
         const send = async (extra, close) => {
             try {
                 await ocs('photos/edit', 'POST', Object.assign({ fileIds: items.map((i) => i.fileId) }, extra));
@@ -2247,6 +2379,66 @@
             },
         };
     })();
+
+    /**
+     * A small street map (Leaflet with the admin's map server) for picking one place.
+     * Same shape as WorldMap for the place dialog: el, setPin(lat, lon), focus(lat, lon, zoom).
+     */
+    function PickMap(tiles, onPick) {
+        const mapEl = el('div', { class: 'nsa-pickmap' });
+        const box = el('div', { class: 'nsa-map nsa-map--compact nsa-map--real' }, mapEl);
+        let map = null;
+        let L = null;
+        let marker = null;
+        let pin = null;
+        let view = null;
+        const place = () => {
+            if (!map || !pin) {
+                return;
+            }
+            if (marker) {
+                marker.setLatLng(pin);
+            } else {
+                const icon = L.divIcon({ className: 'nsa-pickpin', iconSize: [28, 36], iconAnchor: [14, 34], html: '<svg viewBox="-12 -20 24 22" width="28" height="36"><path d="M0 0c-6-8-10-13-10-18a10 10 0 0 1 20 0c0 5-4 10-10 18z"/></svg>' });
+                marker = L.marker(pin, { icon, draggable: true, keyboard: false }).addTo(map);
+                marker.on('dragend', () => {
+                    const p = marker.getLatLng();
+                    onPick(p.lat, ((p.lng + 540) % 360) - 180);
+                });
+            }
+        };
+        const m = {
+            el: box,
+            setPin(la, lo) {
+                pin = [la, lo];
+                place();
+            },
+            focus(la, lo, zoom) {
+                // WorldMap's zoom 8 is about a region; show streets around it here.
+                view = [[la, lo], zoom >= 8 ? 13 : 4];
+                map && map.setView(view[0], view[1]);
+            },
+        };
+        loadLeaflet().then((lib) => {
+            L = lib;
+            map = L.map(mapEl, { zoomControl: true, worldCopyJump: true, minZoom: 2, maxZoom: 19 });
+            map.zoomControl.setPosition('bottomright');
+            map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+            L.tileLayer(tiles.url, { attribution: tiles.attribution || '', maxZoom: 19, referrerPolicy: 'origin' }).addTo(map);
+            const bg = getComputedStyle(document.body).getPropertyValue('--color-main-background').trim() || getComputedStyle(document.body).backgroundColor;
+            mapEl.classList.toggle('is-dark', isDarkColor(bg));
+            map.setView(view ? view[0] : (pin || [25, 0]), view ? view[1] : (pin ? 13 : 2));
+            map.on('click', (e) => onPick(e.latlng.lat, ((e.latlng.lng + 540) % 360) - 180));
+            place();
+            // The dialog may still be opening: size the map once it has its real size.
+            const ro = new ResizeObserver(() => map.invalidateSize());
+            ro.observe(mapEl);
+        }).catch((e) => {
+            mapEl.replaceChildren(el('p', { class: 'nsa-muted', text: T('The map couldn\'t be loaded. Type the latitude and longitude instead.') }));
+            report(e && e.message ? e.message : String(e), 'place map', e && e.stack);
+        });
+        return m;
+    }
 
     // ------------------------------------------------------------------ world map (offline)
 

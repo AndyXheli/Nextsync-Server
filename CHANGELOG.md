@@ -1,5 +1,58 @@
 # Changelog
 
+## 1.21.1-beta.1 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Change place uses a real map.** The Change place window now shows the same street map as the
+  Map page (OpenStreetMap unless the admin picked their own map server in Administration settings →
+  NextSync → Map): zoom in to the street, click to drop the pin, or drag the pin. With **Outline
+  only** it keeps the built-in outline and no map server is used.
+- **Find a town in Change place.** Type a town or city (accents don't matter) and pick it from the
+  list; the pin moves there. Towns you already have photos in come first. The search uses the town
+  list on your server, so what you type never leaves it.
+- **Find a street address in Change place.** Type an address and choose "Search addresses" (or
+  press Enter when no town matches); the pin goes to the street. This asks OpenStreetMap's address
+  search (Nominatim), only when you press search, never while typing; it gets what you typed and
+  your browser's address. It's on when the map is OpenStreetMap and can be switched off in
+  Administration settings → NextSync → Map (**Address search**).
+- The admin page and README now say what OpenStreetMap sees (the browser's address, the area shown
+  and the server's name, never photos), that it's also used in Change place, and that its free
+  server is meant for light use.
+
+## 1.21.0 - 2026-12-18
+Back up first; Nextcloud can't go back to an older version. Covers 1.20.1-beta.1 to 1.21.0-beta.5.
+
+**New**
+- **Recently deleted.** A page with the photos and videos in your Nextcloud trash, newest first,
+  showing where each came from and when it was deleted. **Restore** them or **Delete forever**.
+- **Zoom both ways.** Mouse wheel, click or double-click, pinch or double-tap, the **+** and **−**
+  buttons, or the + − 0 keys. Drag to move around; on phones, swiping pans while zoomed in.
+- **Hearts reach the phone apps sooner.** Adding or removing a heart (web, Files or a phone) sends
+  that photo through the phone feed as a change, and feed items now carry `favorite`. Phone apps
+  updated to read it show the change on their next refresh.
+
+**Faster and lighter on the server**
+- **The library is kept in its own table**, updated as files are uploaded, moved, deleted or
+  changed. The timeline, places, map and filters read it instead of rebuilding each user's library
+  after every change, so big libraries load as fast as small ones. Each user's table is built
+  once, in a few seconds, when first needed; `occ nextsync:library [user…]` builds it straight away.
+- **Big backups no longer flood the job list.** New uploads go into NextSync's own queue and one
+  background job fingerprints them in batches, instead of one job per file.
+- **People's pictures are kept in their own table** instead of in each user's settings.
+
+**Fixes**
+- **Videos start right away.** The original file plays first; the converted stream is only used
+  when the browser can't play it.
+- **A person's picture stays put** after merging people or Recognize regrouping them. The person
+  you merge into keeps their picture.
+- **The grid stays on the same photos** when you show or hide the side bar, resize the window, or
+  delete, archive or change photos.
+
+**For admins**
+- **More goes into Nextcloud's log** (app "nextsync") as warnings: web app script errors (at most
+  20 an hour per user), thumbnails that couldn't be made, dates or locations that couldn't be read,
+  and server errors in the web app's requests.
+
 ## 1.21.0-beta.5 - 2026-12-18
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
