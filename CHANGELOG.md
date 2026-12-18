@@ -7,6 +7,12 @@ Beta: for testing. Back up first; Nextcloud can't go back to an older version.
   Map page (OpenStreetMap unless the admin picked their own map server in Administration settings →
   NextSync → Map): zoom in to the street, click to drop the pin, or drag the pin. With **Outline
   only** it keeps the built-in outline and no map server is used.
+- **Find a town in Change place.** Type a town or city (accents don't matter) and pick it from the
+  list; the pin moves there. Towns you already have photos in come first. The search uses the town
+  list on your server, so what you type never leaves it.
+- The admin page and README now say what OpenStreetMap sees (the browser's address, the area shown
+  and the server's name, never photos), that it's also used in Change place, and that its free
+  server is meant for light use.
 
 ## 1.21.0 - 2026-12-18
 Back up first; Nextcloud can't go back to an older version. Covers 1.20.1-beta.1 to 1.21.0-beta.5.

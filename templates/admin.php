@@ -277,8 +277,8 @@
                 </form>
                 <form class="ns-card" id="ns-map-form">
                     <h4><?php p($l->t('Map')); ?></h4>
-                    <p class="ns-muted"><?php p($l->t('Where the map gets its streets and place names. Photo pins always come from this server.')); ?></p>
-                    <label class="ns-radio"><input type="radio" name="ns-map-mode" value="osm"> <span><strong><?php p($l->t('OpenStreetMap')); ?></strong><br><small class="ns-muted"><?php p($l->t('Each browser loads the map from openstreetmap.org, which sees its address and the area shown, not the photos.')); ?></small></span></label>
+                    <p class="ns-muted"><?php p($l->t('Where the Map page and the Change place window get their streets. Photo pins, photos and town search always come from this server.')); ?></p>
+                    <label class="ns-radio"><input type="radio" name="ns-map-mode" value="osm"> <span><strong><?php p($l->t('OpenStreetMap')); ?></strong><br><small class="ns-muted"><?php p($l->t('Each browser loads the map pictures from openstreetmap.org, which sees the browser\'s address, the area shown and this server\'s name, never the photos. Their free server is meant for light use; for many users, use your own or a paid map server.')); ?></small></span></label>
                     <label class="ns-radio"><input type="radio" name="ns-map-mode" value="custom"> <span><strong><?php p($l->t('Your own map server')); ?></strong><br><small class="ns-muted"><?php p($l->t('A tile server address with {z}, {x} and {y}.')); ?></small></span></label>
                     <div class="ns-map-custom" id="ns-map-custom" hidden>
                         <label class="ns-field"><span><?php p($l->t('Address')); ?></span><input type="text" id="ns-map-url" placeholder="https://tiles.example.com/{z}/{x}/{y}.png" spellcheck="false" autocomplete="off"></label>

@@ -1190,6 +1190,11 @@
             }
         };
         const onKey = (e) => {
+            // Escape in an open suggestion list closes the list, not the dialog.
+            const find = e.target && e.target.closest ? e.target.closest('.nsa-find') : null;
+            if (e.key === 'Escape' && find && find.querySelector('.nsa-findlist:not([hidden])')) {
+                return;
+            }
             if (e.key === 'Escape') {
                 e.stopPropagation();
                 close();
@@ -1522,8 +1527,91 @@
         };
         lat.addEventListener('change', sync);
         lon.addEventListener('change', sync);
+        // Town search: from the server's own place list, so nothing typed leaves the server.
+        const findInput = el('input', { type: 'search', class: 'nsa-input', placeholder: T('Find a town or city'), 'aria-label': T('Find a town or city'), autocomplete: 'off', spellcheck: 'false' });
+        const findList = el('ul', { class: 'nsa-findlist', role: 'listbox', hidden: true });
+        const region = ((navigator.language || '').split('-')[1] || '').slice(0, 2);
+        let findSeq = 0;
+        let findTimer = 0;
+        const choose = (r) => {
+            lat.value = r.lat.toFixed(5);
+            lon.value = r.lon.toFixed(5);
+            mini.setPin(r.lat, r.lon);
+            mini.focus(r.lat, r.lon, 8);
+            findInput.value = r.name + (r.country ? ', ' + countryName(r.country) : '');
+            findList.hidden = true;
+        };
+        const showResults = (results) => {
+            findList.replaceChildren(...results.map((r) => {
+                const li = el('li', { role: 'option', tabindex: '-1', class: 'nsa-findlist__item' },
+                    el('span', { text: r.name }),
+                    el('span', { class: 'nsa-muted', text: (r.country ? countryName(r.country) + ' · ' : '') + r.lat.toFixed(2) + ', ' + r.lon.toFixed(2) }));
+                li.addEventListener('mousedown', (e) => e.preventDefault());
+                li.addEventListener('click', () => choose(r));
+                li.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        choose(r);
+                    } else if (e.key === 'ArrowDown' && li.nextElementSibling) {
+                        e.preventDefault();
+                        li.nextElementSibling.focus();
+                    } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        (li.previousElementSibling || findInput).focus();
+                    } else if (e.key === 'Escape') {
+                        findList.hidden = true;
+                        findInput.focus();
+                    }
+                });
+                return li;
+            }));
+            if (!results.length) {
+                findList.append(el('li', { class: 'nsa-findlist__none nsa-muted', text: T('No town or city by that name') }));
+            }
+            findList.hidden = false;
+        };
+        findInput.addEventListener('input', () => {
+            clearTimeout(findTimer);
+            const q = findInput.value.trim();
+            if (q.length < 2) {
+                findList.hidden = true;
+                return;
+            }
+            findTimer = setTimeout(async () => {
+                const my = ++findSeq;
+                try {
+                    const r = await ocs('places/search?q=' + encodeURIComponent(q) + (region ? '&region=' + encodeURIComponent(region) : ''));
+                    if (my === findSeq) {
+                        showResults(r.results || []);
+                    }
+                } catch (e) {
+                    if (my === findSeq) {
+                        findList.hidden = true;
+                    }
+                }
+            }, 250);
+        });
+        findInput.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowDown' && !findList.hidden && findList.querySelector('[role=option]')) {
+                e.preventDefault();
+                findList.querySelector('[role=option]').focus();
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                const firstHit = findList.querySelector('[role=option]');
+                firstHit && !findList.hidden && firstHit.click();
+            } else if (e.key === 'Escape' && !findList.hidden) {
+                e.stopPropagation();
+                findList.hidden = true;
+            }
+        });
+        findInput.addEventListener('blur', () => setTimeout(() => {
+            if (!findList.contains(document.activeElement)) {
+                findList.hidden = true;
+            }
+        }, 150));
         const body = [
-            el('p', { class: 'nsa-muted', text: T('Click the map, or type the latitude and longitude.') }),
+            el('p', { class: 'nsa-muted', text: T('Search for a town, click the map, or type the latitude and longitude.') }),
+            el('div', { class: 'nsa-find' }, findInput, findList),
             mini.el,
             el('div', { class: 'nsa-row' }, el('label', { class: 'nsa-field' }, el('span', { text: T('Latitude') }), lat), el('label', { class: 'nsa-field' }, el('span', { text: T('Longitude') }), lon)),
             el('p', { class: 'nsa-note', text: T('Only NextSync\'s copy of the place changes; your files stay as they are.') }),

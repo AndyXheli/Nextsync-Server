@@ -1166,6 +1166,51 @@
     border-radius: var(--nsa-radius);
 }
 
+.nsa-find {
+    position: relative;
+    margin-top: 8px;
+}
+
+.nsa-find .nsa-input {
+    width: 100%;
+}
+
+.nsa-findlist {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 1100;
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    max-height: 300px;
+    overflow-y: auto;
+    background: var(--color-main-background);
+    border: 1px solid var(--color-border);
+    border-radius: var(--nsa-radius);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+}
+
+.nsa-findlist__item {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.nsa-findlist__item:hover,
+.nsa-findlist__item:focus {
+    background: var(--color-background-hover);
+    outline: none;
+}
+
+.nsa-findlist__none {
+    padding: 8px 10px;
+}
+
 .nsa-map--real {
     height: 340px;
 }
