@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.21.0-beta.2 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **The library table is now the only way the library is read.** The old rebuild-everything-in-
+  memory way is gone. If a user's table ever needs building (a new user, or after a future update
+  changes what it holds), it's built right then, once, in a few seconds; nothing waits for a
+  background job any more. `occ nextsync:library` still rebuilds it on demand.
+
 ## 1.21.0-beta.1 - 2026-12-18
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
@@ -9,7 +17,7 @@ Beta: for testing. Back up first; Nextcloud can't go back to an older version.
   rebuilding each user's whole library after every change, so big libraries load as fast as small
   ones and a phone backing up no longer causes rebuilds.
 - Each user's table is built once by a background job after you upgrade; until then everything
-  works the old way. `occ nextsync:library [user…]` builds it straight away. The admin page shows
+  works the old way (from beta.2: built when first needed). `occ nextsync:library [user…]` builds it straight away. The admin page shows
   how many users are ready.
 - Nothing changes in what you see, in the API or in the phone apps.
 
