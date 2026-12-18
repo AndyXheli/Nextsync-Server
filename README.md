@@ -54,6 +54,9 @@ downloading or listing everything.
   own or a paid one.
 - **Town search** in Change place uses the built-in town list on the server; what you type never
   leaves it.
+- **Address search** in Change place (on by default with the OpenStreetMap map, a switch in Server
+  setup → Map) asks OpenStreetMap's Nominatim only when someone presses search: it gets what they
+  typed and the browser's address.
 
 ## Requirements
 

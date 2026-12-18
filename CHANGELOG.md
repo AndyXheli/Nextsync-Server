@@ -10,6 +10,11 @@ Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 - **Find a town in Change place.** Type a town or city (accents don't matter) and pick it from the
   list; the pin moves there. Towns you already have photos in come first. The search uses the town
   list on your server, so what you type never leaves it.
+- **Find a street address in Change place.** Type an address and choose "Search addresses" (or
+  press Enter when no town matches); the pin goes to the street. This asks OpenStreetMap's address
+  search (Nominatim), only when you press search, never while typing; it gets what you typed and
+  your browser's address. It's on when the map is OpenStreetMap and can be switched off in
+  Administration settings → NextSync → Map (**Address search**).
 - The admin page and README now say what OpenStreetMap sees (the browser's address, the area shown
   and the server's name, never photos), that it's also used in Change place, and that its free
   server is meant for light use.

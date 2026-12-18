@@ -1207,6 +1207,17 @@
     outline: none;
 }
 
+.nsa-findlist__more {
+    border-top: 1px solid var(--color-border);
+    margin-top: 2px;
+    color: var(--color-primary-element);
+}
+
+.nsa-find__credit {
+    margin: 4px 2px 0;
+    font-size: 12px;
+}
+
 .nsa-findlist__none {
     padding: 8px 10px;
 }

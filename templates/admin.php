@@ -285,6 +285,7 @@
                         <label class="ns-field"><span><?php p($l->t('Credit shown on the map')); ?></span><input type="text" id="ns-map-attr" placeholder="© OpenStreetMap contributors" autocomplete="off"></label>
                     </div>
                     <label class="ns-radio"><input type="radio" name="ns-map-mode" value="outline"> <span><strong><?php p($l->t('Outline only')); ?></strong><br><small class="ns-muted"><?php p($l->t('Land outlines that ship with NextSync, no streets. Nothing is loaded from elsewhere.')); ?></small></span></label>
+                    <label class="ns-radio"><input type="checkbox" id="ns-map-search"> <span><strong><?php p($l->t('Address search')); ?></strong><br><small class="ns-muted"><?php p($l->t('Lets Change place look up street addresses with OpenStreetMap (Nominatim). Only when someone presses search: OpenStreetMap gets what they typed and their browser\'s address. Town search always stays on this server.')); ?></small></span></label>
                     <div class="ns-card-actions"><button type="submit" class="button primary"><?php p($l->t('Save')); ?></button></div>
                     <p class="ns-form-msg" id="ns-map-msg" role="status" aria-live="polite" hidden></p>
                 </form>

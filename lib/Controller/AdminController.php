@@ -76,9 +76,12 @@ class AdminController extends Controller {
     }
 
     /** Map pictures: "osm", "outline" or "custom" with a tile server address. */
-    public function saveMap(string $mode = 'osm', string $url = '', string $attribution = ''): DataResponse {
+    public function saveMap(string $mode = 'osm', string $url = '', string $attribution = '', ?bool $addressSearch = null): DataResponse {
         try {
             $this->tiles->set($mode, $url, $attribution);
+            if ($addressSearch !== null) {
+                $this->tiles->setAddressSearch($addressSearch);
+            }
         } catch (\InvalidArgumentException $e) {
             return new DataResponse(['error' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
         }

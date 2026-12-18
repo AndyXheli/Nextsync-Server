@@ -55,6 +55,7 @@ class PageController extends Controller {
             'transcode' => $this->videos->available(),
             'photosAlbums' => $this->albums->photosAvailable(),
             'mapTiles' => array_diff_key($this->tiles->get(), ['host' => 1]),
+            'addressSearch' => $this->tiles->addressSearch(),
             'version' => $this->appManager->getAppVersion('nextsync'),
         ]]);
         return $this->prepare($response);
@@ -94,6 +95,10 @@ class PageController extends Controller {
         $host = $this->tiles->get()['host'];
         if ($host !== null) {
             $csp->addAllowedImageDomain($host);
+        }
+        // Address search in Change place (only when the admin allows it).
+        if ($this->tiles->addressSearch()) {
+            $csp->addAllowedConnectDomain(MapTilesService::SEARCH_HOST);
         }
         $response->setContentSecurityPolicy($csp);
         return $response;
