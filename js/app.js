@@ -1628,6 +1628,20 @@
         let prevFocus = null;
         let touchX = null;
         let favBtn = null;
+        let zoom = null;
+        let zoomed = false;
+        let zoomInBtn = null;
+        let zoomOutBtn = null;
+
+        function drawZoom() {
+            const photo = !!zoom;
+            zoomInBtn.hidden = !photo;
+            zoomOutBtn.hidden = !photo;
+            if (photo) {
+                zoomInBtn.disabled = zoom.scale >= 7.99;
+                zoomOutBtn.disabled = zoom.scale <= 1.01;
+            }
+        }
 
         function drawFavorite() {
             const own = !!(item && item.path !== null && item.path !== undefined);
@@ -1667,6 +1681,8 @@
                 button(T('Close'), 'close', close, { iconOnly: true, cls: 'nsa-viewer__btn' }),
                 counter,
                 el('div', { class: 'nsa-viewer__tools' },
+                    zoomOutBtn = button(T('Zoom out'), 'minus', () => zoom && zoom.out(), { iconOnly: true, cls: 'nsa-viewer__btn' }),
+                    zoomInBtn = button(T('Zoom in'), 'plus', () => zoom && zoom.in(), { iconOnly: true, cls: 'nsa-viewer__btn' }),
                     favBtn = button(T('Favorite'), 'heart', toggleFavorite, { iconOnly: true, cls: 'nsa-viewer__btn nsa-viewer__fav' }),
                     button(T('Details'), 'info', () => {
                         infoOpen = !infoOpen;
@@ -1681,10 +1697,11 @@
             box = el('div', { class: 'nsa-viewer', role: 'dialog', 'aria-modal': 'true', 'aria-label': T('Photo viewer'), tabindex: '-1' },
                 top, stage, prev, next, info);
             box.addEventListener('touchstart', (e) => {
-                touchX = e.touches.length === 1 ? e.touches[0].clientX : null;
+                touchX = e.touches.length === 1 && !zoomed ? e.touches[0].clientX : null;
             }, { passive: true });
             box.addEventListener('touchend', (e) => {
-                if (touchX === null) {
+                if (touchX === null || zoomed || e.touches.length > 0) {
+                    touchX = null;
                     return;
                 }
                 const dx = e.changedTouches[0].clientX - touchX;
@@ -1704,6 +1721,12 @@
                 go(-1);
             } else if (e.key === 'ArrowRight') {
                 go(1);
+            } else if ((e.key === '+' || e.key === '=') && zoom) {
+                zoom.in();
+            } else if (e.key === '-' && zoom) {
+                zoom.out();
+            } else if (e.key === '0' && zoom) {
+                zoom.reset();
             } else if (e.key === 'f' && favBtn && !favBtn.hidden) {
                 toggleFavorite();
             } else if (e.key === 'i') {
@@ -1760,6 +1783,9 @@
         async function show(off) {
             offset = off;
             stopMedia();
+            zoom = null;
+            zoomed = false;
+            drawZoom();
             stage.replaceChildren(el('div', { class: 'nsa-spinner', 'aria-label': T('Loading') }));
             item = await grid.ensure(off);
             if (offset !== off || !item) {
@@ -1788,26 +1814,166 @@
                 renderInfo();
             }
         }
+        /**
+         * Zoom and pan for one photo: mouse wheel, click or double-click, pinch and double-tap,
+         * drag to move, and the zoom buttons / + - 0 keys. Scale 1 is the whole photo.
+         */
+        function photoZoom(frame, img, onFirstZoom) {
+            const MAX = 8;
+            const z = { s: 1, x: 0, y: 0 };
+            const pts = new Map();
+            let pinch = null;
+            let drag = null;
+            let moved = false;
+            let lastTap = { t: 0, x: 0, y: 0 };
+            frame.style.touchAction = 'none';
+            const center = (cx, cy) => {
+                const r = frame.getBoundingClientRect();
+                return [cx - r.left - r.width / 2, cy - r.top - r.height / 2];
+            };
+            function clamp() {
+                const fw = frame.clientWidth;
+                const fh = frame.clientHeight;
+                const mx = Math.max(0, (img.offsetWidth * z.s - fw) / 2);
+                const my = Math.max(0, (img.offsetHeight * z.s - fh) / 2);
+                z.x = Math.min(mx, Math.max(-mx, z.x));
+                z.y = Math.min(my, Math.max(-my, z.y));
+            }
+            function apply(animate) {
+                clamp();
+                img.style.transition = animate ? 'transform 0.18s ease-out' : 'none';
+                img.style.transform = `translate(${z.x}px, ${z.y}px) scale(${z.s})`;
+                const on = z.s > 1.01;
+                frame.classList.toggle('is-zoomed', on);
+                zoomed = on;
+                drawZoom();
+                if (on) {
+                    onFirstZoom();
+                }
+            }
+            function to(s, px = 0, py = 0, animate = true) {
+                s = Math.min(MAX, Math.max(1, s));
+                const k = s / z.s;
+                z.x = px - (px - z.x) * k;
+                z.y = py - (py - z.y) * k;
+                z.s = s;
+                if (s <= 1.01) {
+                    z.s = 1;
+                    z.x = 0;
+                    z.y = 0;
+                }
+                apply(animate);
+            }
+            const toggleAt = (cx, cy) => {
+                const [px, py] = center(cx, cy);
+                to(z.s > 1.01 ? 1 : 2.5, px, py);
+            };
+            frame.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                const [px, py] = center(e.clientX, e.clientY);
+                to(z.s * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025)), px, py, false);
+            }, { passive: false });
+            frame.addEventListener('pointerdown', (e) => {
+                if (e.target.closest('button, video')) {
+                    return;
+                }
+                frame.setPointerCapture(e.pointerId);
+                pts.set(e.pointerId, [e.clientX, e.clientY]);
+                moved = false;
+                if (pts.size === 2) {
+                    const [a, b] = [...pts.values()];
+                    pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: z.s };
+                    drag = null;
+                } else if (pts.size === 1) {
+                    drag = { x: e.clientX, y: e.clientY, zx: z.x, zy: z.y };
+                }
+            });
+            frame.addEventListener('pointermove', (e) => {
+                if (!pts.has(e.pointerId)) {
+                    return;
+                }
+                pts.set(e.pointerId, [e.clientX, e.clientY]);
+                if (pinch && pts.size >= 2) {
+                    const [a, b] = [...pts.values()];
+                    const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+                    const [px, py] = center((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+                    to(pinch.s * d / pinch.d, px, py, false);
+                    moved = true;
+                } else if (drag && z.s > 1.01) {
+                    const dx = e.clientX - drag.x;
+                    const dy = e.clientY - drag.y;
+                    if (Math.abs(dx) + Math.abs(dy) > 4) {
+                        moved = true;
+                    }
+                    z.x = drag.zx + dx;
+                    z.y = drag.zy + dy;
+                    apply(false);
+                } else if (drag && Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 10) {
+                    moved = true;
+                }
+            });
+            const up = (e) => {
+                if (!pts.has(e.pointerId)) {
+                    return;
+                }
+                pts.delete(e.pointerId);
+                if (pts.size < 2) {
+                    pinch = null;
+                }
+                if (pts.size === 1) {
+                    // One finger left after a pinch: carry on moving from here.
+                    const [p] = [...pts.values()];
+                    drag = { x: p[0], y: p[1], zx: z.x, zy: z.y };
+                    return;
+                }
+                drag = null;
+                if (moved || e.type === 'pointercancel') {
+                    return;
+                }
+                if (e.pointerType === 'mouse') {
+                    toggleAt(e.clientX, e.clientY);
+                    return;
+                }
+                // Touch: double-tap zooms in or back out.
+                const now = Date.now();
+                if (now - lastTap.t < 320 && Math.abs(e.clientX - lastTap.x) < 30 && Math.abs(e.clientY - lastTap.y) < 30) {
+                    lastTap.t = 0;
+                    toggleAt(e.clientX, e.clientY);
+                } else {
+                    lastTap = { t: now, x: e.clientX, y: e.clientY };
+                }
+            };
+            frame.addEventListener('pointerup', up);
+            frame.addEventListener('pointercancel', up);
+            window.addEventListener('resize', () => apply(false));
+            apply(false);
+            return {
+                in: () => to(z.s * 1.6),
+                out: () => to(z.s / 1.6),
+                reset: () => to(1),
+                get scale() {
+                    return z.s;
+                },
+            };
+        }
+
         function showPhoto(it) {
             const low = el('img', { class: 'nsa-viewer__img is-low', src: previewUrl(it, 256, false), alt: '' });
-            const full = el('img', { class: 'nsa-viewer__img', alt: it.name, src: previewUrl(it, 2048, false) });
+            const full = el('img', { class: 'nsa-viewer__img', alt: it.name, src: previewUrl(it, 2048, false), draggable: 'false' });
             const blur = blurhashUrl(it.blurhash);
             const frame = el('div', { class: 'nsa-viewer__frame', style: blur ? { backgroundImage: `url(${blur})` } : {} }, low, full);
             full.addEventListener('load', () => low.remove());
             full.addEventListener('error', () => {
                 frame.replaceChildren(el('div', { class: 'nsa-viewer__msg' }, icon('photos', 48), el('p', { text: T('This photo can\'t be shown here.') }), button(T('Download'), 'download', () => downloadMany([it]))));
             });
-            // Click to see it at full size.
-            let zoomed = false;
-            full.addEventListener('click', () => {
-                zoomed = !zoomed;
-                frame.classList.toggle('is-zoomed', zoomed);
-                if (zoomed && !full.dataset.big) {
+            zoom = photoZoom(frame, full, () => {
+                if (!full.dataset.big) {
                     full.dataset.big = '1';
                     full.src = previewUrl(it, 4096, false);
                 }
             });
             stage.replaceChildren(frame);
+            drawZoom();
             if (it.livePhotoPeer) {
                 const live = el('video', { class: 'nsa-viewer__live', muted: true, playsinline: true, preload: 'none' });
                 live.muted = true;
@@ -1837,7 +2003,26 @@
                 v.src = fileUrl(it, null, false);
                 v.play().catch(() => {});
             };
-            if (!PUBLIC && isOwn(it) && cfg.transcode) {
+            // Play the original straight away, like Files and Photos do. The converted stream is only
+            // for videos this browser can't play (e.g. HEVC in Chrome or Firefox), when it fails.
+            // (canPlayType says "" for .mov even when the browser plays it, so just try.)
+            const canStream = !PUBLIC && isOwn(it) && cfg.transcode;
+            v.src = fileUrl(it, null, false);
+            if (canStream) {
+                const fallback = () => {
+                    v.removeEventListener('error', fallback);
+                    stream();
+                };
+                v.addEventListener('error', fallback);
+                // Sound but no picture: the codec isn't supported here.
+                v.addEventListener('loadedmetadata', () => {
+                    if (v.videoWidth === 0 && v.videoHeight === 0) {
+                        fallback();
+                    }
+                }, { once: true });
+            }
+            v.play().catch(() => {});
+            function stream() {
                 const src = url(`/apps/nextsync/video/${it.fileId}/index.m3u8`);
                 if (v.canPlayType('application/vnd.apple.mpegurl')) {
                     v.src = src;
@@ -1858,8 +2043,6 @@
                         v.play().catch(() => {});
                     }).catch(original);
                 }
-            } else {
-                original();
             }
         }
         let hlsPromise = null;
