@@ -50,7 +50,8 @@ jobs:
           branch='${{ github.base_ref || github.ref_name }}'
           case "$branch:$v" in
             beta:*-*) ;;
-            beta:*) echo "::error::beta needs a pre-release version like $v-beta.1, not $v"; exit 1 ;;
+            # beta just started again from a released main: nothing new to publish.
+            beta:*) if [ '${{ steps.version.outputs.new }}' = 'false' ]; then echo "::notice::beta is at the released $v; the next change needs a pre-release version"; else echo "::error::beta needs a pre-release version like $v-beta.1, not $v"; exit 1; fi ;;
             main:*-*) echo "::error::main can't take the pre-release version $v. Set a plain version (e.g. ${v%%-*}) before merging beta into main."; exit 1 ;;
           esac
       - name: Build zip and tar.gz

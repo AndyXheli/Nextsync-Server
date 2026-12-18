@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.20.1-beta.1 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Zooming photos works both ways.** Zoom with the mouse wheel, a click or double-click, pinching
+  or double-tapping on a phone, the new **+** and **−** buttons in the viewer, or the + − 0 keys.
+  Drag to move around a zoomed photo. On phones, swiping moves around the photo while zoomed in
+  instead of jumping to the next one.
+- **Videos start right away.** The viewer plays the original file straight away, like Files and
+  the Photos app. The converted stream is only used when the browser can't play the original
+  (for example HEVC video in some browsers).
+
 ## 1.20.0 - 2026-12-14
 Back up first; Nextcloud can't go back to an older version.
 
