@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.20.1-beta.2 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **A person's picture stays put.** The face you pick for someone is now remembered by the face
+  itself, not by the person, so it survives merging and Recognize regrouping people. When you merge
+  people, the person you merge into keeps their picture; if you hadn't picked one for them, they
+  take the picked face of the person merged in. People you never picked a face for keep the face
+  they were first shown with, instead of switching whenever a bigger face is found. The same
+  pictures show on the web and in the phone apps.
+
 ## 1.20.1-beta.1 - 2026-12-18
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
