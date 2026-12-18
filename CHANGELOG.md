@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.21.0-beta.3 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Recently deleted.** A page with the photos and videos in your Nextcloud trash, newest first,
+  showing where each came from and when it was deleted. Select some (or all) to **Restore** them
+  to their folder and the timeline, or **Delete forever** (asks first; can't be undone). Deleted
+  folders stay in Files → Deleted files.
+
 ## 1.21.0-beta.2 - 2026-12-18
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
@@ -68,8 +76,20 @@ Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 ## 1.20.0 - 2026-12-14
 Back up first; Nextcloud can't go back to an older version.
 
-- **Sharper, bigger app icon.** The icon is now plain shapes that fill their box like Nextcloud's
-  own icons, so it's crisp at any size and the same size as the other apps in the app menu.
+- **Places by country.** Places starts with your countries, then towns and cities showing their
+  country; a country opens its towns and photos. Country names are in your own language, and
+  search finds countries. Towns with the same name in different countries are kept apart.
+- **Favorites.** A heart in the viewer (or F) and in the selection bar, and a Favorites page.
+  These are Nextcloud's own stars, the same as in Files and the phone apps.
+- **Duplicates.** Exact copies of the same photo or video, grouped with the oldest first, so you
+  can delete the extra copies.
+- **Country in the phone feed.** Each photo's place now comes with its country, so the phone apps
+  can group places by country.
+- **Less work for the database.** Finding photos uses Nextcloud's file-type index instead of
+  reading every file; search does too. A user's timeline is only rebuilt when their own files
+  change, not when anyone uploads.
+- **Sharper, bigger app icon.** Plain shapes that fill their box like Nextcloud's own icons, crisp
+  at any size and the same size as the other apps in the app menu.
 
 ## 1.20.0-beta.3 - 2026-12-13
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
