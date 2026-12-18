@@ -1166,6 +1166,39 @@
     border-radius: var(--nsa-radius);
 }
 
+.nsa-map--real {
+    height: 340px;
+}
+
+.nsa-pickmap {
+    position: absolute;
+    inset: 0;
+    cursor: crosshair;
+}
+
+.nsa-pickmap.leaflet-container {
+    cursor: crosshair;
+    font: inherit;
+}
+
+.nsa-pickmap.is-dark.leaflet-container {
+    background: #1b1d21;
+}
+
+.nsa-pickpin {
+    background: none;
+    border: 0;
+}
+
+.nsa-pickpin svg {
+    display: block;
+    overflow: visible;
+    fill: var(--color-primary-element);
+    stroke: #fff;
+    stroke-width: 1.5;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4));
+}
+
 .nsa-map__svg {
     display: block;
     width: 100%;
@@ -1996,7 +2029,8 @@
 
 /* Dark map for a dark Nextcloud theme: the map pictures are darkened in the browser (map servers
    only offer light pictures); photo pins keep their colours. */
-.nsa .nsa-lmap.is-dark .leaflet-tile-pane {
+.nsa .nsa-lmap.is-dark .leaflet-tile-pane,
+.nsa-pickmap.is-dark .leaflet-tile-pane {
     filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88) saturate(0.7);
 }
 

@@ -1500,11 +1500,15 @@
         const first = items.find((i) => i.lat != null) || items[0];
         const lat = el('input', { type: 'number', class: 'nsa-input', step: 'any', min: '-90', max: '90', value: first.lat != null ? first.lat : '', placeholder: '41.8781' });
         const lon = el('input', { type: 'number', class: 'nsa-input', step: 'any', min: '-180', max: '180', value: first.lon != null ? first.lon : '', placeholder: '-87.6298' });
-        const mini = WorldMap({ compact: true, onPick: (la, lo) => {
+        const onPick = (la, lo) => {
             lat.value = la.toFixed(5);
             lon.value = lo.toFixed(5);
             mini.setPin(la, lo);
-        } });
+        };
+        const tiles = cfg.mapTiles || { mode: 'outline' };
+        // The same map as the Map page: streets and place names when the admin chose a map
+        // server, else the built-in outline.
+        const mini = tiles.mode !== 'outline' && tiles.url ? PickMap(tiles, onPick) : WorldMap({ compact: true, onPick });
         if (first.lat != null) {
             mini.setPin(first.lat, first.lon);
             mini.focus(first.lat, first.lon, 8);
@@ -2247,6 +2251,66 @@
             },
         };
     })();
+
+    /**
+     * A small street map (Leaflet with the admin's map server) for picking one place.
+     * Same shape as WorldMap for the place dialog: el, setPin(lat, lon), focus(lat, lon, zoom).
+     */
+    function PickMap(tiles, onPick) {
+        const mapEl = el('div', { class: 'nsa-pickmap' });
+        const box = el('div', { class: 'nsa-map nsa-map--compact nsa-map--real' }, mapEl);
+        let map = null;
+        let L = null;
+        let marker = null;
+        let pin = null;
+        let view = null;
+        const place = () => {
+            if (!map || !pin) {
+                return;
+            }
+            if (marker) {
+                marker.setLatLng(pin);
+            } else {
+                const icon = L.divIcon({ className: 'nsa-pickpin', iconSize: [28, 36], iconAnchor: [14, 34], html: '<svg viewBox="-12 -20 24 22" width="28" height="36"><path d="M0 0c-6-8-10-13-10-18a10 10 0 0 1 20 0c0 5-4 10-10 18z"/></svg>' });
+                marker = L.marker(pin, { icon, draggable: true, keyboard: false }).addTo(map);
+                marker.on('dragend', () => {
+                    const p = marker.getLatLng();
+                    onPick(p.lat, ((p.lng + 540) % 360) - 180);
+                });
+            }
+        };
+        const m = {
+            el: box,
+            setPin(la, lo) {
+                pin = [la, lo];
+                place();
+            },
+            focus(la, lo, zoom) {
+                // WorldMap's zoom 8 is about a region; show streets around it here.
+                view = [[la, lo], zoom >= 8 ? 13 : 4];
+                map && map.setView(view[0], view[1]);
+            },
+        };
+        loadLeaflet().then((lib) => {
+            L = lib;
+            map = L.map(mapEl, { zoomControl: true, worldCopyJump: true, minZoom: 2, maxZoom: 19 });
+            map.zoomControl.setPosition('bottomright');
+            map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+            L.tileLayer(tiles.url, { attribution: tiles.attribution || '', maxZoom: 19, referrerPolicy: 'origin' }).addTo(map);
+            const bg = getComputedStyle(document.body).getPropertyValue('--color-main-background').trim() || getComputedStyle(document.body).backgroundColor;
+            mapEl.classList.toggle('is-dark', isDarkColor(bg));
+            map.setView(view ? view[0] : (pin || [25, 0]), view ? view[1] : (pin ? 13 : 2));
+            map.on('click', (e) => onPick(e.latlng.lat, ((e.latlng.lng + 540) % 360) - 180));
+            place();
+            // The dialog may still be opening: size the map once it has its real size.
+            const ro = new ResizeObserver(() => map.invalidateSize());
+            ro.observe(mapEl);
+        }).catch((e) => {
+            mapEl.replaceChildren(el('p', { class: 'nsa-muted', text: T('The map couldn\'t be loaded. Type the latitude and longitude instead.') }));
+            report(e && e.message ? e.message : String(e), 'place map', e && e.stack);
+        });
+        return m;
+    }
 
     // ------------------------------------------------------------------ world map (offline)
 
