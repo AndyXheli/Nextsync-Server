@@ -7,7 +7,6 @@ namespace OCA\NextSync\Service;
 use OCP\App\IAppManager;
 use OCP\AppFramework\Http;
 use OCP\DB\QueryBuilder\IQueryBuilder;
-use OCP\IConfig;
 use OCP\IDBConnection;
 
 /**
@@ -30,7 +29,6 @@ class PeopleService {
         private IDBConnection $db,
         private IAppManager $appManager,
         private LibraryService $library,
-        private IConfig $config,
     ) {
     }
 
@@ -61,7 +59,10 @@ class PeopleService {
             ->where($qb->expr()->eq('c.user_id', $qb->createNamedParameter($userId)))
             ->andWhere($qb->expr()->eq('d.user_id', $qb->createNamedParameter($userId)));
         $people = [];
-        $chosen = $this->chosenCovers($userId);
+        // Faces kept as covers, by detection id (they follow the face through merges and
+        // Recognize regrouping): the ones the user picked win over the ones shown before.
+        $chosen = array_flip($this->covers($userId, self::CHOSEN));
+        $auto = array_flip($this->covers($userId, self::AUTO));
         $result = $qb->executeQuery();
         while (($r = $result->fetch()) !== false) {
             $fid = (int)$r['file_id'];
@@ -73,10 +74,14 @@ class PeopleService {
                 $people[$id] = ['id' => $id, 'name' => (string)$r['title'], 'files' => [], 'cover' => null, 'coverSize' => 0.0];
             }
             $people[$id]['files'][$fid] = true;
-            // The face the user picked; otherwise the biggest face makes the clearest cover.
+            // The face the user picked (the latest pick if a merge brought several), else the
+            // face this person was shown with before, else the biggest face.
+            $det = (int)$r['det'];
             $size = (float)$r['width'] * (float)$r['height'];
-            if ((int)$r['det'] === ($chosen[$id] ?? -1)) {
-                $size = INF;
+            if (isset($chosen[$det])) {
+                $size = 2e9 + $chosen[$det];
+            } elseif (isset($auto[$det])) {
+                $size = 1e9 + $auto[$det];
             }
             if ($size > $people[$id]['coverSize']) {
                 $people[$id]['coverSize'] = $size;
@@ -85,9 +90,15 @@ class PeopleService {
         }
         $result->closeCursor();
         $out = [];
+        $keep = [];
         foreach ($people as $p) {
             $out[] = ['id' => $p['id'], 'name' => $p['name'], 'count' => count($p['files']), 'cover' => $p['cover']];
+            if ($p['cover'] !== null && $p['coverSize'] < 2e9) {
+                $keep[] = $p['cover']['detectionId'];
+            }
         }
+        // Remember the faces shown, so a newly found bigger face doesn't swap the picture.
+        $this->rememberAuto($userId, $keep);
         usort($out, static fn ($a, $b) => [($a['name'] === '' ? 1 : 0), -$a['count']] <=> [($b['name'] === '' ? 1 : 0), -$b['count']]);
         return $out;
     }
@@ -191,23 +202,82 @@ class PeopleService {
         if (!in_array($detectionId, $ids, true)) {
             throw new FeedException('That face isn\'t one of this person\'s', Http::STATUS_BAD_REQUEST);
         }
-        $chosen = $this->chosenCovers($userId);
-        $chosen[$personId] = $detectionId;
-        $this->saveCovers($userId, $chosen);
+        // One pick per person: drop their earlier picks, add this one as the latest.
+        $this->dropCovers($userId, self::CHOSEN, $ids);
+        $this->insertCovers($userId, self::CHOSEN, [$detectionId]);
     }
 
-    /** [personId => detectionId] chosen by this user. */
-    private function chosenCovers(string $userId): array {
-        $raw = json_decode($this->config->getUserValue($userId, 'nextsync', 'face_covers', '{}'), true);
-        $out = [];
-        foreach (is_array($raw) ? $raw : [] as $k => $v) {
-            $out[(int)$k] = (int)$v;
+    /** Forget these faces as covers of one kind. */
+    private function dropCovers(string $userId, int $kind, array $detectionIds): void {
+        foreach (array_chunk(array_values(array_map('intval', $detectionIds)), 500) as $chunk) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->delete(self::COVERS)
+                ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+                ->andWhere($qb->expr()->eq('kind', $qb->createNamedParameter($kind, IQueryBuilder::PARAM_INT)))
+                ->andWhere($qb->expr()->in('detection_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
+                ->executeStatement();
         }
+    }
+
+    /**
+     * Faces kept as covers (table nextsync_face_covers, one row per face): picked by the user
+     * (KIND_CHOSEN), or shown before and kept so the picture doesn't change (KIND_AUTO).
+     */
+    public const COVERS = 'nextsync_face_covers';
+    public const KIND_CHOSEN = 1;
+    public const KIND_AUTO = 2;
+    private const CHOSEN = self::KIND_CHOSEN;
+    private const AUTO = self::KIND_AUTO;
+
+    /** Detection ids of one kind, oldest first. @return list<int> */
+    private function covers(string $userId, int $kind): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('detection_id')->from(self::COVERS)
+            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+            ->andWhere($qb->expr()->eq('kind', $qb->createNamedParameter($kind, IQueryBuilder::PARAM_INT)))
+            ->orderBy('pos', 'ASC');
+        $out = [];
+        $result = $qb->executeQuery();
+        while (($d = $result->fetchOne()) !== false) {
+            $out[] = (int)$d;
+        }
+        $result->closeCursor();
         return $out;
     }
 
-    private function saveCovers(string $userId, array $chosen): void {
-        $this->config->setUserValue($userId, 'nextsync', 'face_covers', json_encode((object)$chosen));
+    /** Add faces after the existing ones ($after: the highest pos so far; null = look it up). */
+    private function insertCovers(string $userId, int $kind, array $ids, ?int $after = null): void {
+        if ($after === null) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select($qb->func()->max('pos'))->from(self::COVERS)
+                ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+                ->andWhere($qb->expr()->eq('kind', $qb->createNamedParameter($kind, IQueryBuilder::PARAM_INT)));
+            $after = (int)$qb->executeQuery()->fetchOne();
+        }
+        foreach ($ids as $id) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->insert(self::COVERS)->values([
+                'user_id' => $qb->createNamedParameter($userId),
+                'kind' => $qb->createNamedParameter($kind, IQueryBuilder::PARAM_INT),
+                'detection_id' => $qb->createNamedParameter((int)$id, IQueryBuilder::PARAM_INT),
+                'pos' => $qb->createNamedParameter(++$after, IQueryBuilder::PARAM_INT),
+            ])->executeStatement();
+        }
+    }
+
+    private function rememberAuto(string $userId, array $shown): void {
+        $set = array_flip($this->covers($userId, self::AUTO));
+        $new = array_values(array_unique(array_filter(array_map('intval', $shown), static fn ($d) => !isset($set[$d]))));
+        if ($new === []) {
+            return;
+        }
+        $this->insertCovers($userId, self::AUTO, $new);
+    }
+
+    /** All of a user's kept faces (user deleted). */
+    public function forgetUser(string $userId): void {
+        $qb = $this->db->getQueryBuilder();
+        $qb->delete(self::COVERS)->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))->executeStatement();
     }
 
     /**
@@ -234,6 +304,9 @@ class PeopleService {
         $qb = $this->db->getQueryBuilder();
         $qb->select('title')->from(self::CLUSTERS)->where($qb->expr()->eq('id', $qb->createNamedParameter($personId, IQueryBuilder::PARAM_INT)));
         $title = (string)$qb->executeQuery()->fetchOne();
+        // Faces before the merge, to keep the right picture afterwards.
+        $targetFaces = $this->detectionIds($userId, [$personId]);
+        $otherFaces = $this->detectionIds($userId, $others);
         $this->db->beginTransaction();
         try {
             $qb = $this->db->getQueryBuilder();
@@ -259,11 +332,14 @@ class PeopleService {
             $this->db->rollBack();
             throw $e;
         }
-        $chosen = $this->chosenCovers($userId);
-        foreach ($others as $o) {
-            unset($chosen[$o]);
+        // The picture stays the one this person had: their picked face if any (the merged people's
+        // picks are dropped), else a merged person's picked face, else the face they were shown
+        // with (the merged people's shown faces are forgotten).
+        $targetPicked = array_intersect($this->covers($userId, self::CHOSEN), $targetFaces) !== [];
+        if ($targetPicked) {
+            $this->dropCovers($userId, self::CHOSEN, $otherFaces);
         }
-        $this->saveCovers($userId, $chosen);
+        $this->dropCovers($userId, self::AUTO, $otherFaces);
         return $moved;
     }
 
@@ -288,6 +364,21 @@ class PeopleService {
                 ->executeStatement();
         }
         return $n;
+    }
+
+    /** Detection ids of these people's faces. @return list<int> */
+    private function detectionIds(string $userId, array $personIds): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('id')->from(self::DETECTIONS)
+            ->where($qb->expr()->in('cluster_id', $qb->createNamedParameter($personIds, IQueryBuilder::PARAM_INT_ARRAY)))
+            ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
+        $out = [];
+        $result = $qb->executeQuery();
+        while (($id = $result->fetchOne()) !== false) {
+            $out[] = (int)$id;
+        }
+        $result->closeCursor();
+        return $out;
     }
 
     private function ownCluster(string $userId, int $personId): void {

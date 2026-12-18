@@ -133,10 +133,12 @@ known.
 | `taken` | Unix seconds. Photos: EXIF date taken, in the photo's own time zone when it has one, else UTC. Videos: the iPhone's local creation date, else the recorded creation time. |
 | `lat`, `lon` | Photos: EXIF GPS. Videos: iPhone location, Android `©xyz` or 3GPP `loci`. `0,0` counts as none. |
 | `place` | Nearest town within 50 km, from the built-in GeoNames list. |
+| `country` | 1.20.0+: two-letter country code of that town, or `null`. |
 | `width`, `height` | Pixels as shown: rotated photos and portrait videos are reported portrait. |
 | `livePhotoPeer` | `fileId` of the Live Photo partner: a photo and a video with the same name in the same folder (`IMG_1234.HEIC` + `IMG_1234.MOV`). Set on both. |
 | `blurhash` | Nextcloud's own blurred placeholder (files metadata `blurhash`, the same as WebDAV `nc:metadata-blurhash`). `null` for videos and images without one. |
 | `archived` | 1.19.0+: `true` when the user archived it in the web app (kept out of the timeline). |
+| `favorite` | 1.21.0+: `true` when the user starred it in Nextcloud (web app heart, Files, phone). Adding or removing a star sends the item through as a change. |
 
 **Corrections win.** From 1.19.0, when the user changed a photo's date or place in the web app,
 `taken`, `lat`, `lon` and `place` are the corrected values (the file itself isn't changed).
@@ -198,6 +200,7 @@ Nextcloud time zone. A memory with `total` 0 isn't shown. There's no separate en
 | `POST photos/edit` | Change date and/or place, see below. Returns `{changed}`. |
 | `POST photos/archive` `{fileIds, archived}` | Archive (`true`) or bring back (`false`). Returns `{changed}`. |
 | `POST photos/favorite` `{fileIds, favorite}` | Star (`true`) or unstar (`false`) your own files. These are Nextcloud's favorites, the same as in Files and the phone apps' hearts. Returns `{changed, favorites: [ids still starred]}`. |
+| `POST client-error` `{message, where, stack, view, version}` | The web app reports its own script errors; logged as a warning in Nextcloud's log. At most 20 per user per hour. |
 | `GET duplicates` | `{groups: [{ids, size}], extra, bytes}`: your photos and videos that are exact copies of each other (same SHA-1). Each group's `ids` are oldest file first; groups with the most space to free come first. `extra` is the copies beyond the first, `bytes` the space they take. Only files the server has fingerprinted are compared. |
 | `GET map` | `{points: [[fileId, lat, lon], …]}` for every timeline photo with a place. |
 | `GET map/clusters?bounds=&zoom=` | Pins for a map: `bounds` is `minLat,maxLat,minLon,maxLon` (longitudes may go past ±180), `zoom` 0-22. The area is cut into squares of 180 / 2^zoom degrees: `{clusters: [{center: [lat, lon], count, preview: {fileId, etag}}]}`, `preview` being the newest photo in the square. |
@@ -206,7 +209,7 @@ Nextcloud time zone. A memory with `total` 0 isn't shown. There's no separate en
 | `GET people` | `{available, people: [{id, name, count, cover: {fileId, x, y, w, h}}]}`. `available` is `false` without Recognize. The cover is the largest face, as fractions (0-1) of the photo. |
 | `PUT people/{id}` `{name}` | Name a person (updates Recognize's name, so it's the same everywhere). 409 if another person already has that name. |
 | `GET people/{id}/faces` | `{faces: [{detectionId, fileId, x, y, w, h}]}`: every face of this person in your photos, biggest first. |
-| `PUT people/{id}/cover` `{detectionId}` | Show this face for the person (kept per user by NextSync). |
+| `PUT people/{id}/cover` `{detectionId}` | Show this face for the person (kept per user by NextSync, by face, so it survives merges and Recognize regrouping). Without a pick, a person keeps the face they were first shown with. |
 | `POST people/{id}/merge` `{people: [ids]}` | Move those people's faces into this person and delete them (in Recognize). Returns `{moved}`. |
 | `POST people/{id}/remove` `{fileIds}` | "Not this person": unassign this person's faces in those photos. Returns `{removed}`. |
 | `GET tags` | `{tags: [{id, name, count, cover}]}`: visible tags on your photos (Recognize's object tags and any others). |

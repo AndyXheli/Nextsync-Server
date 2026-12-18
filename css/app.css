@@ -208,6 +208,8 @@
     flex: 1 1 auto;
     position: relative;
     overflow-y: auto;
+    /* The grid keeps its own place on relayouts; the browser's scroll anchoring fights it. */
+    overflow-anchor: none;
     overflow-x: hidden;
     padding: 0 calc(var(--nsa-pad) + 28px) 48px var(--nsa-pad);
     outline: none;
@@ -918,16 +920,27 @@
     cursor: default;
 }
 
-.nsa-viewer__frame.is-zoomed {
-    overflow: auto;
-    display: block;
+.nsa-viewer__frame {
+    overflow: hidden;
+}
+
+.nsa-viewer__img:not(.is-low) {
+    transform-origin: center center;
+    will-change: transform;
+    user-select: none;
+    -webkit-user-drag: none;
 }
 
 .nsa-viewer__frame.is-zoomed .nsa-viewer__img {
-    position: static;
-    max-width: none;
-    max-height: none;
-    cursor: zoom-out;
+    cursor: grab;
+}
+
+.nsa-viewer__frame.is-zoomed .nsa-viewer__img:active {
+    cursor: grabbing;
+}
+
+.nsa-viewer__frame.is-zoomed .nsa-live-btn {
+    display: none;
 }
 
 .nsa-viewer__video {
@@ -2605,4 +2618,30 @@
 .nsa-dup__item small {
     color: var(--color-text-maxcontrast);
     font-size: 12px;
+}
+
+.nsa-btn[hidden] {
+    display: none !important;
+}
+
+/* ---------------------------------------------------------------- recently deleted */
+
+.nsa-trash {
+    margin-top: 4px;
+}
+
+.nsa-trash__video {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    display: flex;
+    padding: 4px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+}
+
+.nsa-note {
+    margin: 0 0 14px;
+    color: var(--color-text-maxcontrast);
 }

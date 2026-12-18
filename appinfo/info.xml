@@ -21,6 +21,7 @@ NextSync photo backup apps for iOS and Android.
   years.
 * **Favorites.** Heart any photo; the same as Nextcloud's stars in Files and the phone apps.
 * **Duplicates.** Exact copies of the same photo or video, grouped so you can keep one.
+* **Recently deleted.** Bring photos and videos back from the Nextcloud trash.
 * **Map.** A full-page street map with your photos grouped into pins, in light or dark to match
   Nextcloud; one click lists the photos in the area you're looking at. Map pictures come from OpenStreetMap, your own map server, or a built-in
   outline map (nothing loaded from elsewhere); photos and their locations never leave the server.
@@ -66,7 +67,7 @@ NextSync photo backup apps for iOS and Android.
 
 Place names: [GeoNames](https://www.geonames.org), CC BY 4.0.
     ]]></description>
-    <version>1.20.0</version>
+    <version>1.21.0</version>
     <licence>AGPL-3.0-or-later</licence>
     <author mail="andyxheli@gmail.com" homepage="https://github.com/AndyXheli">Andy Xheli</author>
     <namespace>NextSync</namespace>
@@ -94,6 +95,7 @@ Place names: [GeoNames](https://www.geonames.org), CC BY 4.0.
         <command>OCA\NextSync\Command\DeltaCommand</command>
         <command>OCA\NextSync\Command\FullCommand</command>
         <command>OCA\NextSync\Command\StatusCommand</command>
+        <command>OCA\NextSync\Command\LibraryCommand</command>
     </commands>
     <navigations>
         <navigation>

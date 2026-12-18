@@ -22,6 +22,7 @@ downloading or listing everything.
 - **Memories:** **On this day** a year ago and this month in past years, above the timeline.
 - **Favorites:** a heart on any photo; the same as Nextcloud's stars in Files and the phone apps.
 - **Duplicates:** exact copies of the same photo or video, so you can keep one.
+- **Recently deleted:** restore photos and videos from the Nextcloud trash.
 - **Albums:** the same albums as Nextcloud's Photos app; share with people, groups or a link.
 - **Places** by country and town, and **search**, with filters.
 - **Map:** a full-page map of where photos were taken, with the photos in view a click away.
@@ -110,6 +111,8 @@ Everyone gets **NextSync** in Nextcloud's top bar:
   Nextcloud's stars, so they match Files and the phone apps.
 - **Duplicates:** exact copies of the same photo or video, grouped, oldest copy first.
   **Select extra copies**, then delete them to the Nextcloud trash.
+- **Recently deleted:** photos and videos in your Nextcloud trash. **Restore** puts them back;
+  **Delete forever** removes them for good.
 - **Search** (top of the side bar): file and folder names, places and countries, people, things
   and albums.
 - **Select** photos (the circle on each one; shift-click for a range, or the circle next to a day)
@@ -136,7 +139,8 @@ them too.
 ## First run
 
 The background job catches up an existing library a little at a time (about 2 minutes of work
-every 5 minutes). To do it all now:
+every 5 minutes). New uploads wait in NextSync's own queue and are fingerprinted in batches, up to
+a minute each cron run. To do it all now:
 
 ```bash
 sudo -u www-data php occ nextsync:delta
@@ -157,6 +161,7 @@ sudo -u www-data php occ files:scan --all --generate-metadata
 
 | Command | What it does |
 |---|---|
+| `occ nextsync:library [user…]` | Rebuilds the library table now, for every user or the ones named. It keeps itself up to date and is built automatically when needed; use this if something ever looks wrong. |
 | `occ nextsync:delta` | Fingerprints new and changed files, and cleans up deleted ones. The same work as the background job, all at once. |
 | `occ nextsync:full` | Reads every photo and video again and corrects any wrong fingerprint. Continues the admin page's **Check everything** if one is running. |
 | `occ nextsync:status` | How many files are done, waiting and unreadable. |
@@ -229,6 +234,12 @@ Nextcloud keeps a copy of each app's tab icon. Make it rebuild them, then reload
 CB=$(sudo -u www-data php occ config:app:get theming cachebuster)
 sudo -u www-data php occ config:app:set theming cachebuster --value=$((CB+1))
 ```
+
+**Where to look when something goes wrong.**
+NextSync writes warnings and errors to Nextcloud's log, under the app `nextsync`: Administration
+settings → Logging, or `occ log:tail` / `data/nextcloud.log`. That includes errors in the web app
+itself (reported by the browser), thumbnails that couldn't be made, and files whose date or
+location couldn't be read.
 
 **Nothing happens in the background.**
 Check that background jobs use **Cron** and that the system cron runs `cron.php` every 5 minutes.

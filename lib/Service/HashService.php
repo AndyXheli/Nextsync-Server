@@ -507,6 +507,7 @@ class HashService {
                 fclose($stream);
                 return $r;
             } catch (\Throwable $e) {
+                $this->logger->warning('NextSync: could not read the date/location of video ' . $node->getId() . ' (' . $node->getName() . '): ' . $e->getMessage(), ['exception' => $e]);
                 return null;
             }
         }
@@ -542,6 +543,7 @@ class HashService {
             fclose($stream);
             return $result;
         } catch (\Throwable $e) {
+            $this->logger->warning('NextSync: could not read the date/location of photo ' . $node->getId() . ' (' . $node->getName() . '): ' . $e->getMessage(), ['exception' => $e]);
             return null;
         }
     }
@@ -651,6 +653,7 @@ class HashService {
             try {
                 $this->changes->logDelete($previous['user_id'], $fileId, null);
             } catch (\Throwable $e) {
+                $this->logger->warning('NextSync: could not tell ' . $previous['user_id'] . '\'s phones that file ' . $fileId . ' moved away: ' . $e->getMessage(), ['exception' => $e]);
             }
         }
         $newSha1 = $sha1 !== '' && ($moved || $previous === null || $previous['sha1'] !== $sha1);
@@ -803,6 +806,7 @@ class HashService {
             try {
                 $this->changes->logDelete($owner, $id, null);
             } catch (\Throwable $e) {
+                $this->logger->warning('NextSync: could not record removed file ' . $id . ' for ' . $owner . ': ' . $e->getMessage(), ['exception' => $e]);
             }
         }
         foreach (array_chunk($ids, 500) as $chunk) {

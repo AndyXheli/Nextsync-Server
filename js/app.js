@@ -8,6 +8,48 @@
         return;
     }
     const cfg = JSON.parse(root.dataset.config || '{}');
+
+    // Script errors go to Nextcloud's log (signed-in users only; the server keeps at most 20 an
+    // hour per user), so problems in the browser show up next to the server's.
+    let report = () => {};
+    if (cfg.mode === 'user') {
+        let sent = 0;
+        report = (message, where, stack) => {
+            // Harmless browser notices, and errors from other sites' scripts the browser hides.
+            if (sent >= 5 || /ResizeObserver loop|^Script error\.?$/.test(String(message))) {
+                return;
+            }
+            sent++;
+            try {
+                fetch(window.OC.linkToOCS('apps/nextsync/api/v1', 2) + 'client-error', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'OCS-APIRequest': 'true', 'Content-Type': 'application/json', requesttoken: (window.OC && window.OC.requestToken) || '' },
+                    body: JSON.stringify({ message: String(message || ''), where: String(where || ''), stack: String(stack || ''), view: location.hash, version: cfg.version || '' }),
+                }).catch(() => {});
+            } catch (e) {
+                // nothing to do
+            }
+        };
+        window.addEventListener('error', (e) => {
+            // Only our own script (not other apps' or the browser's).
+            if (e.filename && !e.filename.includes('/nextsync/')) {
+                return;
+            }
+            report(e.message, (e.filename || '') + ':' + (e.lineno || 0) + ':' + (e.colno || 0), e.error && e.error.stack);
+        });
+        window.addEventListener('unhandledrejection', (e) => {
+            const r = e.reason;
+            if (r && r.name === 'AbortError') {
+                return;
+            }
+            const stack = r && r.stack ? String(r.stack) : '';
+            if (stack && !stack.includes('/nextsync/')) {
+                return;
+            }
+            report(r && r.message ? r.message : String(r), 'promise', stack);
+        });
+    }
     const PUBLIC = cfg.mode === 'public';
     const TZ = PUBLIC ? (Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC') : (cfg.tz || 'UTC');
     const PAGE = 200;
@@ -62,6 +104,7 @@
         archive: 'M3 4h18v5h-1v11H4V9H3zm2 2v1h14V6zm1 3v9h12V9zm3 2h6v2H9z',
         video: 'M4 5h11a2 2 0 0 1 2 2v2.5l4-3v11l-4-3V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm0 2v10h11V7z',
         play: 'M8 5v14l11-7z',
+        restore: 'M13 3a9 9 0 0 0-9 9H1l3.9 3.9.1.1L9 12H6a7 7 0 1 1 2.05 4.95l-1.42 1.42A9 9 0 1 0 13 3zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8z',
         live: 'M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm0-6a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16z',
         close: 'M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z',
         left: 'M15.4 5.4 14 4l-8 8 8 8 1.4-1.4L8.8 12z',
@@ -160,6 +203,10 @@
     }
     function fail(e) {
         console.error(e);
+        // A bug in the web app (not a server answer like "not found"): log it on the server too.
+        if (e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError || e instanceof SyntaxError) {
+            report(e.message, 'caught', e.stack);
+        }
         toast(e && e.message ? e.message : String(e), true);
     }
     function bytes(n) {
@@ -439,6 +486,7 @@
         ['videos', T('Videos'), 'video', '#/videos'],
         ['archive', T('Archive'), 'archive', '#/archive'],
         ['duplicates', T('Duplicates'), 'copy', '#/duplicates'],
+        ['deleted', T('Recently deleted'), 'trash', '#/deleted'],
     ];
     const navSearch = PUBLIC ? null : searchBox();
     const navList = el('ul', { class: 'nsa-nav__list' });
@@ -552,11 +600,16 @@
         const BOTTOM = 18;
 
         let lastWidth = -1;
-        function layout(force) {
+        function layout(force, keep) {
             const width = canvas.clientWidth || main.clientWidth - 48;
             if (!force && width === lastWidth) {
                 return;
             }
+            // Keep the photo at the top of the screen in place when the width changes (side bar
+            // shrunk or shown, window resized): the columns change, so the same scroll position
+            // would show different photos.
+            // (After a reload the sections are new: load() worked out the place beforehand.)
+            const anchor = keep !== undefined ? keep : (lastWidth > 0 ? topAnchor() : null);
             lastWidth = width;
             const min = width < 600 ? 96 : 168;
             g.gap = width < 600 ? 2 : 4;
@@ -570,12 +623,40 @@
                 top += s.height;
             }
             canvas.style.height = top + 'px';
+            if (anchor && g.sections[anchor.si]) {
+                const sec = g.sections[anchor.si];
+                const step = g.tile + g.gap;
+                const head = (sec.monthStart ? MONTH : 0) + HEAD;
+                const y = anchor.item < 0 ? sec.top + anchor.px : sec.top + head + Math.floor(anchor.item / g.cols) * step + anchor.frac * step;
+                main.scrollTop = wrap.offsetTop + y;
+            }
             for (const [i, node] of g.rendered) {
                 node.remove();
                 g.rendered.delete(i);
             }
             drawScrubber();
             update();
+        }
+
+        /** Which photo is at the top of the screen: section, item, how far into its row. */
+        function topAnchor() {
+            const viewTop = main.scrollTop - wrap.offsetTop;
+            if (viewTop <= 0 || !g.sections.length) {
+                return null;
+            }
+            let si = 0;
+            while (si + 1 < g.sections.length && g.sections[si + 1].top <= viewTop) {
+                si++;
+            }
+            const sec = g.sections[si];
+            const head = (sec.monthStart ? MONTH : 0) + HEAD;
+            const local = viewTop - sec.top - head;
+            if (local < 0) {
+                return { si, day: sec.day, item: -1, px: viewTop - sec.top };
+            }
+            const step = g.tile + g.gap;
+            const row = Math.floor(local / step);
+            return { si, day: sec.day, item: Math.min(sec.count - 1, row * g.cols), frac: Math.min(1, (local - row * step) / step) };
         }
 
         function visibleRange() {
@@ -897,7 +978,10 @@
         });
 
         let emptyNode = null;
-        g.load = async function () {
+        g.load = async function (place) {
+            // Reloading (after a delete, archive, edit…): stay on the same day and photo. Taken
+            // before anything changes on screen.
+            const keep = place !== undefined ? place : (lastWidth > 0 && g.sections.length ? topAnchor() : null);
             const d = await source.days();
             g.total = d.total;
             g.sections = [];
@@ -925,9 +1009,24 @@
                 return;
             }
             ro.observe(canvas);
-            layout(true);
+            if (keep) {
+                // Days are newest first: the same day, or the next older one if it's gone now.
+                let si = g.sections.findIndex((x) => x.day <= keep.day);
+                if (si < 0) {
+                    si = g.sections.length - 1;
+                }
+                keep.si = si;
+                if (g.sections[si].day !== keep.day) {
+                    keep.item = 0;
+                    keep.frac = 0;
+                } else if (keep.item >= 0) {
+                    keep.item = Math.min(keep.item, g.sections[si].count - 1);
+                }
+            }
+            layout(true, keep);
         };
         g.reload = async function (keepSelection) {
+            const place = lastWidth > 0 && g.sections.length ? topAnchor() : null;
             if (!keepSelection) {
                 g.selected.clear();
                 g.onSelection && g.onSelection();
@@ -936,7 +1035,7 @@
                 node.remove();
                 g.rendered.delete(i);
             }
-            await g.load();
+            await g.load(place);
         };
         g.itemAt = itemAt;
         g.ensure = ensure;
@@ -1628,6 +1727,20 @@
         let prevFocus = null;
         let touchX = null;
         let favBtn = null;
+        let zoom = null;
+        let zoomed = false;
+        let zoomInBtn = null;
+        let zoomOutBtn = null;
+
+        function drawZoom() {
+            const photo = !!zoom;
+            zoomInBtn.hidden = !photo;
+            zoomOutBtn.hidden = !photo;
+            if (photo) {
+                zoomInBtn.disabled = zoom.scale >= 7.99;
+                zoomOutBtn.disabled = zoom.scale <= 1.01;
+            }
+        }
 
         function drawFavorite() {
             const own = !!(item && item.path !== null && item.path !== undefined);
@@ -1667,6 +1780,8 @@
                 button(T('Close'), 'close', close, { iconOnly: true, cls: 'nsa-viewer__btn' }),
                 counter,
                 el('div', { class: 'nsa-viewer__tools' },
+                    zoomOutBtn = button(T('Zoom out'), 'minus', () => zoom && zoom.out(), { iconOnly: true, cls: 'nsa-viewer__btn' }),
+                    zoomInBtn = button(T('Zoom in'), 'plus', () => zoom && zoom.in(), { iconOnly: true, cls: 'nsa-viewer__btn' }),
                     favBtn = button(T('Favorite'), 'heart', toggleFavorite, { iconOnly: true, cls: 'nsa-viewer__btn nsa-viewer__fav' }),
                     button(T('Details'), 'info', () => {
                         infoOpen = !infoOpen;
@@ -1681,10 +1796,11 @@
             box = el('div', { class: 'nsa-viewer', role: 'dialog', 'aria-modal': 'true', 'aria-label': T('Photo viewer'), tabindex: '-1' },
                 top, stage, prev, next, info);
             box.addEventListener('touchstart', (e) => {
-                touchX = e.touches.length === 1 ? e.touches[0].clientX : null;
+                touchX = e.touches.length === 1 && !zoomed ? e.touches[0].clientX : null;
             }, { passive: true });
             box.addEventListener('touchend', (e) => {
-                if (touchX === null) {
+                if (touchX === null || zoomed || e.touches.length > 0) {
+                    touchX = null;
                     return;
                 }
                 const dx = e.changedTouches[0].clientX - touchX;
@@ -1704,6 +1820,12 @@
                 go(-1);
             } else if (e.key === 'ArrowRight') {
                 go(1);
+            } else if ((e.key === '+' || e.key === '=') && zoom) {
+                zoom.in();
+            } else if (e.key === '-' && zoom) {
+                zoom.out();
+            } else if (e.key === '0' && zoom) {
+                zoom.reset();
             } else if (e.key === 'f' && favBtn && !favBtn.hidden) {
                 toggleFavorite();
             } else if (e.key === 'i') {
@@ -1760,6 +1882,9 @@
         async function show(off) {
             offset = off;
             stopMedia();
+            zoom = null;
+            zoomed = false;
+            drawZoom();
             stage.replaceChildren(el('div', { class: 'nsa-spinner', 'aria-label': T('Loading') }));
             item = await grid.ensure(off);
             if (offset !== off || !item) {
@@ -1788,26 +1913,166 @@
                 renderInfo();
             }
         }
+        /**
+         * Zoom and pan for one photo: mouse wheel, click or double-click, pinch and double-tap,
+         * drag to move, and the zoom buttons / + - 0 keys. Scale 1 is the whole photo.
+         */
+        function photoZoom(frame, img, onFirstZoom) {
+            const MAX = 8;
+            const z = { s: 1, x: 0, y: 0 };
+            const pts = new Map();
+            let pinch = null;
+            let drag = null;
+            let moved = false;
+            let lastTap = { t: 0, x: 0, y: 0 };
+            frame.style.touchAction = 'none';
+            const center = (cx, cy) => {
+                const r = frame.getBoundingClientRect();
+                return [cx - r.left - r.width / 2, cy - r.top - r.height / 2];
+            };
+            function clamp() {
+                const fw = frame.clientWidth;
+                const fh = frame.clientHeight;
+                const mx = Math.max(0, (img.offsetWidth * z.s - fw) / 2);
+                const my = Math.max(0, (img.offsetHeight * z.s - fh) / 2);
+                z.x = Math.min(mx, Math.max(-mx, z.x));
+                z.y = Math.min(my, Math.max(-my, z.y));
+            }
+            function apply(animate) {
+                clamp();
+                img.style.transition = animate ? 'transform 0.18s ease-out' : 'none';
+                img.style.transform = `translate(${z.x}px, ${z.y}px) scale(${z.s})`;
+                const on = z.s > 1.01;
+                frame.classList.toggle('is-zoomed', on);
+                zoomed = on;
+                drawZoom();
+                if (on) {
+                    onFirstZoom();
+                }
+            }
+            function to(s, px = 0, py = 0, animate = true) {
+                s = Math.min(MAX, Math.max(1, s));
+                const k = s / z.s;
+                z.x = px - (px - z.x) * k;
+                z.y = py - (py - z.y) * k;
+                z.s = s;
+                if (s <= 1.01) {
+                    z.s = 1;
+                    z.x = 0;
+                    z.y = 0;
+                }
+                apply(animate);
+            }
+            const toggleAt = (cx, cy) => {
+                const [px, py] = center(cx, cy);
+                to(z.s > 1.01 ? 1 : 2.5, px, py);
+            };
+            frame.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                const [px, py] = center(e.clientX, e.clientY);
+                to(z.s * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025)), px, py, false);
+            }, { passive: false });
+            frame.addEventListener('pointerdown', (e) => {
+                if (e.target.closest('button, video')) {
+                    return;
+                }
+                frame.setPointerCapture(e.pointerId);
+                pts.set(e.pointerId, [e.clientX, e.clientY]);
+                moved = false;
+                if (pts.size === 2) {
+                    const [a, b] = [...pts.values()];
+                    pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: z.s };
+                    drag = null;
+                } else if (pts.size === 1) {
+                    drag = { x: e.clientX, y: e.clientY, zx: z.x, zy: z.y };
+                }
+            });
+            frame.addEventListener('pointermove', (e) => {
+                if (!pts.has(e.pointerId)) {
+                    return;
+                }
+                pts.set(e.pointerId, [e.clientX, e.clientY]);
+                if (pinch && pts.size >= 2) {
+                    const [a, b] = [...pts.values()];
+                    const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+                    const [px, py] = center((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+                    to(pinch.s * d / pinch.d, px, py, false);
+                    moved = true;
+                } else if (drag && z.s > 1.01) {
+                    const dx = e.clientX - drag.x;
+                    const dy = e.clientY - drag.y;
+                    if (Math.abs(dx) + Math.abs(dy) > 4) {
+                        moved = true;
+                    }
+                    z.x = drag.zx + dx;
+                    z.y = drag.zy + dy;
+                    apply(false);
+                } else if (drag && Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 10) {
+                    moved = true;
+                }
+            });
+            const up = (e) => {
+                if (!pts.has(e.pointerId)) {
+                    return;
+                }
+                pts.delete(e.pointerId);
+                if (pts.size < 2) {
+                    pinch = null;
+                }
+                if (pts.size === 1) {
+                    // One finger left after a pinch: carry on moving from here.
+                    const [p] = [...pts.values()];
+                    drag = { x: p[0], y: p[1], zx: z.x, zy: z.y };
+                    return;
+                }
+                drag = null;
+                if (moved || e.type === 'pointercancel') {
+                    return;
+                }
+                if (e.pointerType === 'mouse') {
+                    toggleAt(e.clientX, e.clientY);
+                    return;
+                }
+                // Touch: double-tap zooms in or back out.
+                const now = Date.now();
+                if (now - lastTap.t < 320 && Math.abs(e.clientX - lastTap.x) < 30 && Math.abs(e.clientY - lastTap.y) < 30) {
+                    lastTap.t = 0;
+                    toggleAt(e.clientX, e.clientY);
+                } else {
+                    lastTap = { t: now, x: e.clientX, y: e.clientY };
+                }
+            };
+            frame.addEventListener('pointerup', up);
+            frame.addEventListener('pointercancel', up);
+            window.addEventListener('resize', () => apply(false));
+            apply(false);
+            return {
+                in: () => to(z.s * 1.6),
+                out: () => to(z.s / 1.6),
+                reset: () => to(1),
+                get scale() {
+                    return z.s;
+                },
+            };
+        }
+
         function showPhoto(it) {
             const low = el('img', { class: 'nsa-viewer__img is-low', src: previewUrl(it, 256, false), alt: '' });
-            const full = el('img', { class: 'nsa-viewer__img', alt: it.name, src: previewUrl(it, 2048, false) });
+            const full = el('img', { class: 'nsa-viewer__img', alt: it.name, src: previewUrl(it, 2048, false), draggable: 'false' });
             const blur = blurhashUrl(it.blurhash);
             const frame = el('div', { class: 'nsa-viewer__frame', style: blur ? { backgroundImage: `url(${blur})` } : {} }, low, full);
             full.addEventListener('load', () => low.remove());
             full.addEventListener('error', () => {
                 frame.replaceChildren(el('div', { class: 'nsa-viewer__msg' }, icon('photos', 48), el('p', { text: T('This photo can\'t be shown here.') }), button(T('Download'), 'download', () => downloadMany([it]))));
             });
-            // Click to see it at full size.
-            let zoomed = false;
-            full.addEventListener('click', () => {
-                zoomed = !zoomed;
-                frame.classList.toggle('is-zoomed', zoomed);
-                if (zoomed && !full.dataset.big) {
+            zoom = photoZoom(frame, full, () => {
+                if (!full.dataset.big) {
                     full.dataset.big = '1';
                     full.src = previewUrl(it, 4096, false);
                 }
             });
             stage.replaceChildren(frame);
+            drawZoom();
             if (it.livePhotoPeer) {
                 const live = el('video', { class: 'nsa-viewer__live', muted: true, playsinline: true, preload: 'none' });
                 live.muted = true;
@@ -1837,7 +2102,26 @@
                 v.src = fileUrl(it, null, false);
                 v.play().catch(() => {});
             };
-            if (!PUBLIC && isOwn(it) && cfg.transcode) {
+            // Play the original straight away, like Files and Photos do. The converted stream is only
+            // for videos this browser can't play (e.g. HEVC in Chrome or Firefox), when it fails.
+            // (canPlayType says "" for .mov even when the browser plays it, so just try.)
+            const canStream = !PUBLIC && isOwn(it) && cfg.transcode;
+            v.src = fileUrl(it, null, false);
+            if (canStream) {
+                const fallback = () => {
+                    v.removeEventListener('error', fallback);
+                    stream();
+                };
+                v.addEventListener('error', fallback);
+                // Sound but no picture: the codec isn't supported here.
+                v.addEventListener('loadedmetadata', () => {
+                    if (v.videoWidth === 0 && v.videoHeight === 0) {
+                        fallback();
+                    }
+                }, { once: true });
+            }
+            v.play().catch(() => {});
+            function stream() {
                 const src = url(`/apps/nextsync/video/${it.fileId}/index.m3u8`);
                 if (v.canPlayType('application/vnd.apple.mpegurl')) {
                     v.src = src;
@@ -1858,8 +2142,6 @@
                         v.play().catch(() => {});
                     }).catch(original);
                 }
-            } else {
-                original();
             }
         }
         let hlsPromise = null;
@@ -2257,6 +2539,145 @@
     async function timelineView(view, title, emptyIcon, emptyTitle, emptyText) {
         const top = view === 'timeline' ? memoriesRow() : null;
         await gridView(view, title, null, { emptyIcon, emptyTitle, emptyText, top });
+    }
+
+    // ------------------------------------------------------------------ recently deleted
+
+    /** Photos and videos in the user's Nextcloud trash (Files → Deleted files), newest first. */
+    async function trashItems() {
+        const body = '<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns"><d:prop>'
+            + '<nc:trashbin-filename/><nc:trashbin-original-location/><nc:trashbin-deletion-time/><d:getcontenttype/><oc:fileid/><d:getcontentlength/><d:resourcetype/>'
+            + '</d:prop></d:propfind>';
+        const r = await dav('PROPFIND', `/trashbin/${enc(cfg.user)}/trash`, { Depth: '1', 'Content-Type': 'application/xml' }, body);
+        if (!r.ok) {
+            throw new Error(T('Could not read the deleted files ({status})', { status: r.status }));
+        }
+        const doc = new DOMParser().parseFromString(await r.text(), 'application/xml');
+        const D = 'DAV:';
+        const NC = 'http://nextcloud.org/ns';
+        const OCNS = 'http://owncloud.org/ns';
+        const val = (n, ns, tag) => {
+            const e = n.getElementsByTagNameNS(ns, tag)[0];
+            return e ? e.textContent : '';
+        };
+        const media = [];
+        let folders = 0;
+        for (const n of doc.getElementsByTagNameNS(D, 'response')) {
+            const href = val(n, D, 'href');
+            if (/\/trash\/?$/.test(href)) {
+                continue;
+            }
+            const type = val(n, D, 'getcontenttype');
+            if (n.getElementsByTagNameNS(D, 'collection').length) {
+                folders++;
+                continue;
+            }
+            if (!/^(image|video)\//.test(type) || type === 'image/svg+xml') {
+                continue;
+            }
+            media.push({
+                href,
+                fileId: Number(val(n, OCNS, 'fileid')),
+                name: val(n, NC, 'trashbin-filename'),
+                from: val(n, NC, 'trashbin-original-location'),
+                deleted: Number(val(n, NC, 'trashbin-deletion-time')) || 0,
+                size: Number(val(n, D, 'getcontentlength')) || 0,
+                video: type.startsWith('video/'),
+            });
+        }
+        media.sort((a, b) => b.deleted - a.deleted || b.fileId - a.fileId);
+        return { media, folders };
+    }
+
+    async function deletedView() {
+        const data = await trashItems();
+        main.append(header(T('Recently deleted'), data.media.length ? N('%n item', '%n items', data.media.length) : null));
+        const note = data.folders
+            ? el('p', { class: 'nsa-note', text: N('Deleted folders aren\'t listed here (%n folder). Find them in Files → Deleted files.', 'Deleted folders aren\'t listed here (%n folders). Find them in Files → Deleted files.', data.folders) })
+            : null;
+        if (!data.media.length) {
+            main.append(emptyState('trash', T('Nothing deleted'), T('Photos and videos you delete stay here until Nextcloud empties its trash, so you can bring them back.')), note || '');
+            return;
+        }
+        const picked = new Map();
+        const count = el('strong', { class: 'nsa-selbar__count' });
+        const restoreBtn = button(T('Restore'), 'restore', () => restore(Array.from(picked.values())));
+        const deleteBtn = button(T('Delete forever'), 'trash', () => forever(Array.from(picked.values())), { danger: true });
+        const allBtn = button(T('Select all'), 'check', () => {
+            const on = picked.size < data.media.length;
+            list.querySelectorAll('.nsa-dup__item').forEach((n) => setPick(n, on));
+        });
+        const bar = el('div', { class: 'nsa-dupbar' },
+            el('p', { class: 'nsa-dupbar__hint', text: T('Restore puts photos back in their folder and on the timeline. Nextcloud empties the trash on its own after a while.') }),
+            el('div', { class: 'nsa-dupbar__actions' }, count, allBtn, restoreBtn, deleteBtn));
+        const list = el('div', { class: 'nsa-dup__items nsa-trash' });
+        main.append(bar, note || '', list);
+        const byHref = new Map(data.media.map((m) => [m.href, m]));
+        function draw() {
+            count.textContent = picked.size ? N('%n selected', '%n selected', picked.size) : '';
+            restoreBtn.disabled = deleteBtn.disabled = picked.size === 0;
+            allBtn.querySelector('span:last-child').textContent = picked.size === data.media.length ? T('Clear') : T('Select all');
+        }
+        function setPick(node, on) {
+            const m = byHref.get(node.dataset.href);
+            node.classList.toggle('is-picked', on);
+            node.querySelector('input').checked = on;
+            if (on) {
+                picked.set(m.href, m);
+            } else {
+                picked.delete(m.href);
+            }
+            draw();
+        }
+        const folderOf = (p) => {
+            const i = p.lastIndexOf('/');
+            return i > 0 ? p.slice(0, i) : T('Home');
+        };
+        for (const m of data.media) {
+            const box = el('input', { type: 'checkbox', 'aria-label': T('Select {name}', { name: m.name }) });
+            const thumb = el('img', { src: url('/apps/files_trashbin/preview') + '?fileId=' + m.fileId + '&x=256&y=256&a=1', alt: '', loading: 'lazy' });
+            const node = el('label', { class: 'nsa-dup__item', 'data-href': m.href, title: m.from },
+                el('div', { class: 'nsa-dup__thumb' }, thumb, box, m.video ? el('span', { class: 'nsa-trash__video' }, icon('play', 14)) : null),
+                el('span', { class: 'nsa-dup__folder', text: m.name }),
+                el('small', { text: T('From {folder}', { folder: folderOf(m.from) }) + ' · ' + T('Deleted {when}', { when: rangeText(m.deleted, m.deleted) }) }));
+            box.addEventListener('change', () => setPick(node, box.checked));
+            list.append(node);
+        }
+        draw();
+
+        async function restore(items) {
+            let ok = 0;
+            for (const m of items) {
+                const name = m.href.replace(/\/$/, '').split('/').pop();
+                const r = await fetch(m.href, {
+                    method: 'MOVE',
+                    headers: { requesttoken: token(), Destination: absDav(`/trashbin/${enc(cfg.user)}/restore/${name}`) },
+                    credentials: 'same-origin',
+                }).catch(() => null);
+                if (r && r.ok) {
+                    ok++;
+                }
+            }
+            toast(N('%n item restored', '%n items restored', ok) + (ok < items.length ? ' · ' + N('%n failed', '%n failed', items.length - ok) : ''), ok < items.length);
+            route();
+        }
+        function forever(items) {
+            dialog(N('Delete %n item forever?', 'Delete %n items forever?', items.length),
+                el('p', { text: T('They are removed from Nextcloud for good. This can\'t be undone.') }),
+                (close) => [button(T('Cancel'), null, close),
+                    button(T('Delete forever'), 'trash', async () => {
+                        close();
+                        let ok = 0;
+                        for (const m of items) {
+                            const r = await fetch(m.href, { method: 'DELETE', headers: { requesttoken: token() }, credentials: 'same-origin' }).catch(() => null);
+                            if (r && r.ok) {
+                                ok++;
+                            }
+                        }
+                        toast(N('%n item deleted forever', '%n items deleted forever', ok) + (ok < items.length ? ' · ' + N('%n failed', '%n failed', items.length - ok) : ''), ok < items.length);
+                        route();
+                    }, { danger: true })]);
+        }
     }
 
     // ------------------------------------------------------------------ duplicates
@@ -3321,7 +3742,7 @@
             }
         });
         const top = parts[0] || '';
-        const active = { '': 'timeline', photos: 'timeline', memories: 'timeline', favorites: 'favorites', videos: 'videos', places: 'places', countries: 'places', albums: 'albums', people: 'people', tags: 'tags', map: 'map', folders: 'folders', archive: 'archive', duplicates: 'duplicates', search: '' }[top];
+        const active = { '': 'timeline', photos: 'timeline', memories: 'timeline', favorites: 'favorites', videos: 'videos', places: 'places', countries: 'places', albums: 'albums', people: 'people', tags: 'tags', map: 'map', folders: 'folders', archive: 'archive', duplicates: 'duplicates', deleted: 'deleted', search: '' }[top];
         renderNav(active);
         app.classList.remove('is-nav-open');
         try {
@@ -3343,6 +3764,8 @@
                     navSearch.querySelector('input').value = q;
                 }
                 await searchView(q);
+            } else if (top === 'deleted') {
+                await deletedView();
             } else if (top === 'duplicates') {
                 await duplicatesView();
             } else if (top === 'favorites') {

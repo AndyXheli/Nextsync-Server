@@ -1,10 +1,152 @@
 # Changelog
 
+## 1.21.0 - 2026-12-18
+Back up first; Nextcloud can't go back to an older version. Covers 1.20.1-beta.1 to 1.21.0-beta.5.
+
+**New**
+- **Recently deleted.** A page with the photos and videos in your Nextcloud trash, newest first,
+  showing where each came from and when it was deleted. **Restore** them or **Delete forever**.
+- **Zoom both ways.** Mouse wheel, click or double-click, pinch or double-tap, the **+** and **−**
+  buttons, or the + − 0 keys. Drag to move around; on phones, swiping pans while zoomed in.
+- **Hearts reach the phone apps sooner.** Adding or removing a heart (web, Files or a phone) sends
+  that photo through the phone feed as a change, and feed items now carry `favorite`. Phone apps
+  updated to read it show the change on their next refresh.
+
+**Faster and lighter on the server**
+- **The library is kept in its own table**, updated as files are uploaded, moved, deleted or
+  changed. The timeline, places, map and filters read it instead of rebuilding each user's library
+  after every change, so big libraries load as fast as small ones. Each user's table is built
+  once, in a few seconds, when first needed; `occ nextsync:library [user…]` builds it straight away.
+- **Big backups no longer flood the job list.** New uploads go into NextSync's own queue and one
+  background job fingerprints them in batches, instead of one job per file.
+- **People's pictures are kept in their own table** instead of in each user's settings.
+
+**Fixes**
+- **Videos start right away.** The original file plays first; the converted stream is only used
+  when the browser can't play it.
+- **A person's picture stays put** after merging people or Recognize regrouping them. The person
+  you merge into keeps their picture.
+- **The grid stays on the same photos** when you show or hide the side bar, resize the window, or
+  delete, archive or change photos.
+
+**For admins**
+- **More goes into Nextcloud's log** (app "nextsync") as warnings: web app script errors (at most
+  20 an hour per user), thumbnails that couldn't be made, dates or locations that couldn't be read,
+  and server errors in the web app's requests.
+
+## 1.21.0-beta.5 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Hearts reach the phone apps sooner.** Adding or removing a heart (in the web app, Files or a
+  phone) now sends that photo through the phone feed as a change, and every photo in the feed
+  says whether it's a favorite (`favorite`). Phone apps updated to read it show the change on
+  their next refresh. A photo also hearted in the phone's own gallery keeps that heart; the app
+  never changes the phone's own favorites.
+
+## 1.21.0-beta.4 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **More goes into Nextcloud's log** (Administration settings → Logging, app "nextsync"), as
+  warnings, so problems can be traced:
+  - errors in the web app itself (script errors in the browser), with the page, version and
+    browser; at most 20 an hour per user;
+  - a thumbnail that couldn't be made, with the file and why (e.g. HEIC or video thumbnails the
+    server can't make);
+  - a photo or video whose date or location couldn't be read;
+  - a change the phone apps should hear about that couldn't be recorded;
+  - server errors in the web app's requests.
+  Expected cases (a file that's gone, a wrong link) still aren't logged.
+
+## 1.21.0-beta.3 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Recently deleted.** A page with the photos and videos in your Nextcloud trash, newest first,
+  showing where each came from and when it was deleted. Select some (or all) to **Restore** them
+  to their folder and the timeline, or **Delete forever** (asks first; can't be undone). Deleted
+  folders stay in Files → Deleted files.
+
+## 1.21.0-beta.2 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **The library table is now the only way the library is read.** The old rebuild-everything-in-
+  memory way is gone. If a user's table ever needs building (a new user, or after a future update
+  changes what it holds), it's built right then, once, in a few seconds; nothing waits for a
+  background job any more. `occ nextsync:library` still rebuilds it on demand.
+
+## 1.21.0-beta.1 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **The library is kept in its own table.** Every photo and video's date, folder, flags, location
+  and place are stored once and kept up to date as files are uploaded, moved, deleted, changed or
+  fingerprinted. Opening the timeline, places, the map or a filter reads that table instead of
+  rebuilding each user's whole library after every change, so big libraries load as fast as small
+  ones and a phone backing up no longer causes rebuilds.
+- Each user's table is built once by a background job after you upgrade; until then everything
+  works the old way (from beta.2: built when first needed). `occ nextsync:library [user…]` builds it straight away. The admin page shows
+  how many users are ready.
+- Nothing changes in what you see, in the API or in the phone apps.
+
+## 1.20.1-beta.5 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Lighter on the server during big backups.** New uploads used to add one background job each
+  to Nextcloud's job list (5,000 photos = 5,000 jobs). They now go into NextSync's own queue,
+  and one job fingerprints them in batches. Jobs already waiting from before still run.
+- **People's pictures are kept in their own table** instead of a long list in each user's
+  settings, which Nextcloud loads on many requests. Existing picks move over when you upgrade.
+  Removed with the user's other NextSync data when a user is deleted.
+
+## 1.20.1-beta.4 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Deleting no longer jumps to the end.** After you delete, archive or change photos, the grid
+  stays on the same day and photo instead of jumping to the bottom (a bug from beta.3).
+
+## 1.20.1-beta.3 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **The photos stay put when you shrink or show the side bar** (or resize the window). The grid
+  changes its number of columns, and it used to keep the same scroll position, so you jumped to
+  other photos. It now keeps the photo at the top of the screen where it was.
+
+## 1.20.1-beta.2 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **A person's picture stays put.** The face you pick for someone is now remembered by the face
+  itself, not by the person, so it survives merging and Recognize regrouping people. When you merge
+  people, the person you merge into keeps their picture; if you hadn't picked one for them, they
+  take the picked face of the person merged in. People you never picked a face for keep the face
+  they were first shown with, instead of switching whenever a bigger face is found. The same
+  pictures show on the web and in the phone apps.
+
+## 1.20.1-beta.1 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Zooming photos works both ways.** Zoom with the mouse wheel, a click or double-click, pinching
+  or double-tapping on a phone, the new **+** and **−** buttons in the viewer, or the + − 0 keys.
+  Drag to move around a zoomed photo. On phones, swiping moves around the photo while zoomed in
+  instead of jumping to the next one.
+- **Videos start right away.** The viewer plays the original file straight away, like Files and
+  the Photos app. The converted stream is only used when the browser can't play the original
+  (for example HEVC video in some browsers).
+
 ## 1.20.0 - 2026-12-14
 Back up first; Nextcloud can't go back to an older version.
 
-- **Sharper, bigger app icon.** The icon is now plain shapes that fill their box like Nextcloud's
-  own icons, so it's crisp at any size and the same size as the other apps in the app menu.
+- **Places by country.** Places starts with your countries, then towns and cities showing their
+  country; a country opens its towns and photos. Country names are in your own language, and
+  search finds countries. Towns with the same name in different countries are kept apart.
+- **Favorites.** A heart in the viewer (or F) and in the selection bar, and a Favorites page.
+  These are Nextcloud's own stars, the same as in Files and the phone apps.
+- **Duplicates.** Exact copies of the same photo or video, grouped with the oldest first, so you
+  can delete the extra copies.
+- **Country in the phone feed.** Each photo's place now comes with its country, so the phone apps
+  can group places by country.
+- **Less work for the database.** Finding photos uses Nextcloud's file-type index instead of
+  reading every file; search does too. A user's timeline is only rebuilt when their own files
+  change, not when anyone uploads.
+- **Sharper, bigger app icon.** Plain shapes that fill their box like Nextcloud's own icons, crisp
+  at any size and the same size as the other apps in the app menu.
 
 ## 1.20.0-beta.3 - 2026-12-13
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
