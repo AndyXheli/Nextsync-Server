@@ -208,6 +208,8 @@
     flex: 1 1 auto;
     position: relative;
     overflow-y: auto;
+    /* The grid keeps its own place on relayouts; the browser's scroll anchoring fights it. */
+    overflow-anchor: none;
     overflow-x: hidden;
     padding: 0 calc(var(--nsa-pad) + 28px) 48px var(--nsa-pad);
     outline: none;

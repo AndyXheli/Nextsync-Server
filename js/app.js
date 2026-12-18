@@ -552,7 +552,7 @@
         const BOTTOM = 18;
 
         let lastWidth = -1;
-        function layout(force) {
+        function layout(force, keep) {
             const width = canvas.clientWidth || main.clientWidth - 48;
             if (!force && width === lastWidth) {
                 return;
@@ -560,7 +560,8 @@
             // Keep the photo at the top of the screen in place when the width changes (side bar
             // shrunk or shown, window resized): the columns change, so the same scroll position
             // would show different photos.
-            const anchor = lastWidth > 0 ? topAnchor() : null;
+            // (After a reload the sections are new: load() worked out the place beforehand.)
+            const anchor = keep !== undefined ? keep : (lastWidth > 0 ? topAnchor() : null);
             lastWidth = width;
             const min = width < 600 ? 96 : 168;
             g.gap = width < 600 ? 2 : 4;
@@ -574,7 +575,7 @@
                 top += s.height;
             }
             canvas.style.height = top + 'px';
-            if (anchor) {
+            if (anchor && g.sections[anchor.si]) {
                 const sec = g.sections[anchor.si];
                 const step = g.tile + g.gap;
                 const head = (sec.monthStart ? MONTH : 0) + HEAD;
@@ -603,11 +604,11 @@
             const head = (sec.monthStart ? MONTH : 0) + HEAD;
             const local = viewTop - sec.top - head;
             if (local < 0) {
-                return { si, item: -1, px: viewTop - sec.top };
+                return { si, day: sec.day, item: -1, px: viewTop - sec.top };
             }
             const step = g.tile + g.gap;
             const row = Math.floor(local / step);
-            return { si, item: Math.min(sec.count - 1, row * g.cols), frac: Math.min(1, (local - row * step) / step) };
+            return { si, day: sec.day, item: Math.min(sec.count - 1, row * g.cols), frac: Math.min(1, (local - row * step) / step) };
         }
 
         function visibleRange() {
@@ -929,7 +930,10 @@
         });
 
         let emptyNode = null;
-        g.load = async function () {
+        g.load = async function (place) {
+            // Reloading (after a delete, archive, edit…): stay on the same day and photo. Taken
+            // before anything changes on screen.
+            const keep = place !== undefined ? place : (lastWidth > 0 && g.sections.length ? topAnchor() : null);
             const d = await source.days();
             g.total = d.total;
             g.sections = [];
@@ -957,9 +961,24 @@
                 return;
             }
             ro.observe(canvas);
-            layout(true);
+            if (keep) {
+                // Days are newest first: the same day, or the next older one if it's gone now.
+                let si = g.sections.findIndex((x) => x.day <= keep.day);
+                if (si < 0) {
+                    si = g.sections.length - 1;
+                }
+                keep.si = si;
+                if (g.sections[si].day !== keep.day) {
+                    keep.item = 0;
+                    keep.frac = 0;
+                } else if (keep.item >= 0) {
+                    keep.item = Math.min(keep.item, g.sections[si].count - 1);
+                }
+            }
+            layout(true, keep);
         };
         g.reload = async function (keepSelection) {
+            const place = lastWidth > 0 && g.sections.length ? topAnchor() : null;
             if (!keepSelection) {
                 g.selected.clear();
                 g.onSelection && g.onSelection();
@@ -968,7 +987,7 @@
                 node.remove();
                 g.rendered.delete(i);
             }
-            await g.load();
+            await g.load(place);
         };
         g.itemAt = itemAt;
         g.ensure = ensure;
