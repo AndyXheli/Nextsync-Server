@@ -29,6 +29,7 @@ class StatsService {
         private IURLGenerator $urlGenerator,
         private IndexPriorityService $priority,
         private HashQueue $queue,
+        private MediaIndexService $mediaIndex,
     ) {
     }
 
@@ -57,6 +58,9 @@ class StatsService {
             'lastDay' => $this->hashedSince(time() - 86400),
             // Files waiting for a fingerprint (plus any one-file jobs left from before 1.20.1).
             'uploadQueue' => $this->queue->count() + $this->queued(HashFileJob::class),
+            // Library table: users whose rows are ready (others are built in the background), rows.
+            'libraryUsers' => ($lt = $this->mediaIndex->stats())['users'],
+            'libraryRows' => $lt['rows'],
             'backgroundJob' => $this->jobTimes(BackfillJob::class),
             'cron' => $this->cron(),
             'feed' => $this->changes->stats(),

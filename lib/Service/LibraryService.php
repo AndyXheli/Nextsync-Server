@@ -62,6 +62,7 @@ class LibraryService {
         private LivePhotoService $livePhotos,
         private ChangeLogService $changes,
         private BlurhashService $blurhash,
+        private MediaIndexService $mediaIndex,
         ICacheFactory $cacheFactory,
     ) {
         $this->cache = $cacheFactory->isLocalCacheAvailable() ? $cacheFactory->createLocal('nextsync-lib') : null;
@@ -71,6 +72,16 @@ class LibraryService {
 
     /** Numeric id of the user's own home storage, or null if they have none. */
     public function homeStorage(string $userId): ?int {
+        if (array_key_exists($userId, $this->homeMemo)) {
+            return $this->homeMemo[$userId];
+        }
+        return $this->homeMemo[$userId] = $this->findHomeStorage($userId);
+    }
+
+    /** @var array<string, ?int> */
+    private array $homeMemo = [];
+
+    private function findHomeStorage(string $userId): ?int {
         try {
             $storage = $this->rootFolder->getUserFolder($userId)->getStorage();
             if (HashService::ownerFromStorageId((string)$storage->getId()) !== $userId) {
@@ -90,6 +101,21 @@ class LibraryService {
         $storage = $this->homeStorage($userId);
         if ($storage === null) {
             return [];
+        }
+        // The library table, once it's ready for this user: one query, kept up to date.
+        $tableVersion = $this->mediaIndex->sync($userId, $storage);
+        if ($tableVersion !== null) {
+            $key = 'tbl:' . $userId . ':' . $tableVersion;
+            if (!isset($this->memo[$key])) {
+                $cached = $this->cache?->get($key);
+                if (is_string($cached)) {
+                    $this->memo[$key] = $this->unpack($cached);
+                } else {
+                    $this->memo[$key] = $this->mediaIndex->entries($userId);
+                    $this->cache?->set($key, $this->pack($this->memo[$key]), 86400);
+                }
+            }
+            return $this->memo[$key];
         }
         $version = self::INDEX_FORMAT . ':' . $this->changesVersion($userId) . ':' . $this->editsVersion($userId);
         $key = $userId . ':' . $storage;
@@ -317,6 +343,11 @@ class LibraryService {
      * with the index.
      */
     public function placeMap(string $userId): array {
+        $storage = $this->homeStorage($userId);
+        $tableVersion = $storage === null ? null : $this->mediaIndex->sync($userId, $storage);
+        if ($tableVersion !== null) {
+            return $this->memo['tplaces:' . $userId . ':' . $tableVersion] ??= $this->mediaIndex->placeMap($userId);
+        }
         $key = 'places2:' . $userId . ':' . self::INDEX_FORMAT . ':' . $this->changesVersion($userId) . ':' . $this->editsVersion($userId) . ':' . ($this->placeList->info()['built'] ?? 0);
         if (isset($this->memo[$key])) {
             return $this->memo[$key];
@@ -617,6 +648,11 @@ class LibraryService {
      * Location of every photo and video in the timeline that has one: [[fileId, lat, lon], ...].
      */
     public function mapPoints(string $userId): array {
+        $storage = $this->homeStorage($userId);
+        $tableVersion = $storage === null ? null : $this->mediaIndex->sync($userId, $storage);
+        if ($tableVersion !== null) {
+            return $this->memo['tpoints:' . $userId . ':' . $tableVersion] ??= $this->mediaIndex->points($userId);
+        }
         $key = 'points:' . $userId . ':' . self::INDEX_FORMAT . ':' . $this->changesVersion($userId) . ':' . $this->editsVersion($userId);
         if (isset($this->memo[$key])) {
             return $this->memo[$key];
@@ -982,6 +1018,7 @@ class LibraryService {
         // Phones see the new date / location / archive state through the media feed.
         $this->changes->logCurrent($own);
         $this->memoChanges = [];
+        $this->mediaIndex->forget($userId);
         return count($own);
     }
 
@@ -1063,6 +1100,7 @@ class LibraryService {
     public function deleteUser(string $userId): void {
         $qb = $this->db->getQueryBuilder();
         $qb->delete(self::EDITS)->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))->executeStatement();
+        $this->mediaIndex->forgetUser($userId);
     }
 
     /** The owner's File for a file id (null if gone or not a photo/video). */
