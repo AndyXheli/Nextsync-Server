@@ -950,6 +950,28 @@
                 }
             }
 
+            // ---- Drive tab form
+            const dv = x.drive || { mode: 'off', groups: [], available: [] }
+            if (!$('#ns-drive-form').dataset.dirty) {
+                root.querySelectorAll('input[name="ns-drive-mode"]').forEach((r) => { r.checked = r.value === dv.mode })
+                const list = $('#ns-drive-group-list')
+                list.textContent = ''
+                ;(dv.available || []).forEach((g) => {
+                    const label = document.createElement('label')
+                    label.className = 'ns-radio'
+                    const box = document.createElement('input')
+                    box.type = 'checkbox'
+                    box.value = g.id
+                    box.checked = (dv.groups || []).includes(g.id)
+                    const span = document.createElement('span')
+                    span.textContent = g.name
+                    label.append(box, ' ', span)
+                    list.appendChild(label)
+                })
+                if (!(dv.available || []).length) list.appendChild(el('p', t('No groups on this server yet.'), 'ns-muted'))
+                $('#ns-drive-groups').hidden = dv.mode !== 'groups'
+            }
+
             // ---- map form
             const mp = x.map || { mode: 'osm' }
             if (!$('#ns-map-form').dataset.dirty) {
@@ -1045,6 +1067,31 @@
                 videoMsg(t('Not saved: {e}', { e: e.message }), 'error')
             }
             btn.disabled = false
+        })
+        $('#ns-drive-form').addEventListener('input', () => {
+            $('#ns-drive-form').dataset.dirty = '1'
+            const mode = (root.querySelector('input[name="ns-drive-mode"]:checked') || {}).value
+            $('#ns-drive-groups').hidden = mode !== 'groups'
+        })
+        $('#ns-drive-form').addEventListener('submit', async (ev) => {
+            ev.preventDefault()
+            const msg = $('#ns-drive-msg')
+            const mode = (root.querySelector('input[name="ns-drive-mode"]:checked') || {}).value || 'off'
+            const groups = Array.from(root.querySelectorAll('#ns-drive-group-list input:checked')).map((b) => b.value)
+            try {
+                const res = await fetch(url('drive'), {
+                    method: 'POST',
+                    headers: { requesttoken: OC.requestToken, Accept: 'application/json', 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ mode, groups }),
+                })
+                const body = await res.json().catch(() => ({}))
+                if (!res.ok) throw new Error(body.error || ('HTTP ' + res.status))
+                delete $('#ns-drive-form').dataset.dirty
+                renderSetup(body)
+                msg.hidden = false; msg.dataset.kind = 'ok'; msg.textContent = t('Saved. Phones pick it up the next time the app is opened.')
+            } catch (e) {
+                msg.hidden = false; msg.dataset.kind = 'error'; msg.textContent = t('Not saved: {e}', { e: e.message })
+            }
         })
         $('#ns-map-form').addEventListener('input', () => {
             $('#ns-map-form').dataset.dirty = '1'

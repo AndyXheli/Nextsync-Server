@@ -27,6 +27,7 @@ return [
         ['name' => 'admin#saveVideo', 'url' => '/admin/video', 'verb' => 'POST'],
         ['name' => 'admin#clearVideo', 'url' => '/admin/video/clear', 'verb' => 'POST'],
         ['name' => 'admin#saveMap', 'url' => '/admin/map', 'verb' => 'POST'],
+        ['name' => 'admin#saveDrive', 'url' => '/admin/drive', 'verb' => 'POST'],
 
         // Smaller HLS copies of the user's own videos (web app and phones)
         ['name' => 'video#playlist', 'url' => '/video/{fileId}/index.m3u8', 'verb' => 'GET', 'requirements' => ['fileId' => '\d+']],

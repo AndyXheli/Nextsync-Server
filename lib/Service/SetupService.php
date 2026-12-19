@@ -30,6 +30,7 @@ class SetupService {
         private IRootFolder $rootFolder,
         private StatsService $stats,
         private MapTilesService $tiles,
+        private DriveAccessService $drive,
     ) {
     }
 
@@ -46,6 +47,7 @@ class SetupService {
             'db' => $this->database(),
             'cron' => $this->stats->cron(),
             'map' => $this->tiles->get() + ['addressSearch' => $this->tiles->addressSearch()],
+            'drive' => $this->drive->get(),
         ];
     }
 

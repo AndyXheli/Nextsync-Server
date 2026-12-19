@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\NextSync\Controller;
 
+use OCA\NextSync\Service\DriveAccessService;
 use OCA\NextSync\Service\FullCheckService;
 use OCA\NextSync\Service\HashService;
 use OCA\NextSync\Service\MapTilesService;
@@ -37,6 +38,7 @@ class AdminController extends Controller {
         private SetupService $setup,
         private VideoTranscodeService $videos,
         private MapTilesService $tiles,
+        private DriveAccessService $drive,
     ) {
         parent::__construct($appName, $request);
     }
@@ -82,6 +84,19 @@ class AdminController extends Controller {
             if ($addressSearch !== null) {
                 $this->tiles->setAddressSearch($addressSearch);
             }
+        } catch (\InvalidArgumentException $e) {
+            return new DataResponse(['error' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
+        }
+        return new DataResponse($this->setup->info());
+    }
+
+    /**
+     * Drive tab in the phone apps: "off", "all" or "groups" (with the chosen group ids).
+     * @param list<string> $groups
+     */
+    public function saveDrive(string $mode = 'off', array $groups = []): DataResponse {
+        try {
+            $this->drive->set($mode, $groups);
         } catch (\InvalidArgumentException $e) {
             return new DataResponse(['error' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
         }

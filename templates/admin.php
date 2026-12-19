@@ -275,6 +275,20 @@
                     </div>
                     <p class="ns-form-msg" id="ns-video-msg" role="status" aria-live="polite" hidden></p>
                 </form>
+                <form class="ns-card" id="ns-drive-form">
+                    <h4><?php p($l->t('Drive in the phone apps')); ?></h4>
+                    <p class="ns-muted"><?php p($l->t('Adds a Drive tab to the NextSync phone apps: browse files, share them and edit documents. Everyone always has Photos. This only changes what the apps show; users can already reach their own files through WebDAV and the web interface.')); ?></p>
+                    <label class="ns-radio"><input type="radio" name="ns-drive-mode" value="off"> <span><strong><?php p($l->t('Photos only')); ?></strong><br><small class="ns-muted"><?php p($l->t('Nobody sees the Drive tab.')); ?></small></span></label>
+                    <label class="ns-radio"><input type="radio" name="ns-drive-mode" value="all"> <span><strong><?php p($l->t('Everyone')); ?></strong><br><small class="ns-muted"><?php p($l->t('Every user gets Photos and Drive.')); ?></small></span></label>
+                    <label class="ns-radio"><input type="radio" name="ns-drive-mode" value="groups"> <span><strong><?php p($l->t('Only these groups')); ?></strong><br><small class="ns-muted"><?php p($l->t('Members of the groups you pick get Drive; everyone else has Photos only.')); ?></small></span></label>
+                    <fieldset class="ns-drive-groups" id="ns-drive-groups" hidden>
+                        <legend class="ns-muted"><?php p($l->t('Groups')); ?></legend>
+                        <div id="ns-drive-group-list"></div>
+                    </fieldset>
+                    <p class="ns-muted"><small><?php p($l->t('Phones pick up a change the next time the app is opened.')); ?></small></p>
+                    <div class="ns-card-actions"><button type="submit" class="button primary"><?php p($l->t('Save')); ?></button></div>
+                    <p class="ns-form-msg" id="ns-drive-msg" role="status" aria-live="polite" hidden></p>
+                </form>
                 <form class="ns-card" id="ns-map-form">
                     <h4><?php p($l->t('Map')); ?></h4>
                     <p class="ns-muted"><?php p($l->t('Where the Map page and the Change place window get their streets. Photo pins, photos and town search always come from this server.')); ?></p>

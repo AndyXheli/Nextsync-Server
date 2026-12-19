@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.22.0-drive.1 - 2026-12-19
+Drive test build (the `drive` branch): not for general use yet.
+
+- **Drive tab switch for admins.** Server setup → Drive in the phone apps: Photos only (default),
+  Everyone, or Only these groups. The phone apps show a Drive tab (files, sharing, documents) to
+  the users it's on for; everyone keeps Photos. The capability gains `drive` (1 or 0 for the
+  signed-in user). It only changes what the apps show: users can already reach their own files
+  through WebDAV and the web interface.
+
 ## 1.21.1-beta.3 - 2026-12-18
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

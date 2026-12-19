@@ -10,7 +10,10 @@ use OCP\Capabilities\ICapability;
  * Shows up in /ocs/v1.php/cloud/capabilities so the phone can tell the server app is installed.
  */
 class Capabilities implements ICapability {
-    public function __construct(private Service\VideoTranscodeService $videos) {
+    public function __construct(
+        private Service\VideoTranscodeService $videos,
+        private Service\DriveAccessService $drive,
+    ) {
     }
 
     public function getCapabilities(): array {
@@ -33,6 +36,9 @@ class Capabilities implements ICapability {
                 // and location, and "archived".
                 'library' => 1,
                 'albums' => 1,
+                // Drive tab in the phone apps (files, sharing, documents): 1 when the admin turned
+                // it on for this user (Server setup → Drive), else 0. Photos is always on.
+                'drive' => $this->drive->enabledForCurrentUser() ? 1 : 0,
                 'feed' => [
                     'version' => Service\FeedService::VERSION,
                     'page-max' => Service\FeedService::PAGE_MAX,
