@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.22.2-beta.6 - 2026-12-21
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Albums open instantly in the phone apps.** Each album in the albums list now has a `version`
+  that changes when photos are added or removed, and `GET /api/v1/albums/items?ids=p12,p13` returns
+  the photo ids of up to 50 albums at once. Phones keep the lists and re-read only albums that
+  changed. Capability `album-items: 1`.
+
 ## 1.22.2-beta.5 - 2026-12-21
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

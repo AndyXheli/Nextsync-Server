@@ -264,11 +264,13 @@ Albums shared with you use `…/photos/<you>/sharedalbums/<name> (<owner>)/…` 
 |---|---|
 | `GET albums` | `{own: [album], shared: [album], photos: true}` |
 | `GET albums/{id}` | One album you own or that's shared with you. |
+| `GET albums/items?ids=p12,p13` | 1.22.2-beta.6+ (capability `album-items: 1`): `{"p12": {version, ids: [fileId]}}` for up to 50 albums, newest first. Albums you can't see are left out. |
 
-Album: `{id, source: "photos", name, count, cover, start, end, updated, owner, ownerName, shares, link, collaborators, members}`. `members` (1.22.2+): who it's shared with, `[{id, type: "user"|"group", name}]`, for the owner and for people it's shared with.
+Album: `{id, source: "photos", name, count, cover, start, end, version, updated, owner, ownerName, shares, link, collaborators, members}`. `members` (1.22.2+): who it's shared with, `[{id, type: "user"|"group", name}]`, for the owner and for people it's shared with.
 For the owner only: `shares` (`[{user, type, name}]`, users and groups), `link` (the public link's
 token) and `collaborators` (the raw list for `PROPPATCH`). Photos: `GET photos?view=album:p12`.
 `cover` is the most recently added photo, as in the Photos app.
+`version` (1.22.2-beta.6+): changes whenever photos are added or removed; a phone that saved an album's ids re-reads them only when it changes.
 
 **Upgrading from 1.19.0-beta.1/beta.2:** albums made in NextSync move into the Photos app once,
 with their photos, shares and public link (the same link keeps working).

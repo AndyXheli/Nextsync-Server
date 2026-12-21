@@ -83,6 +83,24 @@ class AlbumAccess {
     }
 
     /** All albums the user can see: Photos albums, plus NextSync's own (none once moved to Photos). */
+    /**
+     * Photo ids of several albums at once, newest first: ['p12' => ['version' => …, 'ids' => […]]].
+     * Albums the user can't see are left out.
+     */
+    public function items(string $userId, array $ids): array {
+        $out = [];
+        foreach ($ids as $id) {
+            try {
+                $ref = $this->readable($userId, (string)$id);
+            } catch (FeedException $e) {
+                continue;
+            }
+            $fileIds = array_map(static fn ($e) => $e[0], $this->entries($ref));
+            $out[(string)$id] = ['version' => PhotosAlbumService::version($fileIds), 'ids' => $fileIds];
+        }
+        return $out;
+    }
+
     public function listFor(string $userId): array {
         $p = $this->photos->listFor($userId);
         $n = $this->own->listFor($userId);
