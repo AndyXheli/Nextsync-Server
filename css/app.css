@@ -2860,3 +2860,87 @@
     right: auto;
     left: 8px;
 }
+
+/* Timeline folders */
+.nsa-tfolders {
+    list-style: none;
+    margin: 4px 0 8px;
+    padding: 0;
+}
+
+.nsa-tfolders__title {
+    margin: 16px 0 0;
+    font-size: 15px;
+}
+
+.nsa-tfolders__item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 4px 4px 8px;
+    border-radius: 8px;
+}
+
+.nsa-tfolders__item:hover {
+    background: var(--color-background-hover);
+}
+
+.nsa-tfolders__path {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nsa-tfolders__all {
+    min-height: 44px;
+}
+
+.nsa-tfolders__none {
+    padding: 8px;
+}
+
+.nsa-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 200px;
+    max-height: 50vh;
+    overflow-y: auto;
+    margin-top: 8px;
+}
+
+.nsa-picker__crumbs {
+    margin: 0;
+}
+
+.nsa-picker button.nsa-picker__item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 10px;
+    margin: 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.nsa-picker button.nsa-picker__item:hover,
+.nsa-picker button.nsa-picker__item:focus-visible {
+    background: var(--color-background-hover);
+}
+
+.nsa-picker__name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

@@ -162,6 +162,18 @@ class PhotosController extends OCSController {
         return $this->run(fn (string $uid) => ['points' => $this->library->mapPoints($uid)]);
     }
 
+    /** GET settings/timeline : {show: [folders], hide: [folders]} (show empty: all files). */
+    #[NoAdminRequired]
+    public function timelineFolders(): DataResponse {
+        return $this->run(fn (string $uid) => $this->library->timelineFolders($uid));
+    }
+
+    /** PUT settings/timeline {show, hide}: which folders the timeline, places, map and search show. */
+    #[NoAdminRequired]
+    public function setTimelineFolders(array $show = [], array $hide = []): DataResponse {
+        return $this->run(fn (string $uid) => $this->library->setTimelineFolders($uid, array_values($show), array_values($hide)));
+    }
+
     /** GET map/clusters?bounds=minLat,maxLat,minLon,maxLon&zoom= : photo pins for the map. */
     #[NoAdminRequired]
     public function mapClusters(string $bounds = '', int $zoom = 2): DataResponse {
@@ -300,9 +312,10 @@ class PhotosController extends OCSController {
                 ? LibraryService::onlyIds($this->library->viewEntries($uid, 'timeline'), $this->library->countryFiles($uid, $arg))
                 : throw new FeedException('Bad view', Http::STATUS_BAD_REQUEST),
             'search' => $this->searchEntries($uid, $arg),
-            'favorites' => LibraryService::onlyIds($this->library->viewEntries($uid, 'timeline'), array_keys($this->favorites->ids($uid))),
+            // Favorites, people and things show everything, whatever the timeline folders.
+            'favorites' => LibraryService::onlyIds($this->library->viewEntries($uid, 'library'), array_keys($this->favorites->ids($uid))),
             'person' => LibraryService::onlyIds($this->library->index($uid), $this->people->personFiles($uid, (int)$arg)),
-            'tag' => LibraryService::onlyIds($this->library->viewEntries($uid, 'timeline'), $this->people->tagFiles((int)$arg)),
+            'tag' => LibraryService::onlyIds($this->library->viewEntries($uid, 'library'), $this->people->tagFiles((int)$arg)),
             default => $this->library->viewEntries($uid, $view),
         };
     }
@@ -334,7 +347,8 @@ class PhotosController extends OCSController {
                 }
             }
         }
-        return LibraryService::onlyIds($own, array_keys($ids));
+        // Search follows the timeline folders, like the timeline.
+        return LibraryService::onlyIds($this->library->inTimelineFolders($uid, $own), array_keys($ids));
     }
 
     private function run(callable $fn): DataResponse {

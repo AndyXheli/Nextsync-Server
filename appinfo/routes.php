@@ -73,6 +73,8 @@ return [
         ['name' => 'photos#places', 'url' => '/api/v1/places', 'verb' => 'GET'],
         ['name' => 'photos#placeSearch', 'url' => '/api/v1/places/search', 'verb' => 'GET'],
         ['name' => 'photos#search', 'url' => '/api/v1/search', 'verb' => 'GET'],
+        ['name' => 'photos#timelineFolders', 'url' => '/api/v1/settings/timeline', 'verb' => 'GET'],
+        ['name' => 'photos#setTimelineFolders', 'url' => '/api/v1/settings/timeline', 'verb' => 'PUT'],
 
         // Albums
         ['name' => 'album#index', 'url' => '/api/v1/albums', 'verb' => 'GET'],
