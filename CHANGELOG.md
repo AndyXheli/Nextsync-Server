@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.22.1 - 2026-12-21
+Back up first; Nextcloud can't go back to an older version. Covers 1.21.1-beta.1 to 1.22.1-beta.1.
+
+**New**
+- **Smart albums** (first released in 1.22.0). Albums → New album → Smart album: pick countries
+  or towns, name it, and it fills itself with every photo taken there; new uploads are added every
+  15 minutes. It's a normal album, so it shows in the Photos app and the phone apps.
+- **Change place uses a real map**: zoom to the street, click or drag the pin. With Outline only,
+  no map server is used.
+- **Find a town or a street address in Change place.** Town search uses the list on your server;
+  address search asks OpenStreetMap only when you press search, and can be switched off in
+  Administration settings → NextSync → Map.
+
+**Fixed**
+- Change place search answers right away instead of taking 10 seconds or more the first time.
+- Recently deleted: big deletes and restores report correctly (Live Photos no longer count as
+  failed), show progress, and finish faster.
+
 ## 1.22.1-beta.1 - 2026-12-21
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
