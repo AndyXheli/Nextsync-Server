@@ -3264,8 +3264,36 @@
             // older server app or no smart albums: nothing to mark
         }
         const filter = el('input', { type: 'search', class: 'nsa-input nsa-input--search', placeholder: T('Find an album'), 'aria-label': T('Find an album') });
+        // Sort and group (remembered in this browser).
+        const SORTS = [['newest', T('Newest photos')], ['oldest', T('Oldest photos')], ['title', T('Title')], ['count', T('Number of items')]];
+        const GROUPS = [['none', T('No grouping')], ['year', T('Group by year')]];
+        const stored = (k, list) => {
+            try {
+                const v = window.localStorage.getItem('nextsync.albums.' + k);
+                return list.some(([key]) => key === v) ? v : list[0][0];
+            } catch (e) {
+                return list[0][0];
+            }
+        };
+        const select = (k, list, label) => {
+            const sel = el('select', { class: 'nsa-select', 'aria-label': label }, list.map(([v, text]) => el('option', { value: v }, text)));
+            sel.value = stored(k, list);
+            sel.addEventListener('change', () => {
+                try {
+                    window.localStorage.setItem('nextsync.albums.' + k, sel.value);
+                } catch (e) {
+                    // not remembered
+                }
+                draw();
+            });
+            return sel;
+        };
+        const sortSel = select('sort', SORTS, T('Sort albums by'));
+        const groupSel = select('group', GROUPS, T('Group albums by'));
         main.append(header(T('Albums'), cfg.photosAlbums ? T('Shared with the Photos app') : null, [
             data.own.length + data.shared.length > 8 ? filter : null,
+            data.own.length + data.shared.length > 1 ? sortSel : null,
+            data.own.length + data.shared.length > 1 ? groupSel : null,
             button(T('New album'), 'plus', newAlbum, { primary: true }),
         ].filter(Boolean)));
         const card = (a, shared) => el('a', { class: 'nsa-card', href: '#/albums/' + a.id, 'data-name': a.name.toLocaleLowerCase() },
@@ -3280,20 +3308,68 @@
             main.append(emptyState('album', T('No albums yet'), T('Make one here, or select photos in the Timeline and choose "Add to album".'), button(T('New album'), 'plus', newAlbum, { primary: true })));
             return;
         }
-        const sections = [];
-        if (data.own.length) {
-            sections.push(el('div', { class: 'nsa-cards' }, data.own.map((a) => card(a, false))));
+        const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
+        const sorted = (list) => {
+            const sort = sortSel.value;
+            return list.slice().sort((a, b) => {
+                if (sort === 'title') {
+                    return byName(a, b);
+                }
+                if (sort === 'count') {
+                    return (b.count || 0) - (a.count || 0) || byName(a, b);
+                }
+                if (sort === 'oldest') {
+                    return (a.start || Infinity) - (b.start || Infinity) || byName(a, b);
+                }
+                return (b.end || 0) - (a.end || 0) || byName(a, b);
+            });
+        };
+        // Year headings: the newest photo's year (oldest photo's for "Oldest photos"); no photos last.
+        const cards = (list, shared) => {
+            const albums = sorted(list);
+            if (groupSel.value !== 'year') {
+                return [el('div', { class: 'nsa-cards' }, albums.map((a) => card(a, shared)))];
+            }
+            const oldest = sortSel.value === 'oldest';
+            const years = new Map();
+            for (const a of albums) {
+                const t = oldest ? a.start : a.end;
+                const y = t ? fmt({ year: 'numeric' }).format(new Date(t * 1000)) : '';
+                if (!years.has(y)) {
+                    years.set(y, []);
+                }
+                years.get(y).push(a);
+            }
+            const keys = [...years.keys()].filter((y) => y !== '').sort((x, y) => (oldest ? x - y : y - x));
+            if (years.has('')) {
+                keys.push('');
+            }
+            return keys.flatMap((y) => [
+                el('h4', { class: 'nsa-album-year', text: y || T('No photos') }),
+                el('div', { class: 'nsa-cards' }, years.get(y).map((a) => card(a, shared))),
+            ]);
+        };
+        const list = el('div', { class: 'nsa-album-list' });
+        function draw() {
+            const sections = [];
+            if (data.own.length) {
+                sections.push(...cards(data.own, false));
+            }
+            if (data.shared.length) {
+                sections.push(el('h3', { class: 'nsa-section-title', text: T('Shared with you') }), ...cards(data.shared, true));
+            }
+            list.replaceChildren(...sections);
+            applyFilter();
         }
-        if (data.shared.length) {
-            sections.push(el('h3', { class: 'nsa-section-title', text: T('Shared with you') }), el('div', { class: 'nsa-cards' }, data.shared.map((a) => card(a, true))));
-        }
-        main.append(...sections);
-        filter.addEventListener('input', () => {
+        function applyFilter() {
             const q = filter.value.trim().toLocaleLowerCase();
-            main.querySelectorAll('.nsa-card[data-name]').forEach((c) => {
+            list.querySelectorAll('.nsa-card[data-name]').forEach((c) => {
                 c.hidden = q !== '' && !c.dataset.name.includes(q);
             });
-        });
+        }
+        main.append(list);
+        draw();
+        filter.addEventListener('input', applyFilter);
     }
 
     /**

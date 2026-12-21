@@ -275,6 +275,17 @@
     padding-top: 4px;
 }
 
+.nsa-album-year {
+    margin: 18px 0 8px;
+    color: var(--color-text-maxcontrast);
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.nsa-album-year:first-child {
+    margin-top: 0;
+}
+
 .nsa-section-title {
     margin: 32px 0 12px;
     font-size: 18px;
