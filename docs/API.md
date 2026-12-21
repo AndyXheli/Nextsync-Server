@@ -265,7 +265,7 @@ Albums shared with you use `…/photos/<you>/sharedalbums/<name> (<owner>)/…` 
 | `GET albums` | `{own: [album], shared: [album], photos: true}` |
 | `GET albums/{id}` | One album you own or that's shared with you. |
 
-Album: `{id, source: "photos", name, count, cover, start, end, updated, owner, ownerName, shares, link, collaborators}`.
+Album: `{id, source: "photos", name, count, cover, start, end, updated, owner, ownerName, shares, link, collaborators, members}`. `members` (1.22.2+): who it's shared with, `[{id, type: "user"|"group", name}]`, for the owner and for people it's shared with.
 For the owner only: `shares` (`[{user, type, name}]`, users and groups), `link` (the public link's
 token) and `collaborators` (the raw list for `PROPPATCH`). Photos: `GET photos?view=album:p12`.
 `cover` is the most recently added photo, as in the Photos app.
