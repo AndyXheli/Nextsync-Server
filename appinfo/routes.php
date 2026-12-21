@@ -85,5 +85,10 @@ return [
         ['name' => 'album#setShares', 'url' => '/api/v1/albums/{id}/shares', 'verb' => 'PUT', 'requirements' => $id],
         ['name' => 'album#createLink', 'url' => '/api/v1/albums/{id}/link', 'verb' => 'POST', 'requirements' => $id],
         ['name' => 'album#deleteLink', 'url' => '/api/v1/albums/{id}/link', 'verb' => 'DELETE', 'requirements' => $id],
+
+        // Smart albums: albums the server keeps filled with photos taken at chosen places
+        ['name' => 'smart_album#index', 'url' => '/api/v1/smart-albums', 'verb' => 'GET'],
+        ['name' => 'smart_album#create', 'url' => '/api/v1/smart-albums', 'verb' => 'POST'],
+        ['name' => 'smart_album#destroy', 'url' => '/api/v1/smart-albums/{id}', 'verb' => 'DELETE', 'requirements' => $id],
     ],
 ];

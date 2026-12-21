@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.22.1-beta.1 - 2026-12-21
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Smart albums** (also released on their own as 1.22.0). In Albums, **New album → Smart
+  album**: search for countries or towns, add them, name it, create. The album fills itself with
+  every photo taken there, and new uploads are added automatically (every 15 minutes). A photo you
+  take out stays out; delete the album to stop. It's a normal album, so it shows up in the Photos
+  app, can be shared, and appears in the phone apps. Smart albums have a ✨ mark in the album list.
+- Phones can make and list them too: `GET/POST/DELETE /api/v1/smart-albums` (capability
+  `smart-albums: 1`).
+
+## 1.22.0 - 2026-12-21
+
+**New**
+- **Smart albums.** In Albums, **New album → Smart album**: search for countries or towns, add
+  them, name it, create. The album fills itself with every photo taken there, and new uploads are
+  added automatically (every 15 minutes). A photo you take out stays out; delete the album to stop.
+  It's a normal album, so it shows up in the Photos app, can be shared, and appears in the phone
+  apps. Smart albums have a ✨ mark in the album list.
+- Phones can make and list them too: `GET/POST/DELETE /api/v1/smart-albums` (capability
+  `smart-albums: 1`).
+
 ## 1.21.1-beta.3 - 2026-12-18
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

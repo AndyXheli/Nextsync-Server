@@ -16,6 +16,8 @@ NextSync photo backup apps for iOS and Android.
   the timeline.
 * **Albums.** The same albums as Nextcloud's Photos app: make them, add photos, share them with
   people or groups on your Nextcloud, or with anyone through a public link.
+* **Smart albums.** Pick countries or towns, and the album fills itself with every photo taken
+  there, new ones included.
 * **Places and search.** The countries, towns and cities your photos were taken in, and search by
   name, place, country, person, thing or album, with filters for photos, videos, Live Photos and
   years.
@@ -67,7 +69,7 @@ NextSync photo backup apps for iOS and Android.
 
 Place names: [GeoNames](https://www.geonames.org), CC BY 4.0.
     ]]></description>
-    <version>1.21.1-beta.3</version>
+    <version>1.22.1-beta.1</version>
     <licence>AGPL-3.0-or-later</licence>
     <author mail="andyxheli@gmail.com" homepage="https://github.com/AndyXheli">Andy Xheli</author>
     <namespace>NextSync</namespace>
@@ -90,6 +92,7 @@ Place names: [GeoNames](https://www.geonames.org), CC BY 4.0.
         <job>OCA\NextSync\BackgroundJob\BackfillJob</job>
         <job>OCA\NextSync\BackgroundJob\PruneChangesJob</job>
         <job>OCA\NextSync\BackgroundJob\VideoCacheJob</job>
+        <job>OCA\NextSync\BackgroundJob\SmartAlbumJob</job>
     </background-jobs>
     <commands>
         <command>OCA\NextSync\Command\DeltaCommand</command>

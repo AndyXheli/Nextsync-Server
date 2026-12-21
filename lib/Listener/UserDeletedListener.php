@@ -7,6 +7,7 @@ namespace OCA\NextSync\Listener;
 use OCA\NextSync\Service\AlbumService;
 use OCA\NextSync\Service\LibraryService;
 use OCA\NextSync\Service\PeopleService;
+use OCA\NextSync\Service\SmartAlbumService;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 use OCP\User\Events\UserDeletedEvent;
@@ -22,6 +23,7 @@ class UserDeletedListener implements IEventListener {
         private AlbumService $albums,
         private LibraryService $library,
         private PeopleService $people,
+        private SmartAlbumService $smart,
     ) {
     }
 
@@ -33,5 +35,6 @@ class UserDeletedListener implements IEventListener {
         $this->albums->deleteUser($uid);
         $this->library->deleteUser($uid);
         $this->people->forgetUser($uid);
+        $this->smart->deleteUser($uid);
     }
 }
