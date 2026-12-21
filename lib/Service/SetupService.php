@@ -45,7 +45,7 @@ class SetupService {
             'php' => $this->php(),
             'db' => $this->database(),
             'cron' => $this->stats->cron(),
-            'map' => $this->tiles->get(),
+            'map' => $this->tiles->get() + ['addressSearch' => $this->tiles->addressSearch()],
         ];
     }
 

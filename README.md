@@ -47,9 +47,16 @@ downloading or listing everything.
 - Only users' own folders are included: no external storage, group folders or shares.
 - Photos and their locations never leave the server. The server's one download is the public
   town list, and only when you click **Update place list**.
-- The web app's map pictures are loaded by each browser from OpenStreetMap (it sees the
-  browser's address and the area shown). Choose your own map server or **Outline only** in
-  Server setup → Map to avoid that.
+- The web app's map pictures (the Map page and the Change place window) are loaded by each
+  browser from OpenStreetMap: it sees the browser's address, the area shown and the server's name,
+  never photos or pins. Choose your own map server or **Outline only** in Server setup → Map to
+  avoid that. OpenStreetMap's free server is meant for light use; busy servers should use their
+  own or a paid one.
+- **Town search** in Change place uses the built-in town list on the server; what you type never
+  leaves it.
+- **Address search** in Change place (on by default with the OpenStreetMap map, a switch in Server
+  setup → Map) asks OpenStreetMap's Nominatim only when someone presses search: it gets what they
+  typed and the browser's address.
 
 ## Requirements
 

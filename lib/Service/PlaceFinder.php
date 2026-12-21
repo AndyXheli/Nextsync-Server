@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace OCA\NextSync\Service;
 
+use OCP\ITempManager;
+use Psr\Log\LoggerInterface;
+
 /**
  * Offline place names: the nearest town or city (population > 1000) to a GPS position.
  *
@@ -24,7 +27,7 @@ class PlaceFinder {
     private array $memo = [];
     private string $dir;
 
-    public function __construct(PlaceListService $list) {
+    public function __construct(PlaceListService $list, private ?ITempManager $temp = null, private ?LoggerInterface $logger = null) {
         // The shipped list, or a newer one downloaded with "Update place list".
         $this->dir = $list->activeDir();
     }
@@ -111,6 +114,129 @@ class PlaceFinder {
             $this->cells = []; // keep memory bounded on huge libraries
         }
         return $this->cells[$key] = $rows;
+    }
+
+    /**
+     * Towns whose name contains $query (any letters, accents ignored), best matches first: the
+     * whole name, then names starting with it, then a word starting with it. Towns in $region
+     * (two-letter country code) come first among equals, and towns in $known ("name|CC" keys, e.g.
+     * where the user's photos are) before those. Read from the same offline list; nothing is looked
+     * up elsewhere.
+     *
+     * @param array<string, true> $known
+     * @return list<array{name:string,country:string,lat:float,lon:float}>
+     */
+    public function search(string $query, int $limit = 10, string $region = '', array $known = []): array {
+        $q = self::fold(trim($query));
+        if (mb_strlen($q) < 2) {
+            return [];
+        }
+        $data = $this->foldedList();
+        if ($data === '') {
+            return [];
+        }
+        $region = strtoupper($region);
+        // Plain substring scan (no regular expression over the whole list, which can hit PCRE
+        // limits on some servers).
+        $hits = [];
+        $len = strlen($data);
+        $pos = 0;
+        while ($pos < $len && ($pos = strpos($data, $q, $pos)) !== false) {
+            $nl = $pos === 0 ? false : strrpos($data, "\n", $pos - $len);
+            $start = $nl === false ? 0 : $nl + 1;
+            $end = strpos($data, "\n", $pos);
+            $end = $end === false ? $len : $end;
+            $p = explode("\t", substr($data, $start, $end - $start));
+            $pos = $end + 1;
+            if (count($p) < 5 || !str_contains($p[0], $q)) {
+                continue; // matched in another column
+            }
+            [$folded, $lat, $lon, $name, $cc] = $p;
+            if ($folded === $q) {
+                $score = 0;
+            } elseif (str_starts_with($folded, $q)) {
+                $score = 2;
+            } elseif (preg_match('/[\s\-\'(]' . preg_quote($q, '/') . '/', $folded)) {
+                $score = 4;
+            } else {
+                $score = 6;
+            }
+            if ($region !== '' && $cc === $region) {
+                $score--;
+            }
+            if (isset($known[$name . '|' . $cc])) {
+                $score -= 2;
+            }
+            $hits[] = [$score, strlen($folded), $name, $cc, (float)$lat, (float)$lon];
+        }
+        usort($hits, fn ($a, $b) => [$a[0], $a[1], $a[2], $a[3]] <=> [$b[0], $b[1], $b[2], $b[3]]);
+        $out = [];
+        $seen = [];
+        foreach ($hits as [, , $name, $cc, $lat, $lon]) {
+            // The list has a few near-copies of one town (a city and its centre): keep one.
+            $key = $name . '|' . $cc . '|' . round($lat) . '|' . round($lon);
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $out[] = ['name' => $name, 'country' => $cc, 'lat' => $lat, 'lon' => $lon];
+            if (count($out) >= $limit) {
+                break;
+            }
+        }
+        return $out;
+    }
+
+    /** Lower case with accents removed ("São Paulo" -> "sao paulo", "Łódź" -> "lodz"). Fast. */
+    private static function fold(string $s): string {
+        if (class_exists(\Normalizer::class)) {
+            $d = \Normalizer::normalize($s, \Normalizer::FORM_D);
+            if (is_string($d)) {
+                $s = (string)preg_replace('/\p{Mn}+/u', '', $d);
+            }
+        }
+        return strtr(mb_strtolower($s), ['ł' => 'l', 'ø' => 'o', 'ß' => 'ss', 'đ' => 'd', 'ð' => 'd', 'æ' => 'ae', 'œ' => 'oe', 'þ' => 'th', 'ı' => 'i', 'ħ' => 'h']);
+    }
+
+    /**
+     * The list as "folded name, lat, lon, name, country" lines, made once per list and kept in
+     * the server's temp folder (about 8 MB), so each search is one pass over it.
+     */
+    private function foldedList(): string {
+        $src = $this->dir . '/places.tsv';
+        $mtime = @filemtime($src);
+        if ($mtime === false) {
+            return '';
+        }
+        // Nextcloud's temp folder (follows its "tempdirectory" setting and open_basedir).
+        $base = $this->temp !== null ? $this->temp->getTempBaseDir() : sys_get_temp_dir();
+        $tmp = rtrim($base, '/') . '/nextsync-places2-' . md5($src . ':' . $mtime . ':' . filesize($src)) . '.tsv';
+        $data = @file_get_contents($tmp);
+        if (is_string($data) && $data !== '') {
+            return $data;
+        }
+        $rows = [];
+        $names = [];
+        foreach (explode("\n", (string)@file_get_contents($src)) as $line) {
+            $p = explode("\t", $line);
+            if (count($p) >= 3 && $p[2] !== '') {
+                $rows[] = $p;
+                $names[] = str_replace("\n", ' ', $p[2]);
+            }
+        }
+        // One call for all names (much faster than one per name).
+        $folded = explode("\n", self::fold(implode("\n", $names)));
+        if (count($folded) !== count($rows)) {
+            $folded = array_map(fn ($n) => mb_strtolower($n), $names);
+        }
+        $out = '';
+        foreach ($rows as $i => $p) {
+            $out .= str_replace("\t", ' ', $folded[$i]) . "\t" . $p[0] . "\t" . $p[1] . "\t" . $p[2] . "\t" . strtoupper(trim($p[3] ?? '')) . "\n";
+        }
+        if (!(@file_put_contents($tmp . '.' . getmypid(), $out) && @rename($tmp . '.' . getmypid(), $tmp))) {
+            $this->logger?->warning('NextSync: couldn\'t save the town search list in ' . $base . '; it is made again for every search');
+        }
+        return $out;
     }
 
     private static function km(float $lat1, float $lon1, float $lat2, float $lon2): float {

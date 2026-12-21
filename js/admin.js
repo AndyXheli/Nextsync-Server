@@ -957,6 +957,7 @@
                 $('#ns-map-url').value = mp.mode === 'custom' ? (mp.url || '') : ''
                 $('#ns-map-attr').value = mp.mode === 'custom' ? (mp.attribution || '') : ''
                 $('#ns-map-custom').hidden = mp.mode !== 'custom'
+                $('#ns-map-search').checked = !!mp.addressSearch
             }
 
             // ---- video form and usage
@@ -1058,7 +1059,7 @@
                 const res = await fetch(url('map'), {
                     method: 'POST',
                     headers: { requesttoken: OC.requestToken, Accept: 'application/json', 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ mode, url: $('#ns-map-url').value.trim(), attribution: $('#ns-map-attr').value.trim() }),
+                    body: JSON.stringify({ mode, url: $('#ns-map-url').value.trim(), attribution: $('#ns-map-attr').value.trim(), addressSearch: $('#ns-map-search').checked }),
                 })
                 const body = await res.json().catch(() => ({}))
                 if (!res.ok) throw new Error(body.error || ('HTTP ' + res.status))

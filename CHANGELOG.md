@@ -1,6 +1,35 @@
 # Changelog
 
-## 1.22.0 - unreleased
+## 1.22.1 - 2026-12-21
+Back up first; Nextcloud can't go back to an older version. Covers 1.21.1-beta.1 to 1.22.1-beta.1.
+
+**New**
+- **Smart albums** (first released in 1.22.0). Albums → New album → Smart album: pick countries
+  or towns, name it, and it fills itself with every photo taken there; new uploads are added every
+  15 minutes. It's a normal album, so it shows in the Photos app and the phone apps.
+- **Change place uses a real map**: zoom to the street, click or drag the pin. With Outline only,
+  no map server is used.
+- **Find a town or a street address in Change place.** Town search uses the list on your server;
+  address search asks OpenStreetMap only when you press search, and can be switched off in
+  Administration settings → NextSync → Map.
+
+**Fixed**
+- Change place search answers right away instead of taking 10 seconds or more the first time.
+- Recently deleted: big deletes and restores report correctly (Live Photos no longer count as
+  failed), show progress, and finish faster.
+
+## 1.22.1-beta.1 - 2026-12-21
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Smart albums** (also released on their own as 1.22.0). In Albums, **New album → Smart
+  album**: search for countries or towns, add them, name it, create. The album fills itself with
+  every photo taken there, and new uploads are added automatically (every 15 minutes). A photo you
+  take out stays out; delete the album to stop. It's a normal album, so it shows up in the Photos
+  app, can be shared, and appears in the phone apps. Smart albums have a ✨ mark in the album list.
+- Phones can make and list them too: `GET/POST/DELETE /api/v1/smart-albums` (capability
+  `smart-albums: 1`).
+
+## 1.22.0 - 2026-12-21
 
 **New**
 - **Smart albums.** In Albums, **New album → Smart album**: search for countries or towns, add
@@ -10,6 +39,43 @@
   apps. Smart albums have a ✨ mark in the album list.
 - Phones can make and list them too: `GET/POST/DELETE /api/v1/smart-albums` (capability
   `smart-albums: 1`).
+
+## 1.21.1-beta.3 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Recently deleted: big deletes and restores report correctly.** Nextcloud deletes or restores a
+  Live Photo's photo and video together, so the second file's request found nothing and was
+  counted as failed, though it went. NextSync now checks the trash afterwards and only reports
+  files that are really still there. It also shows progress ("Deleting 40 of 216…") and works
+  four files at a time, so large selections finish faster.
+
+## 1.21.1-beta.2 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Search in Change place answers right away.** The first search on a server took 10 seconds or
+  more (preparing the town list), so nothing seemed to happen. It now takes under a second, and
+  the list opens as soon as you type, with "Searching…" and the address search row. If town
+  search fails, the list says so instead of staying closed.
+- The prepared town list is kept in Nextcloud's own temp folder.
+
+## 1.21.1-beta.1 - 2026-12-18
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Change place uses a real map.** The Change place window now shows the same street map as the
+  Map page (OpenStreetMap unless the admin picked their own map server in Administration settings →
+  NextSync → Map): zoom in to the street, click to drop the pin, or drag the pin. With **Outline
+  only** it keeps the built-in outline and no map server is used.
+- **Find a town in Change place.** Type a town or city (accents don't matter) and pick it from the
+  list; the pin moves there. Towns you already have photos in come first. The search uses the town
+  list on your server, so what you type never leaves it.
+- **Find a street address in Change place.** Type an address and choose "Search addresses" (or
+  press Enter when no town matches); the pin goes to the street. This asks OpenStreetMap's address
+  search (Nominatim), only when you press search, never while typing; it gets what you typed and
+  your browser's address. It's on when the map is OpenStreetMap and can be switched off in
+  Administration settings → NextSync → Map (**Address search**).
+- The admin page and README now say what OpenStreetMap sees (the browser's address, the area shown
+  and the server's name, never photos), that it's also used in Change place, and that its free
+  server is meant for light use.
 
 ## 1.21.0 - 2026-12-18
 Back up first; Nextcloud can't go back to an older version. Covers 1.20.1-beta.1 to 1.21.0-beta.5.

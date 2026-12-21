@@ -11,6 +11,7 @@ use OCA\NextSync\Service\FeedException;
 use OCA\NextSync\Service\HashService;
 use OCA\NextSync\Service\LibraryService;
 use OCA\NextSync\Service\PeopleService;
+use OCA\NextSync\Service\PlaceFinder;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\DataResponse;
@@ -32,6 +33,7 @@ class PhotosController extends OCSController {
         private PeopleService $people,
         private FavoritesService $favorites,
         private HashService $hashes,
+        private PlaceFinder $placeFinder,
         private IUserSession $userSession,
         private LoggerInterface $logger,
     ) {
@@ -61,6 +63,23 @@ class PhotosController extends OCSController {
     #[NoAdminRequired]
     public function places(): DataResponse {
         return $this->run(fn (string $uid) => ['places' => $this->library->placesList($uid), 'countries' => $this->library->countriesList($uid)]);
+    }
+
+    /**
+     * GET places/search?q=&region= : towns and cities by name from the offline place list, for
+     * Change place. results: [{name, country, lat, lon}], at most 10. Nothing is looked up
+     * outside the server.
+     */
+    #[NoAdminRequired]
+    public function placeSearch(string $q = '', string $region = ''): DataResponse {
+        return $this->run(function (string $uid) use ($q, $region) {
+            // Towns the user already has photos in come first.
+            $known = [];
+            foreach ($this->library->placesList($uid) as $p) {
+                $known[$p['name'] . '|' . ($p['country'] ?? '')] = true;
+            }
+            return ['results' => $this->placeFinder->search(mb_substr($q, 0, 100), 10, preg_match('/^[A-Za-z]{2}$/', $region) ? $region : '', $known)];
+        });
     }
 
     /**

@@ -71,6 +71,7 @@ return [
         ['name' => 'photos#personRemove', 'url' => '/api/v1/people/{id}/remove', 'verb' => 'POST', 'requirements' => $id],
         ['name' => 'photos#tags', 'url' => '/api/v1/tags', 'verb' => 'GET'],
         ['name' => 'photos#places', 'url' => '/api/v1/places', 'verb' => 'GET'],
+        ['name' => 'photos#placeSearch', 'url' => '/api/v1/places/search', 'verb' => 'GET'],
         ['name' => 'photos#search', 'url' => '/api/v1/search', 'verb' => 'GET'],
 
         // Albums

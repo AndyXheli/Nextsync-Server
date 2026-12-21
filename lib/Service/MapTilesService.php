@@ -35,6 +35,22 @@ class MapTilesService {
         return ['mode' => 'custom', 'url' => $value, 'attribution' => $attribution, 'host' => self::host($value)];
     }
 
+    /** Nominatim, OpenStreetMap's address search, used straight from the browser. */
+    public const SEARCH_HOST = 'https://nominatim.openstreetmap.org';
+
+    /**
+     * Whether Change place can look up street addresses with OpenStreetMap. Not set: on when the
+     * map itself comes from OpenStreetMap, off otherwise.
+     */
+    public function addressSearch(): bool {
+        $v = $this->appConfig->getValueString('nextsync', 'address_search', '');
+        return $v === '' ? $this->get()['mode'] === 'osm' : $v === '1';
+    }
+
+    public function setAddressSearch(bool $on): void {
+        $this->appConfig->setValueString('nextsync', 'address_search', $on ? '1' : '0');
+    }
+
     /** @throws \InvalidArgumentException */
     public function set(string $mode, string $url = '', string $attribution = ''): void {
         if ($mode === 'osm' || $mode === 'outline') {
