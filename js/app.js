@@ -3466,7 +3466,9 @@
             el('div', { class: 'nsa-card__body' },
                 el('strong', { class: 'nsa-card__title', text: a.name }),
                 el('span', { class: 'nsa-card__meta', text: [N('%n item', '%n items', a.count), rangeText(a.start, a.end)].filter(Boolean).join(' · ') }),
-                shared ? el('span', { class: 'nsa-card__meta', text: T('From {name}', { name: a.ownerName }) }) : null));
+                shared ? el('span', { class: 'nsa-card__meta', text: T('From {name}', { name: a.ownerName }) }) : null,
+                (a.members && a.members.length) ? el('span', { class: 'nsa-card__members', 'aria-label': T('Shared with {names}', { names: a.members.map((m) => m.name).join(', ') }), title: a.members.map((m) => m.name).join(', ') },
+                    [{ id: a.owner, type: 'user', name: a.ownerName }].concat(a.members.filter((m) => m.id !== a.owner)).slice(0, 4).map((m) => el('span', { class: 'nsa-avatar nsa-avatar--small' + (m.type === 'group' ? ' nsa-avatar--group' : '') }, m.type === 'group' ? icon('people', 12) : avatar(m.id, m.name, 24)))) : null));
         if (data.own.length === 0 && data.shared.length === 0) {
             main.append(emptyState('album', T('No albums yet'), T('Make one here, or select photos in the Timeline and choose "Add to album".'), button(T('New album'), 'plus', newAlbum, { primary: true })));
             return;
@@ -3626,6 +3628,37 @@
         return close;
     }
 
+    /** A user's Nextcloud profile picture. */
+    function avatar(user, name, size) {
+        const img = el('img', { class: 'nsa-avatar__img', alt: '', loading: 'lazy', src: url('/avatar/' + encodeURIComponent(user) + '/' + (size > 32 ? 128 : 64)) });
+        return img;
+    }
+
+    /**
+     * Profile pictures of who an album is shared with: the owner first, then the people and
+     * groups it's shared with (at most 6, then "+N"), and a share button for the owner.
+     */
+    function albumMembers(album, onShare) {
+        const people = [{ id: album.owner, type: 'user', name: album.ownerName || album.owner, owner: true }]
+            .concat((album.members || []).filter((m) => !(m.type === 'user' && m.id === album.owner)));
+        if (people.length < 2 && !album.link && !onShare) {
+            return null;
+        }
+        const max = 6;
+        const face = (m) => el('span', {
+            class: 'nsa-avatar' + (m.type === 'group' ? ' nsa-avatar--group' : ''),
+            title: m.owner ? T('{name} (owner)', { name: m.name }) : m.type === 'group' ? T('Group: {name}', { name: m.name }) : m.name,
+            role: 'img',
+            'aria-label': m.owner ? T('{name} (owner)', { name: m.name }) : m.name,
+        }, m.type === 'group' ? icon('people', 20) : avatar(m.id, m.name, 40));
+        const row = el('div', { class: 'nsa-members', role: 'group', 'aria-label': T('Shared with') },
+            people.slice(0, max).map(face),
+            people.length > max ? el('span', { class: 'nsa-avatar nsa-avatar--more', title: people.slice(max).map((m) => m.name).join(', '), text: '+' + (people.length - max) }) : null,
+            album.link ? el('span', { class: 'nsa-members__link', title: T('Public link on') }, icon('link', 18)) : null,
+            onShare ? button(T('Share'), 'share', onShare, { iconOnly: true, cls: 'nsa-members__share' }) : null);
+        return row;
+    }
+
     async function albumView(id) {
         let album;
         try {
@@ -3647,10 +3680,6 @@
         function drawHead() {
             const sub = [N('%n item', '%n items', album.count), rangeText(album.start, album.end), own ? null : T('Shared by {name}', { name: album.ownerName })].filter(Boolean).join(' · ');
             const actions = own ? [
-                button(T('Share'), 'share', () => shareDialog(album, (a) => {
-                    album = a;
-                    drawHead();
-                }), { primary: true }),
                 button(T('Rename'), 'edit', () => promptDialog(T('Rename album'), T('Name'), album.name, T('Rename'), async (name, close) => {
                     try {
                         album = await Albums.rename(album, name);
@@ -3681,12 +3710,10 @@
                     }
                 })),
             ];
-            const shareLine = own && ((album.shares && album.shares.length) || album.link)
-                ? el('p', { class: 'nsa-head__share' }, icon('share', 14), el('span', { text: [
-                    album.shares && album.shares.length ? T('Shared with {names}', { names: album.shares.map((s) => s.name).join(', ') }) : null,
-                    album.link ? T('Public link on') : null,
-                ].filter(Boolean).join(' · ') }))
-                : null;
+            const shareLine = albumMembers(album, own ? () => shareDialog(album, (a) => {
+                album = a;
+                drawHead();
+            }) : null);
             headBox.replaceChildren(el('a', { class: 'nsa-back', href: '#/albums' }, icon('left', 16), T('Albums')), header(album.name, sub, actions), shareLine || '');
         }
         async function refreshHead() {

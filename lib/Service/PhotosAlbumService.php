@@ -204,6 +204,8 @@ class PhotosAlbumService {
             'shares' => $viewer === $owner ? $collabs['people'] : null,
             'link' => $viewer === $owner ? $collabs['link'] : null,
             'collaborators' => $viewer === $owner ? $collabs['raw'] : null,
+            // Everyone it's shared with (people and groups), for the avatars under its title.
+            'members' => array_map(static fn ($p) => ['id' => $p['user'], 'type' => $p['type'] === self::TYPE_GROUP ? 'group' : 'user', 'name' => $p['name']], $collabs['people']),
         ];
     }
 

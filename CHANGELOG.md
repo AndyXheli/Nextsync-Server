@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.22.2-beta.4 - 2026-12-21
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **See who an album is shared with.** Under an album's title, the "Shared with …" line is now
+  profile pictures: the owner first, then everyone it's shared with (groups show a group icon;
+  more than six show "+N"), a link icon when it has a public link, and for your own albums a
+  share button that opens sharing. Album cards in Albums show the same small pictures. People
+  an album is shared with see who else has it too.
+
 ## 1.22.2-beta.3 - 2026-12-21
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
