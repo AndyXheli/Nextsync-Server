@@ -33,6 +33,9 @@ class Capabilities implements ICapability {
                 // and location, and "archived".
                 'library' => 1,
                 'albums' => 1,
+                // 1.22.0: /api/v1/smart-albums — albums the server keeps filled with photos taken
+                // at chosen places (countries or towns).
+                'smart-albums' => 1,
                 'feed' => [
                     'version' => Service\FeedService::VERSION,
                     'page-max' => Service\FeedService::PAGE_MAX,

@@ -2735,3 +2735,117 @@
     margin: 0 0 14px;
     color: var(--color-text-maxcontrast);
 }
+
+/* New album: album or smart album */
+.nsa-choices {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.nsa-choice {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    padding: 14px 16px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius-large, 12px);
+    background: var(--color-main-background);
+    color: var(--color-main-text);
+    text-align: left;
+    cursor: pointer;
+}
+
+.nsa-choice:hover,
+.nsa-choice:focus-visible {
+    background: var(--color-background-hover);
+}
+
+.nsa-choice__text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.nsa-choice__text span {
+    color: var(--color-text-maxcontrast);
+    font-size: 14px;
+}
+
+/* Smart album places */
+.nsa-smart {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.nsa-smart__list {
+    display: flex;
+    flex-direction: column;
+}
+
+.nsa-smart__row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 48px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--border-radius-large, 10px);
+    background: transparent;
+    color: var(--color-main-text);
+    text-align: left;
+    cursor: pointer;
+}
+
+.nsa-smart__row:hover,
+.nsa-smart__row:focus-visible {
+    background: var(--color-background-hover);
+}
+
+.nsa-smart__name {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+}
+
+.nsa-smart__name span,
+.nsa-smart__count {
+    color: var(--color-text-maxcontrast);
+    font-size: 13px;
+}
+
+.nsa-smart__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.nsa-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 4px 4px 10px;
+    border-radius: 999px;
+    background: var(--color-primary-element-light, var(--color-background-dark));
+    color: var(--color-main-text);
+}
+
+.nsa-chip__x {
+    display: flex;
+    padding: 4px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.nsa-card__flag--left {
+    right: auto;
+    left: 8px;
+}
