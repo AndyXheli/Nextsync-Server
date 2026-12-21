@@ -1752,12 +1752,12 @@
             }
             busy = false;
         };
-        const avatar = (p) => p.type === 1
+        const personPic = (p) => p.type === 1
             ? el('span', { class: 'nsa-avatar nsa-avatar--group' }, icon('people', 18))
-            : el('span', { class: 'nsa-avatar', style: { backgroundImage: `url(${url('/avatar/' + encodeURIComponent(p.user) + '/64')})` } });
+            : el('span', { class: 'nsa-avatar' }, avatar(p.user, p.name, 40));
         const drawShares = () => {
             list.replaceChildren(...people.map((p) => el('li', {},
-                avatar(p),
+                personPic(p),
                 el('span', { class: 'nsa-shares__name' }, p.name, p.type === 1 ? el('small', { class: 'nsa-muted', text: ' · ' + T('group') }) : null),
                 button(T('Stop sharing with {name}', { name: p.name }), 'close', () => {
                     people = people.filter((x) => !(x.user === p.user && x.type === p.type));
@@ -1810,7 +1810,7 @@
                         results.replaceChildren();
                         search.value = '';
                         save();
-                    } }, avatar(u), el('span', { text: u.name }), el('small', { class: 'nsa-muted', text: u.type === 1 ? T('group') : (u.name !== u.user ? u.user : '') })))));
+                    } }, personPic(u), el('span', { text: u.name }), el('small', { class: 'nsa-muted', text: u.type === 1 ? T('group') : (u.name !== u.user ? u.user : '') })))));
                     if (found.length === 0) {
                         results.replaceChildren(el('li', { class: 'nsa-muted', text: T('No one found') }));
                     }

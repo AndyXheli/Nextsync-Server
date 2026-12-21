@@ -1565,14 +1565,6 @@
     flex: 1;
 }
 
-.nsa-avatar {
-    flex: none;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: var(--color-background-dark) center / cover;
-}
-
 .nsa-linkbox {
     margin-top: 8px;
 }
