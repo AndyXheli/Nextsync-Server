@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.22.2-beta.5 - 2026-12-21
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Profile pictures in the album Share window look right again.** Since beta.4 they showed a
+  zoomed-in corner of the picture; they're now the whole picture, round, like under the title.
+
 ## 1.22.2-beta.4 - 2026-12-21
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
