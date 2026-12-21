@@ -334,6 +334,13 @@
     background: var(--color-primary-element-hover);
 }
 
+/* Nextcloud's own focus style washes the primary button out; keep it solid. */
+:is(button, a).nsa-btn.nsa-btn--primary:is(:focus, :focus-visible):not(:disabled) {
+    background: var(--color-primary-element);
+    color: var(--color-primary-element-text);
+    opacity: 1;
+}
+
 :is(button, a).nsa-btn--danger.nsa-btn--primary {
     background: var(--color-error);
     color: #fff;
@@ -2943,4 +2950,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.nsa-welcome__icon {
+    display: flex;
+    justify-content: center;
+    margin: 4px 0 12px;
+    color: var(--color-primary-element);
 }
