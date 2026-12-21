@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.22.2-beta.1 - 2026-12-21
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Sort and group albums.** Albums has two new menus: sort by newest photos, oldest photos, title
+  or number of items, and group by year (or no grouping). Your choice is remembered in this
+  browser.
+
 ## 1.22.1-beta.1 - 2026-12-21
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
