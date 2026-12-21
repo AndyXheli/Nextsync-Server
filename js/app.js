@@ -1186,6 +1186,9 @@
         const close = () => {
             back.remove();
             document.removeEventListener('keydown', onKey, true);
+            if (opts && opts.onClose) {
+                opts.onClose();
+            }
             if (prev && prev.focus) {
                 prev.focus();
             }
@@ -2800,6 +2803,51 @@
         open('');
     }
 
+    /**
+     * First visit: ask what the timeline should show. "All my files" (or closing) saves that, so
+     * it isn't asked again; "Choose folders" opens the full setting.
+     */
+    async function askTimelineFolders() {
+        let set;
+        try {
+            set = await ocs('settings/timeline');
+        } catch (e) {
+            return;
+        }
+        if (!set || set.chosen) {
+            return;
+        }
+        let decided = false;
+        const keepAll = async () => {
+            if (decided) {
+                return;
+            }
+            decided = true;
+            try {
+                await saveTimelineFolders({ show: [], hide: [] });
+            } catch (e) {
+                // asked again next time
+            }
+        };
+        const body = [
+            el('div', { class: 'nsa-welcome__icon' }, icon('timeline', 40)),
+            el('p', { text: T('Your timeline can show every photo and video in your files, or only the folders you choose, such as Photos or Camera Roll. You can leave out folders like Screenshots too.') }),
+            el('p', { class: 'nsa-muted', text: T('You can change this any time with Timeline folders at the top of the timeline.') }),
+        ];
+        const close = dialog(T('Welcome to NextSync'), body, (closeIt) => [
+            button(T('Choose folders'), 'folder', () => {
+                decided = true;
+                closeIt();
+                timelineFoldersDialog();
+            }),
+            button(T('Show all my files'), 'check', () => {
+                keepAll();
+                closeIt();
+            }, { primary: true }),
+        ], { onClose: keepAll });
+        return close;
+    }
+
     /** Settings: which folders the timeline, Memories, places, the map and search show. */
     async function timelineFoldersDialog() {
         let set;
@@ -4351,4 +4399,7 @@
         app.prepend(toggleNav);
     }
     route();
+    if (!PUBLIC) {
+        askTimelineFolders();
+    }
 })();

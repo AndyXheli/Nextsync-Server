@@ -169,6 +169,11 @@ class LibraryService {
         return ['show' => $show, 'hide' => array_values(array_filter($clean($raw['hide'] ?? []), static fn ($p) => $p !== ''))];
     }
 
+    /** Whether the user has ever saved their timeline folders. */
+    public function timelineFoldersChosen(string $userId): bool {
+        return $this->config->getUserValue($userId, 'nextsync', self::PREF_TIMELINE_FOLDERS, '') !== '';
+    }
+
     /**
      * Save the timeline folders. Up to 50 of each.
      * @param list<string> $show

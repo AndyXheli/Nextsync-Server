@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.22.2-beta.3 - 2026-12-21
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Choose your timeline on first visit.** The first time someone opens NextSync, it asks whether
+  the timeline should show all their files or only folders they choose (**Choose folders** opens
+  Timeline folders). Asked once per person; people who already use NextSync see it once after
+  this update. Closing it keeps all files.
+- The highlighted button in dialogs no longer looks faded when it has focus.
+
 ## 1.22.2-beta.2 - 2026-12-21
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

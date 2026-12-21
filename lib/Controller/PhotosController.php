@@ -162,10 +162,13 @@ class PhotosController extends OCSController {
         return $this->run(fn (string $uid) => ['points' => $this->library->mapPoints($uid)]);
     }
 
-    /** GET settings/timeline : {show: [folders], hide: [folders]} (show empty: all files). */
+    /**
+     * GET settings/timeline : {show: [folders], hide: [folders], chosen} (show empty: all files;
+     * chosen: false until the user has saved a choice, so the web app can ask on first use).
+     */
     #[NoAdminRequired]
     public function timelineFolders(): DataResponse {
-        return $this->run(fn (string $uid) => $this->library->timelineFolders($uid));
+        return $this->run(fn (string $uid) => $this->library->timelineFolders($uid) + ['chosen' => $this->library->timelineFoldersChosen($uid)]);
     }
 
     /** PUT settings/timeline {show, hide}: which folders the timeline, places, map and search show. */
