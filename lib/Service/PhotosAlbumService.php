@@ -18,7 +18,7 @@ use OCP\IUserManager;
  *   photos_albums_files (album_file_id, album_id, file_id, added, owner)
  *   photos_albums_collabs (album_id, collaborator_id, collaborator_type: 0 user, 1 group, 3 link)
  *
- * NextSync only reads these tables. Every change (create, rename, delete, add or remove photos,
+ * NextSync only reads these tables (except for smart albums, which the server fills itself). Every change (create, rename, delete, add or remove photos,
  * share, public link) is made in the browser through the Photos app's own WebDAV album API
  * (/remote.php/dav/photos/<user>/albums/...), so the Photos app stays in charge of its albums.
  * Albums filled by rules ("filters") only show the photos that were added by hand.
@@ -314,6 +314,60 @@ class PhotosAlbumService {
             }
         }
         return $moved;
+    }
+
+    /**
+     * Makes a Photos album for a smart album (1.22.0). Written straight into the Photos app's
+     * tables, like importNextSyncAlbums(), because the server fills it with no browser around.
+     * @throws FeedException 409 when the user already has an album with this name
+     */
+    public function createAlbum(string $user, string $name): int {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('album_id')->from(self::ALBUMS)
+            ->where($qb->expr()->eq('user', $qb->createNamedParameter($user)))
+            ->andWhere($qb->expr()->eq('name', $qb->createNamedParameter($name)));
+        if ($qb->executeQuery()->fetchOne() !== false) {
+            throw new FeedException('An album with this name already exists', Http::STATUS_CONFLICT);
+        }
+        $ins = $this->db->getQueryBuilder();
+        $ins->insert(self::ALBUMS)->values([
+            'name' => $ins->createNamedParameter($name),
+            'user' => $ins->createNamedParameter($user),
+            'created' => $ins->createNamedParameter(time(), IQueryBuilder::PARAM_INT),
+            'location' => $ins->createNamedParameter(''),
+            'last_added_photo' => $ins->createNamedParameter(-1, IQueryBuilder::PARAM_INT),
+        ])->executeStatement();
+        return $ins->getLastInsertId();
+    }
+
+    /** Adds the owner's files to a Photos album (ones already in it are skipped). @return int added */
+    public function addFiles(int $albumId, string $owner, array $fileIds): int {
+        $have = $this->files($albumId);
+        $now = time();
+        $added = 0;
+        $last = null;
+        foreach ($fileIds as $fid) {
+            $fid = (int)$fid;
+            if (isset($have[$fid])) {
+                continue;
+            }
+            $qb = $this->db->getQueryBuilder();
+            $qb->insert(self::FILES)->values([
+                'album_id' => $qb->createNamedParameter($albumId, IQueryBuilder::PARAM_INT),
+                'file_id' => $qb->createNamedParameter($fid, IQueryBuilder::PARAM_INT),
+                'added' => $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT),
+                'owner' => $qb->createNamedParameter($owner),
+            ])->executeStatement();
+            $have[$fid] = $owner;
+            $last = $fid;
+            $added++;
+        }
+        if ($last !== null) {
+            $up = $this->db->getQueryBuilder();
+            $up->update(self::ALBUMS)->set('last_added_photo', $up->createNamedParameter($last, IQueryBuilder::PARAM_INT))
+                ->where($up->expr()->eq('album_id', $up->createNamedParameter($albumId, IQueryBuilder::PARAM_INT)))->executeStatement();
+        }
+        return $added;
     }
 
     private function addCollab(int $albumId, string $id, int $type): void {

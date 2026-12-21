@@ -123,6 +123,7 @@
         heartfill: 'M12 21s-7.4-4.6-9.5-9.2C1 8.3 3.1 4.5 6.8 4.5c2 0 3.4 1 4.2 2.3.8-1.3 2.2-2.3 4.2-2.3 3.7 0 5.8 3.8 4.3 7.3C19.4 16.4 12 21 12 21z',
         copy: 'M8 3h11a2 2 0 0 1 2 2v11h-2V5H8zM5 7h10a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zm0 2v11h10V9z',
         star: 'M12 3l2.7 5.6 6.3.9-4.5 4.4 1 6.2L12 17.2 6.5 20.1l1-6.2L3 9.5l6.3-.9z',
+        sparkle: 'M11 2l2.1 5.9L19 10l-5.9 2.1L11 18l-2.1-5.9L3 10l5.9-2.1zm8 11 1 2.6 2.6 1-2.6 1L19 20.2l-1-2.6-2.6-1 2.6-1z',
         unarchive: 'M3 4h18v5h-1v11H4V9H3zm2 2v1h14V6zm1 3v9h12V9zm6 1 3.5 3.5-1.4 1.4L13 13.8V17h-2v-3.2l-1.1 1.1-1.4-1.4z',
         files: 'M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 2v16h12V9h-5V4z',
         minus: 'M5 11h14v2H5z',
@@ -3019,7 +3020,7 @@
     }
 
     async function albumsView() {
-        const newAlbum = () => promptDialog(T('New album'), T('Name'), '', T('Create'), async (name, close) => {
+        const plainAlbum = () => promptDialog(T('New album'), T('Name'), '', T('Create'), async (name, close) => {
             try {
                 const a = await Albums.create(name);
                 close();
@@ -3028,7 +3029,25 @@
                 fail(e);
             }
         });
+        // New: a normal album, or a smart album (fills itself from the places you pick).
+        const newAlbum = () => {
+            let close = null;
+            const choice = (iconName, title, text, action) => el('button', { type: 'button', class: 'nsa-choice', onclick: () => {
+                close();
+                action();
+            } }, icon(iconName, 24), el('span', { class: 'nsa-choice__text' }, el('strong', { text: title }), el('span', { text })));
+            close = dialog(T('New album'), el('div', { class: 'nsa-choices' },
+                choice('album', T('Album'), T('Add photos to it yourself.'), plainAlbum),
+                choice('sparkle', T('Smart album'), T('Fills itself with every photo taken in the countries or towns you pick, new ones included.'), smartAlbumDialog),
+            ));
+        };
         const data = await Albums.list(true);
+        let smartIds = new Set();
+        try {
+            smartIds = new Set(((await ocs('smart-albums')).smartAlbums || []).map((s) => String(s.album)));
+        } catch (e) {
+            // older server app or no smart albums: nothing to mark
+        }
         const filter = el('input', { type: 'search', class: 'nsa-input nsa-input--search', placeholder: T('Find an album'), 'aria-label': T('Find an album') });
         main.append(header(T('Albums'), cfg.photosAlbums ? T('Shared with the Photos app') : null, [
             data.own.length + data.shared.length > 8 ? filter : null,
@@ -3036,7 +3055,8 @@
         ].filter(Boolean)));
         const card = (a, shared) => el('a', { class: 'nsa-card', href: '#/albums/' + a.id, 'data-name': a.name.toLocaleLowerCase() },
             el('div', { class: 'nsa-card__cover' }, a.cover ? el('img', { src: albumCover(a, 512), alt: '', loading: 'lazy' }) : icon('album', 40),
-                !shared && ((a.shares && a.shares.length) || a.link) ? el('span', { class: 'nsa-card__flag', title: T('Shared') }, icon('share', 14)) : null),
+                !shared && ((a.shares && a.shares.length) || a.link) ? el('span', { class: 'nsa-card__flag', title: T('Shared') }, icon('share', 14)) : null,
+                smartIds.has(String(a.id)) ? el('span', { class: 'nsa-card__flag nsa-card__flag--left', title: T('Smart album') }, icon('sparkle', 14)) : null),
             el('div', { class: 'nsa-card__body' },
                 el('strong', { class: 'nsa-card__title', text: a.name }),
                 el('span', { class: 'nsa-card__meta', text: [N('%n item', '%n items', a.count), rangeText(a.start, a.end)].filter(Boolean).join(' · ') }),
@@ -3059,6 +3079,97 @@
                 c.hidden = q !== '' && !c.dataset.name.includes(q);
             });
         });
+    }
+
+    /**
+     * New smart album: search countries and towns, add them, name it, create. The server makes the
+     * album, fills it, and keeps adding photos taken there.
+     */
+    async function smartAlbumDialog() {
+        let data;
+        try {
+            data = await ocs('places');
+        } catch (e) {
+            fail(e);
+            return;
+        }
+        const countries = (data.countries || []).map((c) => ({ town: null, country: c.code, title: countryName(c.code), sub: T('Country'), count: c.count }));
+        const towns = (data.places || []).filter((p) => p.country).map((p) => ({ town: p.name, country: p.country, title: p.name, sub: countryName(p.country), count: p.count }));
+        const picked = [];
+        const key = (p) => (p.town || '') + '|' + p.country;
+        const search = el('input', { type: 'search', class: 'nsa-input nsa-input--search', placeholder: T('Search a country or town'), 'aria-label': T('Search a country or town') });
+        const results = el('div', { class: 'nsa-smart__list', role: 'list' });
+        const chosen = el('div', { class: 'nsa-smart__chosen' });
+        const name = el('input', { type: 'text', class: 'nsa-input', maxlength: '255' });
+        const nameField = el('label', { class: 'nsa-field' }, el('span', { text: T('Name') }), name);
+        const suggested = () => {
+            const names = picked.map((p) => p.title);
+            return names.length <= 2 ? names.join(' & ') : names.slice(0, 2).join(', ') + ' & ' + T('more');
+        };
+        const row = (p, add) => el('button', { type: 'button', class: 'nsa-smart__row', role: 'listitem', onclick: add },
+            icon(p.town ? 'pin' : 'map', 18),
+            el('span', { class: 'nsa-smart__name' }, el('strong', { text: p.title }), el('span', { text: p.sub })),
+            el('span', { class: 'nsa-smart__count', text: String(p.count) }),
+            icon('plus', 18));
+        function draw() {
+            const q = search.value.trim().toLocaleLowerCase();
+            const taken = new Set(picked.map(key));
+            const coveredCountry = new Set(picked.filter((p) => !p.town).map((p) => p.country));
+            const free = (p) => !taken.has(key(p)) && !coveredCountry.has(p.country);
+            const hits = q === ''
+                ? countries.filter(free).slice(0, 8)
+                : [...countries, ...towns].filter((p) => free(p) && p.title.toLocaleLowerCase().includes(q)).sort((a, b) => b.count - a.count).slice(0, 40);
+            results.replaceChildren(
+                el('h4', { class: 'nsa-dialog__sub', text: q === '' ? T('Your top places') : T('Results') }),
+                ...(hits.length ? hits.map((p) => row(p, () => {
+                    if (!p.town) {
+                        for (let i = picked.length - 1; i >= 0; i--) {
+                            if (picked[i].country === p.country) {
+                                picked.splice(i, 1);
+                            }
+                        }
+                    }
+                    picked.push(p);
+                    search.value = '';
+                    draw();
+                    search.focus();
+                })) : [el('p', { class: 'nsa-muted', text: countries.length ? T('Nothing matches.') : T('No places yet. They come from the locations in your photos.') })]));
+            chosen.replaceChildren(...(picked.length ? [
+                el('h4', { class: 'nsa-dialog__sub', text: T('In this album') }),
+                el('div', { class: 'nsa-smart__chips' }, picked.map((p) => el('span', { class: 'nsa-chip' },
+                    icon(p.town ? 'pin' : 'map', 14), el('span', { text: p.title }),
+                    el('button', { type: 'button', class: 'nsa-chip__x', 'aria-label': T('Remove {name}', { name: p.title }), onclick: () => {
+                        picked.splice(picked.indexOf(p), 1);
+                        draw();
+                    } }, icon('close', 14))))),
+                nameField,
+            ] : []));
+            name.placeholder = suggested() || T('Album name');
+            createBtn.disabled = picked.length === 0;
+        }
+        let createBtn = null;
+        const close = dialog(T('New smart album'), el('div', { class: 'nsa-smart' },
+            el('p', { class: 'nsa-muted', text: T('Pick countries or towns. Photos taken there go in, and new ones are added automatically.') }),
+            search, chosen, results), (c) => {
+            createBtn = button(T('Create'), 'check', async () => {
+                const albumName = name.value.trim() || suggested();
+                createBtn.disabled = true;
+                try {
+                    const s = await ocs('smart-albums', 'POST', { name: albumName, places: picked.map((p) => ({ town: p.town, country: p.country })) });
+                    state.albums = null;
+                    c();
+                    location.hash = '#/albums/' + (s && s.album ? s.album : '');
+                } catch (e) {
+                    createBtn.disabled = false;
+                    fail(e);
+                }
+            }, { primary: true });
+            return [button(T('Cancel'), null, c), createBtn];
+        }, { wide: true });
+        search.addEventListener('input', draw);
+        draw();
+        search.focus();
+        return close;
     }
 
     async function albumView(id) {
