@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.22.2-beta.2 - 2026-12-21
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Timeline folders.** Choose which folders the timeline shows: **Timeline folders** at the top
+  of the timeline. Pick one or more folders to show (or keep **All my files**), and folders to
+  leave out, such as Screenshots. Memories, places, the map, Videos and search follow the same
+  choice; Favorites, albums, people, Things and Folders still show everything. Each person has
+  their own setting, and your files aren't changed.
+- **Hide a folder from the timeline** straight from Folders: open the folder and choose **Hide
+  from timeline** (or **Show in timeline** to bring it back, **Add to timeline** for a folder
+  outside your chosen ones).
+
 ## 1.22.2-beta.1 - 2026-12-21
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

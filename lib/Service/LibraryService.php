@@ -139,9 +139,108 @@ class LibraryService {
 
     // ------------------------------------------------------------------- views
 
+    // ------------------------------------------------------------- timeline folders
+
+    /** User setting: which folders the timeline shows. JSON {"show": [paths], "hide": [paths]}. */
+    public const PREF_TIMELINE_FOLDERS = 'timeline_folders';
+
+    /**
+     * The user's timeline folders: show = folders to show (empty: all their files), hide =
+     * folders left out (with everything under them). Paths relative to their files, no slashes
+     * at either end.
+     * @return array{show: list<string>, hide: list<string>}
+     */
+    public function timelineFolders(string $userId): array {
+        $raw = json_decode((string)$this->config->getUserValue($userId, 'nextsync', self::PREF_TIMELINE_FOLDERS, ''), true);
+        $clean = static function ($list): array {
+            $out = [];
+            foreach (is_array($list) ? $list : [] as $p) {
+                $p = trim(str_replace('\\', '/', (string)$p), '/');
+                if (FeedService::validRoot($p)) {
+                    $out[$p] = true;
+                }
+            }
+            return array_keys($out);
+        };
+        $show = $clean($raw['show'] ?? []);
+        if (in_array('', $show, true)) {
+            $show = [];
+        }
+        return ['show' => $show, 'hide' => array_values(array_filter($clean($raw['hide'] ?? []), static fn ($p) => $p !== ''))];
+    }
+
+    /**
+     * Save the timeline folders. Up to 50 of each.
+     * @param list<string> $show
+     * @param list<string> $hide
+     * @throws FeedException
+     */
+    public function setTimelineFolders(string $userId, array $show, array $hide): array {
+        foreach ([$show, $hide] as $list) {
+            if (count($list) > 50) {
+                throw new FeedException('Too many folders', Http::STATUS_BAD_REQUEST);
+            }
+            foreach ($list as $p) {
+                if (!is_string($p) || !FeedService::validRoot(trim($p, '/'))) {
+                    throw new FeedException('Bad folder', Http::STATUS_BAD_REQUEST);
+                }
+            }
+        }
+        $this->config->setUserValue($userId, 'nextsync', self::PREF_TIMELINE_FOLDERS, json_encode(['show' => array_values($show), 'hide' => array_values($hide)]));
+        unset($this->folderFilterMemo[$userId]);
+        return $this->timelineFolders($userId);
+    }
+
+    /** @var array<string, array{show: ?array<int, true>, hide: array<int, true>}|null> */
+    private array $folderFilterMemo = [];
+
+    /**
+     * Folder ids the timeline may show and must leave out, from the user's timeline folders;
+     * null when they show everything. Folders made later under a chosen folder count too
+     * (worked out again whenever the library changes).
+     * @return array{show: ?array<int, true>, hide: array<int, true>}|null
+     */
+    private function folderFilter(string $userId): ?array {
+        if (array_key_exists($userId, $this->folderFilterMemo)) {
+            return $this->folderFilterMemo[$userId];
+        }
+        $set = $this->timelineFolders($userId);
+        $storage = $this->homeStorage($userId);
+        if (($set['show'] === [] && $set['hide'] === []) || $storage === null) {
+            return $this->folderFilterMemo[$userId] = null;
+        }
+        $key = 'tf:' . $userId . ':' . $this->mediaIndex->sync($userId, $storage) . ':' . md5(json_encode($set));
+        $cached = $this->cache?->get($key);
+        if (is_array($cached)) {
+            return $this->folderFilterMemo[$userId] = $cached;
+        }
+        $dirs = function (array $paths) use ($storage): array {
+            $out = [];
+            foreach ($paths as $p) {
+                foreach ($this->dirsUnder($storage, $p === '' ? 'files' : 'files/' . $p) as $id) {
+                    $out[$id] = true;
+                }
+            }
+            return $out;
+        };
+        $filter = ['show' => $set['show'] === [] ? null : $dirs($set['show']), 'hide' => $dirs($set['hide'])];
+        $this->cache?->set($key, $filter, 86400);
+        return $this->folderFilterMemo[$userId] = $filter;
+    }
+
+    /** Only the entries in the user's timeline folders. */
+    public function inTimelineFolders(string $userId, array $entries): array {
+        $f = $this->folderFilter($userId);
+        if ($f === null) {
+            return $entries;
+        }
+        return array_values(array_filter($entries, static fn ($e) => ($f['show'] === null || isset($f['show'][$e[self::PARENT]])) && !isset($f['hide'][$e[self::PARENT]])));
+    }
+
     /**
      * Entries for a view of $userId's library. Views:
-     *   timeline, archive, videos, folder:<fileId>, person:<id>, tag:<id>
+     *   timeline (follows the timeline folders), library (everything not archived), archive,
+     *   videos (follows the timeline folders), folder:<fileId>, person:<id>, tag:<id>
      * (Albums: see AlbumService, which filters its owner's index.)
      * @throws FeedException
      */
@@ -150,11 +249,13 @@ class LibraryService {
         [$kind, $arg] = array_pad(explode(':', $view, 2), 2, '');
         switch ($kind) {
             case 'timeline':
+                return $this->inTimelineFolders($userId, array_values(array_filter($entries, static fn ($e) => ($e[self::FLAGS] & self::F_ARCHIVED) === 0)));
+            case 'library':
                 return array_values(array_filter($entries, static fn ($e) => ($e[self::FLAGS] & self::F_ARCHIVED) === 0));
             case 'archive':
                 return array_values(array_filter($entries, static fn ($e) => ($e[self::FLAGS] & self::F_ARCHIVED) !== 0));
             case 'videos':
-                return array_values(array_filter($entries, static fn ($e) => ($e[self::FLAGS] & (self::F_VIDEO | self::F_ARCHIVED)) === self::F_VIDEO));
+                return $this->inTimelineFolders($userId, array_values(array_filter($entries, static fn ($e) => ($e[self::FLAGS] & (self::F_VIDEO | self::F_ARCHIVED)) === self::F_VIDEO)));
             case 'bounds':
                 $b = self::parseBounds($arg);
                 $inside = [];
@@ -163,7 +264,7 @@ class LibraryService {
                         $inside[$id] = true;
                     }
                 }
-                return array_values(array_filter($entries, static fn ($e) => isset($inside[$e[self::IDX]]) && ($e[self::FLAGS] & self::F_ARCHIVED) === 0));
+                return $this->inTimelineFolders($userId, array_values(array_filter($entries, static fn ($e) => isset($inside[$e[self::IDX]]) && ($e[self::FLAGS] & self::F_ARCHIVED) === 0)));
             case 'folder':
                 if (!ctype_digit($arg)) {
                     throw new FeedException('Bad folder', Http::STATUS_BAD_REQUEST);

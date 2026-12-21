@@ -2734,7 +2734,122 @@
 
     async function timelineView(view, title, emptyIcon, emptyTitle, emptyText) {
         const top = view === 'timeline' ? memoriesRow() : null;
-        await gridView(view, title, null, { emptyIcon, emptyTitle, emptyText, top });
+        const actions = view === 'timeline' && !PUBLIC ? [button(T('Timeline folders'), 'folder', () => timelineFoldersDialog())] : null;
+        await gridView(view, title, null, { emptyIcon, emptyTitle, emptyText, top, actions });
+    }
+
+    // ------------------------------------------------------------------ timeline folders
+
+    /** {show: [paths], hide: [paths]}; show empty = all the user's files. */
+    async function loadTimelineFolders() {
+        const r = await ocs('settings/timeline');
+        return { show: r.show || [], hide: r.hide || [] };
+    }
+    async function saveTimelineFolders(set) {
+        return ocs('settings/timeline', 'PUT', { show: set.show, hide: set.hide });
+    }
+    const inFolder = (path, folder) => folder === '' || path === folder || path.startsWith(folder + '/');
+
+    /**
+     * Pick a folder from the user's own files (folders with photos in them). onPick(path),
+     * '' = all files (only when allowAll).
+     */
+    function folderPicker(title, allowAll, onPick) {
+        const list = el('div', { class: 'nsa-picker' });
+        const crumbs = el('nav', { class: 'nsa-crumbs nsa-picker__crumbs', 'aria-label': T('Folder') });
+        let current = '';
+        let chooseBtn = null;
+        const open = async (path) => {
+            current = path;
+            list.replaceChildren(el('p', { class: 'nsa-muted', text: T('Loading…') }));
+            const parts = path ? path.split('/') : [];
+            crumbs.replaceChildren(el('a', { href: '#', text: T('All my files'), onclick: (e) => {
+                e.preventDefault();
+                open('');
+            } }));
+            parts.forEach((p, i) => {
+                const to = parts.slice(0, i + 1).join('/');
+                crumbs.append(el('span', { class: 'nsa-crumbs__sep', text: '/' }), i === parts.length - 1 ? el('span', { text: p }) : el('a', { href: '#', text: p, onclick: (e) => {
+                    e.preventDefault();
+                    open(to);
+                } }));
+            });
+            if (chooseBtn) {
+                chooseBtn.disabled = path === '' && !allowAll;
+                chooseBtn.querySelector('span:last-child').textContent = path === '' ? T('Choose all my files') : T('Choose “{name}”', { name: parts[parts.length - 1] });
+            }
+            try {
+                const data = await ocs('folders?path=' + encodeURIComponent(path));
+                if (current !== path) {
+                    return;
+                }
+                list.replaceChildren(...(data.folders.length ? data.folders.map((f) => el('button', { type: 'button', class: 'nsa-picker__item', onclick: () => open(f.path) },
+                    icon('folder', 20), el('span', { class: 'nsa-picker__name', text: f.name }), el('span', { class: 'nsa-muted', text: N('%n item', '%n items', f.count) }), icon('right', 16)))
+                    : [el('p', { class: 'nsa-muted', text: T('No folders with photos in here.') })]));
+            } catch (e) {
+                list.replaceChildren(el('p', { class: 'nsa-muted', text: e.message }));
+            }
+        };
+        dialog(title, [crumbs, list], (close) => {
+            chooseBtn = button(T('Choose'), 'check', () => {
+                close();
+                onPick(current);
+            }, { primary: true });
+            return [button(T('Cancel'), null, close), chooseBtn];
+        });
+        open('');
+    }
+
+    /** Settings: which folders the timeline, Memories, places, the map and search show. */
+    async function timelineFoldersDialog() {
+        let set;
+        try {
+            set = await loadTimelineFolders();
+        } catch (e) {
+            fail(e);
+            return;
+        }
+        const showList = el('ul', { class: 'nsa-tfolders' });
+        const hideList = el('ul', { class: 'nsa-tfolders' });
+        const row = (path, onRemove) => el('li', { class: 'nsa-tfolders__item' }, icon('folder', 18), el('span', { class: 'nsa-tfolders__path', text: '/' + path }),
+            button(T('Remove'), 'close', onRemove, { iconOnly: true }));
+        const draw = () => {
+            showList.replaceChildren(...(set.show.length ? set.show.map((p) => row(p, () => {
+                set.show = set.show.filter((x) => x !== p);
+                draw();
+            })) : [el('li', { class: 'nsa-tfolders__item nsa-tfolders__all' }, icon('files', 18), el('span', { text: T('All my files') }))]));
+            hideList.replaceChildren(...(set.hide.length ? set.hide.map((p) => row(p, () => {
+                set.hide = set.hide.filter((x) => x !== p);
+                draw();
+            })) : [el('li', { class: 'nsa-tfolders__none nsa-muted', text: T('Nothing left out') })]));
+        };
+        const add = (key) => folderPicker(key === 'show' ? T('Show this folder') : T('Leave out this folder'), key === 'show', (path) => {
+            if (key === 'show') {
+                // "All my files" replaces any chosen folders; a folder inside one already chosen adds nothing.
+                set.show = path === '' ? [] : set.show.some((f) => inFolder(path, f)) ? set.show : set.show.filter((f) => !inFolder(f, path)).concat(path);
+            } else if (!set.hide.some((f) => inFolder(path, f))) {
+                set.hide = set.hide.filter((f) => !inFolder(f, path)).concat(path);
+            }
+            draw();
+        });
+        draw();
+        const body = [
+            el('p', { class: 'nsa-muted', text: T('The timeline, Memories, places, the map and search show photos from these folders. Favorites, albums, people and Folders still show everything. Your files aren\'t changed.') }),
+            el('h4', { class: 'nsa-tfolders__title', text: T('Show photos from') }), showList,
+            button(T('Add a folder'), 'plus', () => add('show')),
+            el('h4', { class: 'nsa-tfolders__title', text: T('Leave out') }), hideList,
+            button(T('Leave out a folder'), 'minus', () => add('hide')),
+        ];
+        dialog(T('Timeline folders'), body, (close) => [button(T('Cancel'), null, close), button(T('Save'), 'check', async () => {
+            try {
+                await saveTimelineFolders(set);
+                close();
+                toast(T('Timeline folders saved'));
+                route();
+            } catch (e) {
+                toast(e.message, true);
+            }
+        }, { primary: true })]);
     }
 
     // ------------------------------------------------------------------ recently deleted
@@ -3807,7 +3922,37 @@
             const to = parts.slice(0, i + 1).join('/');
             crumbs.append(i === parts.length - 1 ? el('span', { 'aria-current': 'page', text: p }) : el('a', { href: '#/folders/' + to.split('/').map(encodeURIComponent).join('/'), text: p }));
         });
-        main.append(crumbs, header(path ? parts[parts.length - 1] : T('Folders'), data.count ? N('%n item in this folder', '%n items in this folder', data.count) : null));
+        const head = header(path ? parts[parts.length - 1] : T('Folders'), data.count ? N('%n item in this folder', '%n items in this folder', data.count) : null);
+        main.append(crumbs, head);
+        if (path && !PUBLIC) {
+            loadTimelineFolders().then((set) => {
+                const actions = head.querySelector('.nsa-head__actions');
+                const note = (text) => head.querySelector('.nsa-head__titles').append(el('p', { class: 'nsa-head__sub', text }));
+                const save = async (next, msg) => {
+                    try {
+                        await saveTimelineFolders(next);
+                        toast(msg);
+                        route();
+                    } catch (e) {
+                        toast(e.message, true);
+                    }
+                };
+                const byParent = set.hide.find((f) => f !== path && inFolder(path, f));
+                if (byParent) {
+                    note(T('Left out of the timeline with /{folder}', { folder: byParent }));
+                } else if (set.hide.includes(path)) {
+                    note(T('Left out of the timeline'));
+                    actions.append(button(T('Show in timeline'), 'timeline', () => save({ show: set.show, hide: set.hide.filter((f) => f !== path) }, T('Shown in the timeline again'))));
+                } else if (set.show.length && !set.show.some((f) => inFolder(path, f))) {
+                    note(T('Not in your timeline folders'));
+                    actions.append(button(T('Add to timeline'), 'plus', () => save({ show: set.show.filter((f) => !inFolder(f, path)).concat(path), hide: set.hide }, T('Added to the timeline'))));
+                } else {
+                    actions.append(button(T('Hide from timeline'), 'archive', () => save({ show: set.show, hide: set.hide.filter((f) => !inFolder(f, path)).concat(path) }, T('Left out of the timeline'))));
+                }
+            }).catch(() => {
+                // the folder still shows; only the button is missing
+            });
+        }
         if (data.folders.length) {
             main.append(el('div', { class: 'nsa-cards nsa-cards--small' }, data.folders.map((f) => el('a', { class: 'nsa-card nsa-card--folder', href: '#/folders/' + f.path.split('/').map(encodeURIComponent).join('/') },
                 el('div', { class: 'nsa-card__cover' }, f.cover ? el('img', { src: previewUrl({ fileId: f.cover, etag: '', owner: cfg.user }, 256, true), alt: '', loading: 'lazy' }) : icon('folder', 40), el('span', { class: 'nsa-card__flag' }, icon('folder', 14))),
