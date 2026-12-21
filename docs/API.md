@@ -284,6 +284,24 @@ the Photos app at `/apps/photos/public/{token}`); JSON at `…/s/{token}/album`,
 `…/s/{token}/photos?offset=&limit=`; images at `…/s/{token}/preview/{fileId}` and
 `…/s/{token}/file/{fileId}`. Items on public links have no location.
 
+## Smart albums
+
+Server app 1.22.0+ (capability `smart-albums: 1`). A smart album is a normal album (in the Photos
+app when it's installed, else NextSync's own) that the server keeps filled with the user's photos
+taken at chosen places: whole countries and/or towns, as listed by `GET places`. A background job
+adds new matches every 15 minutes. Each photo is added once only, so one the user takes out stays
+out. Deleting the album ends the smart album.
+
+| Method | Path | Body | Result |
+|---|---|---|---|
+| GET | `smart-albums` | | `{smartAlbums: [{id, album, name, places, added, filled}]}` |
+| POST | `smart-albums` | `{name, places: [{town: "Chicago" \| null, country: "US"}]}` | the smart album (the album is made and filled right away) |
+| DELETE | `smart-albums/{id}` | | `{id}` — stops filling; the album and its photos stay |
+
+`album` is the album's id as used by `albums/{id}` (`"p12"` for a Photos app album). `town: null`
+means the whole country, which covers its towns. At most 50 places. A name already used by one of
+the user's albums answers 409.
+
 ## How changes are tracked
 
 The app records every add, change, move or rename (including whole folders), copy, delete and
