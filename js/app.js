@@ -2770,9 +2770,9 @@
         const o = opts || {};
         const chips = el('div', { class: 'nsa-filters', role: 'radiogroup', 'aria-label': T('Show') });
         const year = el('select', { class: 'nsa-select', 'aria-label': T('Year') }, el('option', { value: '' }, T('Any year')));
-        // Day / Month / Year: how the photos are grouped (remembered in this browser).
+        // Day / Month: how the photos are grouped (remembered in this browser).
         const zoom = el('div', { class: 'nsa-seg nsa-zoom', role: 'radiogroup', 'aria-label': T('Group by') });
-        const zooms = [['day', T('Day')], ['month', T('Month')], ['year', T('Year')]];
+        const zooms = [['day', T('Day')], ['month', T('Month')]];
         const drawZoom = () => zoom.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', b.dataset.z === grid.zoom ? 'true' : 'false'));
         for (const [z, label] of zooms) {
             zoom.append(el('button', { type: 'button', role: 'radio', class: 'nsa-seg__btn', 'data-z': z, onclick: () => {
@@ -2821,7 +2821,7 @@
         const src = serverSource(view, o.ctx || {});
         let zoom = 'day';
         try {
-            zoom = localStorage.getItem('nextsync.zoom') || 'day';
+            zoom = localStorage.getItem('nextsync.zoom') === 'month' ? 'month' : 'day';
         } catch (e) {
             // not available
         }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.22.2-beta.11 - 2026-12-22
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Day or Month.** The Year choice is gone from the grouping switch for now; anyone who had
+  picked Year goes back to Day.
+
 ## 1.22.2-beta.10 - 2026-12-22
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
