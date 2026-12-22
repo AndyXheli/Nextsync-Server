@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.22.2-beta.8 - 2026-12-22
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Duplicates lines up.** Groups are now in an even grid: equal columns across the page, every
+  row starting at the same edge, panels in a row the same height, and every photo the same size
+  (copies two to a row inside a group).
+
 ## 1.22.2-beta.7 - 2026-12-22
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

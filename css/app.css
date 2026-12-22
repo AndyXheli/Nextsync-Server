@@ -2633,17 +2633,15 @@
     gap: 8px;
 }
 
+/* Groups in an even grid that fills the width: equal columns, rows lined up, panels in a row the
+   same height. Copies sit two to a row inside a group, so every tile is the same size. */
 .nsa-dups {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
     gap: 16px;
 }
 
-/* Groups sit side by side and fill the width; each is as wide as its copies (up to 4 a row). */
 .nsa-dup {
-    flex: 0 1 auto;
-    max-width: 100%;
     min-width: 0;
     padding: 12px;
     border-radius: 14px;
@@ -2651,7 +2649,13 @@
 }
 
 .nsa-dups .nsa-dup__items {
-    grid-template-columns: repeat(var(--n, 2), minmax(0, 150px));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 700px) {
+    .nsa-dups {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 .nsa-dup__head {
