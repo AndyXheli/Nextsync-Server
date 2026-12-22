@@ -623,7 +623,12 @@
             gap: 4,
             rendered: new Map(), // section index -> element
             destroyed: false,
+            // day: a section per day under month titles; month: a section per month; year: per year.
+            zoom: o.zoom || 'day',
         };
+        /** Smallest tile per zoom: [wide screens, phones]. */
+        const TILE_MIN = { day: [168, 96], month: [112, 72], year: [64, 44] };
+        const secTitle = (s) => g.zoom === 'year' ? s.day.slice(0, 4) : g.zoom === 'month' ? monthTitle(s.day) : dayTitle(s.day);
 
         const HEAD = 44;
         const MONTH = 52;
@@ -641,8 +646,8 @@
             // (After a reload the sections are new: load() worked out the place beforehand.)
             const anchor = keep !== undefined ? keep : (lastWidth > 0 ? topAnchor() : null);
             lastWidth = width;
-            const min = width < 600 ? 96 : 168;
-            g.gap = width < 600 ? 2 : 4;
+            const min = TILE_MIN[g.zoom][width < 600 ? 1 : 0];
+            g.gap = width < 600 || g.zoom === 'year' ? 2 : 4;
             g.cols = Math.max(2, Math.floor((width + g.gap) / (min + g.gap)));
             g.tile = (width - g.gap * (g.cols - 1)) / g.cols;
             let top = 0;
@@ -791,11 +796,11 @@
                 o.select ? el('button', {
                     type: 'button',
                     class: 'nsa-check nsa-check--day' + (allSel ? ' is-on' : ''),
-                    'aria-label': T('Select all from {day}', { day: dayTitle(s.day) }),
+                    'aria-label': T('Select all from {day}', { day: secTitle(s) }),
                     'aria-pressed': allSel ? 'true' : 'false',
                     onclick: () => selectDay(i, !allSel),
                 }, icon('check', 14)) : null,
-                el('h4', { class: 'nsa-day__title', text: dayTitle(s.day) }),
+                el(g.zoom === 'day' ? 'h4' : 'h3', { class: 'nsa-day__title' + (g.zoom === 'day' ? '' : ' nsa-day__title--big'), text: secTitle(s) }),
                 el('span', { class: 'nsa-day__count', text: N('%n item', '%n items', s.count) }));
             sec.append(head);
             const grid = el('div', { class: 'nsa-tiles', style: { gridTemplateColumns: `repeat(${g.cols}, ${g.tile}px)`, gap: g.gap + 'px' } });
@@ -808,7 +813,7 @@
 
         function tile(offset) {
             const it = itemAt(offset);
-            const size = g.tile * (window.devicePixelRatio || 1) > 300 ? 512 : 256;
+            const size = g.tile * (window.devicePixelRatio || 1) > 300 ? 512 : g.tile * (window.devicePixelRatio || 1) > 140 ? 256 : 128;
             const t = el('div', { class: 'nsa-tile', style: { width: g.tile + 'px', height: g.tile + 'px' }, 'data-offset': offset });
             if (!it) {
                 t.classList.add('is-loading');
@@ -1017,11 +1022,25 @@
             g.sections = [];
             let offset = 0;
             let lastMonth = null;
-            for (const [day, count] of d.days) {
-                const month = day.slice(0, 7);
-                g.sections.push({ day, count, offset, monthStart: month !== lastMonth, top: 0, height: 0 });
-                lastMonth = month;
-                offset += count;
+            if (g.zoom === 'day') {
+                for (const [day, count] of d.days) {
+                    const month = day.slice(0, 7);
+                    g.sections.push({ day, count, offset, monthStart: month !== lastMonth, top: 0, height: 0 });
+                    lastMonth = month;
+                    offset += count;
+                }
+            } else {
+                // One section per month or year; its "day" is its newest day (days are newest first).
+                const len = g.zoom === 'year' ? 4 : 7;
+                for (const [day, count] of d.days) {
+                    const last = g.sections[g.sections.length - 1];
+                    if (last && last.day.slice(0, len) === day.slice(0, len)) {
+                        last.count += count;
+                    } else {
+                        g.sections.push({ day, count, offset, monthStart: false, top: 0, height: 0 });
+                    }
+                    offset += count;
+                }
             }
             g.pages.clear();
             if (emptyNode) {
@@ -1041,12 +1060,13 @@
             ro.observe(canvas);
             if (keep) {
                 // Days are newest first: the same day, or the next older one if it's gone now.
-                let si = g.sections.findIndex((x) => x.day <= keep.day);
+                const len = g.zoom === 'year' ? 4 : g.zoom === 'month' ? 7 : 10;
+                let si = g.sections.findIndex((x) => x.day.slice(0, len) <= keep.day.slice(0, len));
                 if (si < 0) {
                     si = g.sections.length - 1;
                 }
                 keep.si = si;
-                if (g.sections[si].day !== keep.day) {
+                if (g.sections[si].day !== keep.day || g.zoom !== 'day') {
                     keep.item = 0;
                     keep.frac = 0;
                 } else if (keep.item >= 0) {
@@ -1069,6 +1089,24 @@
         };
         g.itemAt = itemAt;
         g.ensure = ensure;
+        /** Day, month or year sections; stays on the same photos. */
+        g.setZoom = async function (z) {
+            if (!TILE_MIN[z] || z === g.zoom) {
+                return;
+            }
+            const place = lastWidth > 0 && g.sections.length ? topAnchor() : null;
+            if (place) {
+                // The photo at the top is found again by its day.
+                place.item = -1;
+                place.px = 0;
+            }
+            g.zoom = z;
+            for (const [i, node] of g.rendered) {
+                node.remove();
+                g.rendered.delete(i);
+            }
+            await g.load(place);
+        };
         /** Switch the grid off (hidden) or on: no scrubber, nothing drawn while off. */
         g.setOff = function (off) {
             g.off = off;
@@ -2732,7 +2770,23 @@
         const o = opts || {};
         const chips = el('div', { class: 'nsa-filters', role: 'radiogroup', 'aria-label': T('Show') });
         const year = el('select', { class: 'nsa-select', 'aria-label': T('Year') }, el('option', { value: '' }, T('Any year')));
-        const bar = el('div', { class: 'nsa-toolbar' }, chips, year);
+        // Day / Month / Year: how the photos are grouped (remembered in this browser).
+        const zoom = el('div', { class: 'nsa-seg nsa-zoom', role: 'radiogroup', 'aria-label': T('Group by') });
+        const zooms = [['day', T('Day')], ['month', T('Month')], ['year', T('Year')]];
+        const drawZoom = () => zoom.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', b.dataset.z === grid.zoom ? 'true' : 'false'));
+        for (const [z, label] of zooms) {
+            zoom.append(el('button', { type: 'button', role: 'radio', class: 'nsa-seg__btn', 'data-z': z, onclick: () => {
+                try {
+                    localStorage.setItem('nextsync.zoom', z);
+                } catch (e) {
+                    // private mode: just not remembered
+                }
+                grid.setZoom(z).then(drawZoom);
+                drawZoom();
+            } }, label));
+        }
+        drawZoom();
+        const bar = el('div', { class: 'nsa-toolbar' }, chips, year, el('span', { class: 'nsa-toolbar__gap' }), zoom);
         const choices = FILTERS.filter(([k]) => !(o.noVideos && (k === 'videos' || k === 'photos' || k === 'live')));
         for (const [k, label] of choices) {
             chips.append(el('button', { type: 'button', role: 'radio', class: 'nsa-chip-btn', 'data-k': k, 'aria-checked': k === src.params.filter ? 'true' : 'false', onclick: () => {
@@ -2765,7 +2819,13 @@
     async function gridView(view, title, sub, opts) {
         const o = opts || {};
         const src = serverSource(view, o.ctx || {});
-        const grid = PhotoGrid(src, { onEmpty: () => emptyState(o.emptyIcon || 'photos', o.emptyTitle || T('Nothing here'), o.emptyText || null) });
+        let zoom = 'day';
+        try {
+            zoom = localStorage.getItem('nextsync.zoom') || 'day';
+        } catch (e) {
+            // not available
+        }
+        const grid = PhotoGrid(src, { zoom: o.noTools ? 'day' : zoom, onEmpty: () => emptyState(o.emptyIcon || 'photos', o.emptyTitle || T('Nothing here'), o.emptyText || null) });
         const bar = selectionBar(grid, Object.assign({ archive: view === 'archive', favorites: view === 'favorites' }, o.ctx || {}));
         if (o.params) {
             Object.assign(src.params, o.params);
