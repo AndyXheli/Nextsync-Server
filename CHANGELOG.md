@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.22.2-beta.10 - 2026-12-22
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Day, Month or Year.** A switch on the right of the filter bar groups the photos by day (as
+  before: month titles with each day under them), by month (one group per month, smaller
+  photos) or by year (one group per year, small photos to skim years quickly). It stays on the
+  same photos when you switch, is remembered in your browser, and works in the timeline,
+  Favorites, Videos, albums, places and the other photo views.
+
 ## 1.22.2-beta.9 - 2026-12-22
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

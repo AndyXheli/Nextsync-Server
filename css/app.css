@@ -3091,3 +3091,25 @@
 .nsa-avatar--small + .nsa-avatar--small {
     margin-left: -6px;
 }
+
+/* Day / Month / Year switch */
+.nsa-toolbar__gap {
+    flex: 1;
+}
+
+.nsa-zoom {
+    flex: none;
+    margin-bottom: 0;
+}
+
+@media (max-width: 600px) {
+    .nsa-toolbar {
+        flex-wrap: wrap;
+    }
+}
+
+.nsa-day__title--big {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+}
