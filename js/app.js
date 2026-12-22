@@ -3128,7 +3128,7 @@
                 if (items.length < 2) {
                     continue;
                 }
-                list.append(el('section', { class: 'nsa-dup', 'aria-label': items[0].name, style: { '--n': String(Math.min(items.length, 4)) } },
+                list.append(el('section', { class: 'nsa-dup', 'aria-label': items[0].name },
                     el('header', { class: 'nsa-dup__head' }, el('strong', { text: items[0].name }),
                         el('span', { text: N('%n copy', '%n copies', items.length) + ' · ' + bytes(g.size) })),
                     el('div', { class: 'nsa-dup__items' }, items.map((it, i) => {
