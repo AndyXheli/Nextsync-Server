@@ -138,6 +138,9 @@ class AlbumService {
             $out['ownerName'] = $this->userManager->getDisplayName($owner) ?? $owner;
             $out['shares'] = $isOwner ? array_map(fn ($u) => ['user' => $u, 'name' => $this->userManager->getDisplayName($u) ?? $u], $this->shareUsers((int)$album['id'])) : null;
             $out['link'] = $isOwner ? $album['link_token'] : null;
+            // Everyone the album is shared with, for the avatars under its title (the owner and
+            // the people it's shared with see this; public links don't).
+            $out['members'] = array_map(fn ($u) => ['id' => $u, 'type' => 'user', 'name' => $this->userManager->getDisplayName($u) ?? $u], $this->shareUsers((int)$album['id']));
         }
         return $out;
     }

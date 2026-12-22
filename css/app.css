@@ -275,6 +275,17 @@
     padding-top: 4px;
 }
 
+.nsa-album-year {
+    margin: 18px 0 8px;
+    color: var(--color-text-maxcontrast);
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.nsa-album-year:first-child {
+    margin-top: 0;
+}
+
 .nsa-section-title {
     margin: 32px 0 12px;
     font-size: 18px;
@@ -321,6 +332,13 @@
 
 :is(button, a).nsa-btn--primary:hover:not(:disabled) {
     background: var(--color-primary-element-hover);
+}
+
+/* Nextcloud's own focus style washes the primary button out; keep it solid. */
+:is(button, a).nsa-btn.nsa-btn--primary:is(:focus, :focus-visible):not(:disabled) {
+    background: var(--color-primary-element);
+    color: var(--color-primary-element-text);
+    opacity: 1;
 }
 
 :is(button, a).nsa-btn--danger.nsa-btn--primary {
@@ -1547,14 +1565,6 @@
     flex: 1;
 }
 
-.nsa-avatar {
-    flex: none;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: var(--color-background-dark) center / cover;
-}
-
 .nsa-linkbox {
     margin-top: 8px;
 }
@@ -1581,6 +1591,68 @@
     color: var(--color-main-background);
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
     font-weight: 600;
+}
+
+.nsa-toast--progress {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    overflow: hidden;
+    min-width: 220px;
+}
+
+.nsa-toast__bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background: rgba(127, 127, 127, 0.35);
+}
+
+.nsa-toast__fill {
+    display: block;
+    width: 0;
+    height: 100%;
+    background: var(--color-primary-element-light, #8ab4f8);
+    transition: width 0.2s;
+}
+
+.nsa-toast--progress .nsa-spinner {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: nsa-spin 0.8s linear infinite;
+    flex: none;
+}
+
+.nsa-dup__item.is-busy .nsa-dup__thumb::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.25);
+}
+
+.nsa-dup__item,
+.nsa-dup {
+    transition: opacity 0.25s, transform 0.25s;
+}
+
+.nsa-dup__item.is-gone,
+.nsa-dup.is-gone {
+    opacity: 0;
+    transform: scale(0.9);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nsa-dup__item,
+    .nsa-dup {
+        transition: none;
+    }
 }
 
 .nsa-toast--error {
@@ -2623,10 +2695,29 @@
     gap: 8px;
 }
 
+/* Groups in an even grid that fills the width: equal columns, rows lined up, panels in a row the
+   same height. Copies sit two to a row inside a group, so every tile is the same size. */
 .nsa-dups {
-    display: flex;
-    flex-direction: column;
-    gap: 22px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 16px;
+}
+
+.nsa-dup {
+    min-width: 0;
+    padding: 12px;
+    border-radius: 14px;
+    background: var(--color-background-hover);
+}
+
+.nsa-dups .nsa-dup__items {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 700px) {
+    .nsa-dups {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 .nsa-dup__head {
@@ -2848,4 +2939,177 @@
 .nsa-card__flag--left {
     right: auto;
     left: 8px;
+}
+
+/* Timeline folders */
+.nsa-tfolders {
+    list-style: none;
+    margin: 4px 0 8px;
+    padding: 0;
+}
+
+.nsa-tfolders__title {
+    margin: 16px 0 0;
+    font-size: 15px;
+}
+
+.nsa-tfolders__item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 4px 4px 8px;
+    border-radius: 8px;
+}
+
+.nsa-tfolders__item:hover {
+    background: var(--color-background-hover);
+}
+
+.nsa-tfolders__path {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nsa-tfolders__all {
+    min-height: 44px;
+}
+
+.nsa-tfolders__none {
+    padding: 8px;
+}
+
+.nsa-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 200px;
+    max-height: 50vh;
+    overflow-y: auto;
+    margin-top: 8px;
+}
+
+.nsa-picker__crumbs {
+    margin: 0;
+}
+
+.nsa-picker button.nsa-picker__item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 10px;
+    margin: 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.nsa-picker button.nsa-picker__item:hover,
+.nsa-picker button.nsa-picker__item:focus-visible {
+    background: var(--color-background-hover);
+}
+
+.nsa-picker__name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nsa-welcome__icon {
+    display: flex;
+    justify-content: center;
+    margin: 4px 0 12px;
+    color: var(--color-primary-element);
+}
+
+/* Who an album is shared with */
+.nsa-members {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 4px 0 12px;
+    flex-wrap: wrap;
+}
+
+.nsa-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    overflow: hidden;
+    flex: none;
+    background: var(--color-background-dark);
+    color: var(--color-text-maxcontrast);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+.nsa-avatar__img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.nsa-avatar--more {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-main-text);
+}
+
+.nsa-members__link {
+    display: inline-flex;
+    color: var(--color-text-maxcontrast);
+}
+
+.nsa-members .nsa-members__share {
+    margin-left: 2px;
+}
+
+.nsa-card__members {
+    display: flex;
+    margin-top: 6px;
+}
+
+.nsa-avatar--small {
+    width: 22px;
+    height: 22px;
+    box-shadow: 0 0 0 2px var(--color-main-background);
+}
+
+.nsa-avatar--small + .nsa-avatar--small {
+    margin-left: -6px;
+}
+
+/* Day / Month / Year switch */
+.nsa-toolbar__gap {
+    flex: 1;
+}
+
+.nsa-zoom {
+    flex: none;
+    margin-bottom: 0;
+}
+
+@media (max-width: 600px) {
+    .nsa-toolbar {
+        flex-wrap: wrap;
+    }
+}
+
+.nsa-day__title--big {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
 }

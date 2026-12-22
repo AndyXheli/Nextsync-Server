@@ -35,6 +35,13 @@ class AlbumController extends OCSController {
         return $this->run(fn (string $uid) => $this->access->listFor($uid));
     }
 
+    /** Photo ids of up to 50 albums: ?ids=p12,p13. */
+    #[NoAdminRequired]
+    public function items(string $ids = ''): DataResponse {
+        $list = array_slice(array_values(array_filter(array_map('trim', explode(',', $ids)), 'strlen')), 0, 50);
+        return $this->run(fn (string $uid) => $this->access->items($uid, $list));
+    }
+
     #[NoAdminRequired]
     public function create(string $name = '', array $fileIds = []): DataResponse {
         return $this->run(fn (string $uid) => $this->albums->create($uid, $name, $fileIds));

@@ -198,13 +198,23 @@ class PhotosAlbumService {
             'cover' => $cover,
             'start' => $entries === [] ? null : end($entries)[1],
             'end' => $entries === [] ? null : $entries[0][1],
+            // Changes whenever photos are added or removed (phones re-read the list only then).
+            'version' => self::version($ids),
             'updated' => (int)$album['created'],
             'owner' => $owner,
             'ownerName' => $this->userManager->getDisplayName($owner) ?? $owner,
             'shares' => $viewer === $owner ? $collabs['people'] : null,
             'link' => $viewer === $owner ? $collabs['link'] : null,
             'collaborators' => $viewer === $owner ? $collabs['raw'] : null,
+            // Everyone it's shared with (people and groups), for the avatars under its title.
+            'members' => array_map(static fn ($p) => ['id' => $p['user'], 'type' => $p['type'] === self::TYPE_GROUP ? 'group' : 'user', 'name' => $p['name']], $collabs['people']),
         ];
+    }
+
+    /** Short stamp of an album's photo ids (any order). */
+    public static function version(array $ids): string {
+        sort($ids);
+        return substr(md5(implode(',', $ids)), 0, 12);
     }
 
     private function collaborators(int $albumId): array {

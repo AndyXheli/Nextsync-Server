@@ -1,5 +1,120 @@
 # Changelog
 
+## 1.22.2 - 2026-12-22
+Back up first; Nextcloud can't go back to an older version. Covers 1.22.2-beta.1 to 1.22.2-beta.11.
+
+**New**
+- **Timeline folders.** Choose which folders the timeline shows (button at the top of the
+  timeline): pick folders to show, or keep All my files, and folders to leave out, such as
+  Screenshots. Memories, places, the map, Videos and search follow it; Favorites, albums, people
+  and Folders still show everything. Each person has their own setting, and the first time
+  someone opens NextSync it asks. Folders can also be hidden or shown straight from Folders.
+- **Day or Month.** A switch on the filter bar groups photos by day (as before) or by month.
+- **See who an album is shared with.** Profile pictures of the owner and everyone it's shared
+  with sit under the album's title and on album cards, with a share button for your own albums.
+- **Sort and group albums** by newest or oldest photos, title or number of items, and by year.
+- **Albums open instantly in the phone apps**: albums carry a `version`, and phones can read the
+  photos of many albums at once (`GET /api/v1/albums/items`, capability `album-items: 1`).
+
+**Better**
+- **Deleting shows progress** ("Deleting 4 of 10…") and finishes faster.
+- **Duplicates fills the page** in an even grid, and deleted copies disappear right away without
+  reloading the page.
+
+**Fixed**
+- Profile pictures in the album Share window show the whole picture.
+- The highlighted button in dialogs no longer looks faded when it has focus.
+
+## 1.22.2-beta.11 - 2026-12-22
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Day or Month.** The Year choice is gone from the grouping switch for now; anyone who had
+  picked Year goes back to Day.
+
+## 1.22.2-beta.10 - 2026-12-22
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Day, Month or Year.** A switch on the right of the filter bar groups the photos by day (as
+  before: month titles with each day under them), by month (one group per month, smaller
+  photos) or by year (one group per year, small photos to skim years quickly). It stays on the
+  same photos when you switch, is remembered in your browser, and works in the timeline,
+  Favorites, Videos, albums, places and the other photo views.
+
+## 1.22.2-beta.9 - 2026-12-22
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Deleting shows what's happening.** A message at the bottom says "Deleting 4 of 10…" with a
+  progress bar, then "10 items moved to Recently deleted". Deletes run four at a time, so big
+  selections finish faster.
+- **Duplicates updates in place.** The Delete button says "Deleting…", each copy fades out as
+  soon as it's gone, a group disappears once only one copy is left, and the total at the top
+  updates. No more waiting for the whole page to reload.
+
+## 1.22.2-beta.8 - 2026-12-22
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Duplicates lines up.** Groups are now in an even grid: equal columns across the page, every
+  row starting at the same edge, panels in a row the same height, and every photo the same size
+  (copies two to a row inside a group).
+
+## 1.22.2-beta.7 - 2026-12-22
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Duplicates fills the page.** Groups now sit side by side across the whole width (each in its
+  own light panel, as wide as its copies, up to four a row) instead of one long column with
+  empty space on the right. On phones they still stack.
+
+## 1.22.2-beta.6 - 2026-12-21
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Albums open instantly in the phone apps.** Each album in the albums list now has a `version`
+  that changes when photos are added or removed, and `GET /api/v1/albums/items?ids=p12,p13` returns
+  the photo ids of up to 50 albums at once. Phones keep the lists and re-read only albums that
+  changed. Capability `album-items: 1`.
+
+## 1.22.2-beta.5 - 2026-12-21
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Profile pictures in the album Share window look right again.** Since beta.4 they showed a
+  zoomed-in corner of the picture; they're now the whole picture, round, like under the title.
+
+## 1.22.2-beta.4 - 2026-12-21
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **See who an album is shared with.** Under an album's title, the "Shared with …" line is now
+  profile pictures: the owner first, then everyone it's shared with (groups show a group icon;
+  more than six show "+N"), a link icon when it has a public link, and for your own albums a
+  share button that opens sharing. Album cards in Albums show the same small pictures. People
+  an album is shared with see who else has it too.
+
+## 1.22.2-beta.3 - 2026-12-21
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Choose your timeline on first visit.** The first time someone opens NextSync, it asks whether
+  the timeline should show all their files or only folders they choose (**Choose folders** opens
+  Timeline folders). Asked once per person; people who already use NextSync see it once after
+  this update. Closing it keeps all files.
+- The highlighted button in dialogs no longer looks faded when it has focus.
+
+## 1.22.2-beta.2 - 2026-12-21
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Timeline folders.** Choose which folders the timeline shows: **Timeline folders** at the top
+  of the timeline. Pick one or more folders to show (or keep **All my files**), and folders to
+  leave out, such as Screenshots. Memories, places, the map, Videos and search follow the same
+  choice; Favorites, albums, people, Things and Folders still show everything. Each person has
+  their own setting, and your files aren't changed.
+- **Hide a folder from the timeline** straight from Folders: open the folder and choose **Hide
+  from timeline** (or **Show in timeline** to bring it back, **Add to timeline** for a folder
+  outside your chosen ones).
+
+## 1.22.2-beta.1 - 2026-12-21
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Sort and group albums.** Albums has two new menus: sort by newest photos, oldest photos, title
+  or number of items, and group by year (or no grouping). Your choice is remembered in this
+  browser.
+
 ## 1.22.1 - 2026-12-21
 Back up first; Nextcloud can't go back to an older version. Covers 1.21.1-beta.1 to 1.22.1-beta.1.
 

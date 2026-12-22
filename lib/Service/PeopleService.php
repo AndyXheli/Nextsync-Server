@@ -51,7 +51,7 @@ class PeopleService {
         if (!$this->available()) {
             return [];
         }
-        $shown = array_flip(array_map(static fn ($e) => $e[0], $this->library->viewEntries($userId, 'timeline')));
+        $shown = array_flip(array_map(static fn ($e) => $e[0], $this->library->viewEntries($userId, 'library')));
         $qb = $this->db->getQueryBuilder();
         $qb->select('c.id', 'c.title', 'd.file_id', 'd.x', 'd.y', 'd.width', 'd.height')->selectAlias('d.id', 'det')
             ->from(self::CLUSTERS, 'c')
@@ -395,7 +395,7 @@ class PeopleService {
 
     /** Visible tags on the user's photos: [{id, name, count, cover}], most photos first. */
     public function tags(string $userId): array {
-        $entries = $this->library->viewEntries($userId, 'timeline');
+        $entries = $this->library->viewEntries($userId, 'library');
         $pos = [];
         foreach ($entries as $i => $e) {
             $pos[$e[0]] = $i;

@@ -81,7 +81,13 @@
             } else if (k.startsWith('on') && typeof v === 'function') {
                 e.addEventListener(k.slice(2), v);
             } else if (k === 'style' && typeof v === 'object') {
-                Object.assign(e.style, v);
+                for (const [prop, val] of Object.entries(v)) {
+                    if (prop.startsWith('--')) {
+                        e.style.setProperty(prop, val);
+                    } else {
+                        e.style[prop] = val;
+                    }
+                }
             } else {
                 e.setAttribute(k, v === true ? '' : v);
             }
@@ -201,6 +207,29 @@
         const t = el('div', { class: 'nsa-toast' + (isError ? ' nsa-toast--error' : ''), text: msg });
         box.append(t);
         setTimeout(() => t.remove(), isError ? 7000 : 3500);
+    }
+    /**
+     * A toast that stays while something runs: update(text, fraction) changes it, done() removes it.
+     */
+    function progressToast(msg) {
+        let box = document.querySelector('.nsa-toasts');
+        if (!box) {
+            box = el('div', { class: 'nsa-toasts', role: 'status', 'aria-live': 'polite' });
+            document.body.append(box);
+        }
+        const text = el('span', { text: msg });
+        const fill = el('span', { class: 'nsa-toast__fill' });
+        const t = el('div', { class: 'nsa-toast nsa-toast--progress' }, el('span', { class: 'nsa-spinner', 'aria-hidden': 'true' }), text, el('span', { class: 'nsa-toast__bar' }, fill));
+        box.append(t);
+        return {
+            update(m, f) {
+                text.textContent = m;
+                fill.style.width = Math.round(Math.max(0, Math.min(1, f)) * 100) + '%';
+            },
+            done() {
+                t.remove();
+            },
+        };
     }
     function fail(e) {
         console.error(e);
@@ -594,7 +623,12 @@
             gap: 4,
             rendered: new Map(), // section index -> element
             destroyed: false,
+            // day: a section per day under month titles; month: a section per month; year: per year.
+            zoom: o.zoom || 'day',
         };
+        /** Smallest tile per zoom: [wide screens, phones]. */
+        const TILE_MIN = { day: [168, 96], month: [112, 72], year: [64, 44] };
+        const secTitle = (s) => g.zoom === 'year' ? s.day.slice(0, 4) : g.zoom === 'month' ? monthTitle(s.day) : dayTitle(s.day);
 
         const HEAD = 44;
         const MONTH = 52;
@@ -612,8 +646,8 @@
             // (After a reload the sections are new: load() worked out the place beforehand.)
             const anchor = keep !== undefined ? keep : (lastWidth > 0 ? topAnchor() : null);
             lastWidth = width;
-            const min = width < 600 ? 96 : 168;
-            g.gap = width < 600 ? 2 : 4;
+            const min = TILE_MIN[g.zoom][width < 600 ? 1 : 0];
+            g.gap = width < 600 || g.zoom === 'year' ? 2 : 4;
             g.cols = Math.max(2, Math.floor((width + g.gap) / (min + g.gap)));
             g.tile = (width - g.gap * (g.cols - 1)) / g.cols;
             let top = 0;
@@ -762,11 +796,11 @@
                 o.select ? el('button', {
                     type: 'button',
                     class: 'nsa-check nsa-check--day' + (allSel ? ' is-on' : ''),
-                    'aria-label': T('Select all from {day}', { day: dayTitle(s.day) }),
+                    'aria-label': T('Select all from {day}', { day: secTitle(s) }),
                     'aria-pressed': allSel ? 'true' : 'false',
                     onclick: () => selectDay(i, !allSel),
                 }, icon('check', 14)) : null,
-                el('h4', { class: 'nsa-day__title', text: dayTitle(s.day) }),
+                el(g.zoom === 'day' ? 'h4' : 'h3', { class: 'nsa-day__title' + (g.zoom === 'day' ? '' : ' nsa-day__title--big'), text: secTitle(s) }),
                 el('span', { class: 'nsa-day__count', text: N('%n item', '%n items', s.count) }));
             sec.append(head);
             const grid = el('div', { class: 'nsa-tiles', style: { gridTemplateColumns: `repeat(${g.cols}, ${g.tile}px)`, gap: g.gap + 'px' } });
@@ -779,7 +813,7 @@
 
         function tile(offset) {
             const it = itemAt(offset);
-            const size = g.tile * (window.devicePixelRatio || 1) > 300 ? 512 : 256;
+            const size = g.tile * (window.devicePixelRatio || 1) > 300 ? 512 : g.tile * (window.devicePixelRatio || 1) > 140 ? 256 : 128;
             const t = el('div', { class: 'nsa-tile', style: { width: g.tile + 'px', height: g.tile + 'px' }, 'data-offset': offset });
             if (!it) {
                 t.classList.add('is-loading');
@@ -988,11 +1022,25 @@
             g.sections = [];
             let offset = 0;
             let lastMonth = null;
-            for (const [day, count] of d.days) {
-                const month = day.slice(0, 7);
-                g.sections.push({ day, count, offset, monthStart: month !== lastMonth, top: 0, height: 0 });
-                lastMonth = month;
-                offset += count;
+            if (g.zoom === 'day') {
+                for (const [day, count] of d.days) {
+                    const month = day.slice(0, 7);
+                    g.sections.push({ day, count, offset, monthStart: month !== lastMonth, top: 0, height: 0 });
+                    lastMonth = month;
+                    offset += count;
+                }
+            } else {
+                // One section per month or year; its "day" is its newest day (days are newest first).
+                const len = g.zoom === 'year' ? 4 : 7;
+                for (const [day, count] of d.days) {
+                    const last = g.sections[g.sections.length - 1];
+                    if (last && last.day.slice(0, len) === day.slice(0, len)) {
+                        last.count += count;
+                    } else {
+                        g.sections.push({ day, count, offset, monthStart: false, top: 0, height: 0 });
+                    }
+                    offset += count;
+                }
             }
             g.pages.clear();
             if (emptyNode) {
@@ -1012,12 +1060,13 @@
             ro.observe(canvas);
             if (keep) {
                 // Days are newest first: the same day, or the next older one if it's gone now.
-                let si = g.sections.findIndex((x) => x.day <= keep.day);
+                const len = g.zoom === 'year' ? 4 : g.zoom === 'month' ? 7 : 10;
+                let si = g.sections.findIndex((x) => x.day.slice(0, len) <= keep.day.slice(0, len));
                 if (si < 0) {
                     si = g.sections.length - 1;
                 }
                 keep.si = si;
-                if (g.sections[si].day !== keep.day) {
+                if (g.sections[si].day !== keep.day || g.zoom !== 'day') {
                     keep.item = 0;
                     keep.frac = 0;
                 } else if (keep.item >= 0) {
@@ -1040,6 +1089,24 @@
         };
         g.itemAt = itemAt;
         g.ensure = ensure;
+        /** Day, month or year sections; stays on the same photos. */
+        g.setZoom = async function (z) {
+            if (!TILE_MIN[z] || z === g.zoom) {
+                return;
+            }
+            const place = lastWidth > 0 && g.sections.length ? topAnchor() : null;
+            if (place) {
+                // The photo at the top is found again by its day.
+                place.item = -1;
+                place.px = 0;
+            }
+            g.zoom = z;
+            for (const [i, node] of g.rendered) {
+                node.remove();
+                g.rendered.delete(i);
+            }
+            await g.load(place);
+        };
         /** Switch the grid off (hidden) or on: no scrubber, nothing drawn while off. */
         g.setOff = function (off) {
             g.off = off;
@@ -1186,6 +1253,9 @@
         const close = () => {
             back.remove();
             document.removeEventListener('keydown', onKey, true);
+            if (opts && opts.onClose) {
+                opts.onClose();
+            }
             if (prev && prev.focus) {
                 prev.focus();
             }
@@ -1694,34 +1764,51 @@
         return n;
     }
 
-    function deleteDialog(items, after) {
+    /**
+     * Ask, then move items to the trash, 4 at a time, with a progress toast.
+     * opts.onStart(): called when deleting starts. opts.onItem(item, ok): after each one.
+     * after(ok, failed): at the end.
+     */
+    function deleteDialog(items, after, opts = {}) {
         const own = items.filter((i) => isOwn(i) && i.path);
         dialog(N('Delete %n item?', 'Delete %n items?', own.length), el('p', { text: T('They go to the Nextcloud trash, where you can restore them for a while.') }), (close) => [
             button(T('Cancel'), null, close),
             button(T('Delete'), 'trash', async () => {
                 close();
+                opts.onStart && opts.onStart();
+                const progress = progressToast(N('Deleting %n item…', 'Deleting %n items…', own.length));
                 let ok = 0;
+                let done = 0;
                 // Unstar first: a starred file in the trash breaks favorites lists in Nextcloud 35.
                 const starred = own.filter((i) => i.favorite).map((i) => i.fileId);
                 if (starred.length) {
                     await setFavorite(starred, false).catch(() => 0);
                 }
-                for (const it of own) {
-                    try {
-                        const r = await fetch(davUrl(it), { method: 'DELETE', headers: { requesttoken: token() }, credentials: 'same-origin' });
-                        if (r.ok || r.status === 404) {
-                            ok++;
+                const queue = own.slice();
+                const worker = async () => {
+                    while (queue.length) {
+                        const it = queue.shift();
+                        let good = false;
+                        try {
+                            const r = await fetch(davUrl(it), { method: 'DELETE', headers: { requesttoken: token() }, credentials: 'same-origin' });
+                            good = r.ok || r.status === 404;
+                        } catch (e) {
+                            // counted below
                         }
-                    } catch (e) {
-                        // counted below
+                        ok += good ? 1 : 0;
+                        done++;
+                        progress.update(T('Deleting {n} of {total}…', { n: done, total: own.length }), done / own.length);
+                        opts.onItem && opts.onItem(it, good);
                     }
-                }
+                };
+                await Promise.all([worker(), worker(), worker(), worker()]);
+                progress.done();
                 if (ok < own.length) {
-                    toast(T('{n} could not be deleted', { n: own.length - ok }), true);
+                    toast(N('%n item deleted', '%n items deleted', ok) + ' · ' + T('{n} could not be deleted', { n: own.length - ok }), true);
                 } else {
-                    toast(N('%n item deleted', '%n items deleted', ok));
+                    toast(N('%n item moved to Recently deleted', '%n items moved to Recently deleted', ok));
                 }
-                after && after();
+                after && after(ok, own.length - ok);
             }, { primary: true, danger: true }),
         ]);
     }
@@ -1749,12 +1836,12 @@
             }
             busy = false;
         };
-        const avatar = (p) => p.type === 1
+        const personPic = (p) => p.type === 1
             ? el('span', { class: 'nsa-avatar nsa-avatar--group' }, icon('people', 18))
-            : el('span', { class: 'nsa-avatar', style: { backgroundImage: `url(${url('/avatar/' + encodeURIComponent(p.user) + '/64')})` } });
+            : el('span', { class: 'nsa-avatar' }, avatar(p.user, p.name, 40));
         const drawShares = () => {
             list.replaceChildren(...people.map((p) => el('li', {},
-                avatar(p),
+                personPic(p),
                 el('span', { class: 'nsa-shares__name' }, p.name, p.type === 1 ? el('small', { class: 'nsa-muted', text: ' · ' + T('group') }) : null),
                 button(T('Stop sharing with {name}', { name: p.name }), 'close', () => {
                     people = people.filter((x) => !(x.user === p.user && x.type === p.type));
@@ -1807,7 +1894,7 @@
                         results.replaceChildren();
                         search.value = '';
                         save();
-                    } }, avatar(u), el('span', { text: u.name }), el('small', { class: 'nsa-muted', text: u.type === 1 ? T('group') : (u.name !== u.user ? u.user : '') })))));
+                    } }, personPic(u), el('span', { text: u.name }), el('small', { class: 'nsa-muted', text: u.type === 1 ? T('group') : (u.name !== u.user ? u.user : '') })))));
                     if (found.length === 0) {
                         results.replaceChildren(el('li', { class: 'nsa-muted', text: T('No one found') }));
                     }
@@ -2683,7 +2770,23 @@
         const o = opts || {};
         const chips = el('div', { class: 'nsa-filters', role: 'radiogroup', 'aria-label': T('Show') });
         const year = el('select', { class: 'nsa-select', 'aria-label': T('Year') }, el('option', { value: '' }, T('Any year')));
-        const bar = el('div', { class: 'nsa-toolbar' }, chips, year);
+        // Day / Month: how the photos are grouped (remembered in this browser).
+        const zoom = el('div', { class: 'nsa-seg nsa-zoom', role: 'radiogroup', 'aria-label': T('Group by') });
+        const zooms = [['day', T('Day')], ['month', T('Month')]];
+        const drawZoom = () => zoom.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', b.dataset.z === grid.zoom ? 'true' : 'false'));
+        for (const [z, label] of zooms) {
+            zoom.append(el('button', { type: 'button', role: 'radio', class: 'nsa-seg__btn', 'data-z': z, onclick: () => {
+                try {
+                    localStorage.setItem('nextsync.zoom', z);
+                } catch (e) {
+                    // private mode: just not remembered
+                }
+                grid.setZoom(z).then(drawZoom);
+                drawZoom();
+            } }, label));
+        }
+        drawZoom();
+        const bar = el('div', { class: 'nsa-toolbar' }, chips, year, el('span', { class: 'nsa-toolbar__gap' }), zoom);
         const choices = FILTERS.filter(([k]) => !(o.noVideos && (k === 'videos' || k === 'photos' || k === 'live')));
         for (const [k, label] of choices) {
             chips.append(el('button', { type: 'button', role: 'radio', class: 'nsa-chip-btn', 'data-k': k, 'aria-checked': k === src.params.filter ? 'true' : 'false', onclick: () => {
@@ -2716,7 +2819,13 @@
     async function gridView(view, title, sub, opts) {
         const o = opts || {};
         const src = serverSource(view, o.ctx || {});
-        const grid = PhotoGrid(src, { onEmpty: () => emptyState(o.emptyIcon || 'photos', o.emptyTitle || T('Nothing here'), o.emptyText || null) });
+        let zoom = 'day';
+        try {
+            zoom = localStorage.getItem('nextsync.zoom') === 'month' ? 'month' : 'day';
+        } catch (e) {
+            // not available
+        }
+        const grid = PhotoGrid(src, { zoom: o.noTools ? 'day' : zoom, onEmpty: () => emptyState(o.emptyIcon || 'photos', o.emptyTitle || T('Nothing here'), o.emptyText || null) });
         const bar = selectionBar(grid, Object.assign({ archive: view === 'archive', favorites: view === 'favorites' }, o.ctx || {}));
         if (o.params) {
             Object.assign(src.params, o.params);
@@ -2734,7 +2843,167 @@
 
     async function timelineView(view, title, emptyIcon, emptyTitle, emptyText) {
         const top = view === 'timeline' ? memoriesRow() : null;
-        await gridView(view, title, null, { emptyIcon, emptyTitle, emptyText, top });
+        const actions = view === 'timeline' && !PUBLIC ? [button(T('Timeline folders'), 'folder', () => timelineFoldersDialog())] : null;
+        await gridView(view, title, null, { emptyIcon, emptyTitle, emptyText, top, actions });
+    }
+
+    // ------------------------------------------------------------------ timeline folders
+
+    /** {show: [paths], hide: [paths]}; show empty = all the user's files. */
+    async function loadTimelineFolders() {
+        const r = await ocs('settings/timeline');
+        return { show: r.show || [], hide: r.hide || [] };
+    }
+    async function saveTimelineFolders(set) {
+        return ocs('settings/timeline', 'PUT', { show: set.show, hide: set.hide });
+    }
+    const inFolder = (path, folder) => folder === '' || path === folder || path.startsWith(folder + '/');
+
+    /**
+     * Pick a folder from the user's own files (folders with photos in them). onPick(path),
+     * '' = all files (only when allowAll).
+     */
+    function folderPicker(title, allowAll, onPick) {
+        const list = el('div', { class: 'nsa-picker' });
+        const crumbs = el('nav', { class: 'nsa-crumbs nsa-picker__crumbs', 'aria-label': T('Folder') });
+        let current = '';
+        let chooseBtn = null;
+        const open = async (path) => {
+            current = path;
+            list.replaceChildren(el('p', { class: 'nsa-muted', text: T('Loading…') }));
+            const parts = path ? path.split('/') : [];
+            crumbs.replaceChildren(el('a', { href: '#', text: T('All my files'), onclick: (e) => {
+                e.preventDefault();
+                open('');
+            } }));
+            parts.forEach((p, i) => {
+                const to = parts.slice(0, i + 1).join('/');
+                crumbs.append(el('span', { class: 'nsa-crumbs__sep', text: '/' }), i === parts.length - 1 ? el('span', { text: p }) : el('a', { href: '#', text: p, onclick: (e) => {
+                    e.preventDefault();
+                    open(to);
+                } }));
+            });
+            if (chooseBtn) {
+                chooseBtn.disabled = path === '' && !allowAll;
+                chooseBtn.querySelector('span:last-child').textContent = path === '' ? T('Choose all my files') : T('Choose “{name}”', { name: parts[parts.length - 1] });
+            }
+            try {
+                const data = await ocs('folders?path=' + encodeURIComponent(path));
+                if (current !== path) {
+                    return;
+                }
+                list.replaceChildren(...(data.folders.length ? data.folders.map((f) => el('button', { type: 'button', class: 'nsa-picker__item', onclick: () => open(f.path) },
+                    icon('folder', 20), el('span', { class: 'nsa-picker__name', text: f.name }), el('span', { class: 'nsa-muted', text: N('%n item', '%n items', f.count) }), icon('right', 16)))
+                    : [el('p', { class: 'nsa-muted', text: T('No folders with photos in here.') })]));
+            } catch (e) {
+                list.replaceChildren(el('p', { class: 'nsa-muted', text: e.message }));
+            }
+        };
+        dialog(title, [crumbs, list], (close) => {
+            chooseBtn = button(T('Choose'), 'check', () => {
+                close();
+                onPick(current);
+            }, { primary: true });
+            return [button(T('Cancel'), null, close), chooseBtn];
+        });
+        open('');
+    }
+
+    /**
+     * First visit: ask what the timeline should show. "All my files" (or closing) saves that, so
+     * it isn't asked again; "Choose folders" opens the full setting.
+     */
+    async function askTimelineFolders() {
+        let set;
+        try {
+            set = await ocs('settings/timeline');
+        } catch (e) {
+            return;
+        }
+        if (!set || set.chosen) {
+            return;
+        }
+        let decided = false;
+        const keepAll = async () => {
+            if (decided) {
+                return;
+            }
+            decided = true;
+            try {
+                await saveTimelineFolders({ show: [], hide: [] });
+            } catch (e) {
+                // asked again next time
+            }
+        };
+        const body = [
+            el('div', { class: 'nsa-welcome__icon' }, icon('timeline', 40)),
+            el('p', { text: T('Your timeline can show every photo and video in your files, or only the folders you choose, such as Photos or Camera Roll. You can leave out folders like Screenshots too.') }),
+            el('p', { class: 'nsa-muted', text: T('You can change this any time with Timeline folders at the top of the timeline.') }),
+        ];
+        const close = dialog(T('Welcome to NextSync'), body, (closeIt) => [
+            button(T('Choose folders'), 'folder', () => {
+                decided = true;
+                closeIt();
+                timelineFoldersDialog();
+            }),
+            button(T('Show all my files'), 'check', () => {
+                keepAll();
+                closeIt();
+            }, { primary: true }),
+        ], { onClose: keepAll });
+        return close;
+    }
+
+    /** Settings: which folders the timeline, Memories, places, the map and search show. */
+    async function timelineFoldersDialog() {
+        let set;
+        try {
+            set = await loadTimelineFolders();
+        } catch (e) {
+            fail(e);
+            return;
+        }
+        const showList = el('ul', { class: 'nsa-tfolders' });
+        const hideList = el('ul', { class: 'nsa-tfolders' });
+        const row = (path, onRemove) => el('li', { class: 'nsa-tfolders__item' }, icon('folder', 18), el('span', { class: 'nsa-tfolders__path', text: '/' + path }),
+            button(T('Remove'), 'close', onRemove, { iconOnly: true }));
+        const draw = () => {
+            showList.replaceChildren(...(set.show.length ? set.show.map((p) => row(p, () => {
+                set.show = set.show.filter((x) => x !== p);
+                draw();
+            })) : [el('li', { class: 'nsa-tfolders__item nsa-tfolders__all' }, icon('files', 18), el('span', { text: T('All my files') }))]));
+            hideList.replaceChildren(...(set.hide.length ? set.hide.map((p) => row(p, () => {
+                set.hide = set.hide.filter((x) => x !== p);
+                draw();
+            })) : [el('li', { class: 'nsa-tfolders__none nsa-muted', text: T('Nothing left out') })]));
+        };
+        const add = (key) => folderPicker(key === 'show' ? T('Show this folder') : T('Leave out this folder'), key === 'show', (path) => {
+            if (key === 'show') {
+                // "All my files" replaces any chosen folders; a folder inside one already chosen adds nothing.
+                set.show = path === '' ? [] : set.show.some((f) => inFolder(path, f)) ? set.show : set.show.filter((f) => !inFolder(f, path)).concat(path);
+            } else if (!set.hide.some((f) => inFolder(path, f))) {
+                set.hide = set.hide.filter((f) => !inFolder(f, path)).concat(path);
+            }
+            draw();
+        });
+        draw();
+        const body = [
+            el('p', { class: 'nsa-muted', text: T('The timeline, Memories, places, the map and search show photos from these folders. Favorites, albums, people and Folders still show everything. Your files aren\'t changed.') }),
+            el('h4', { class: 'nsa-tfolders__title', text: T('Show photos from') }), showList,
+            button(T('Add a folder'), 'plus', () => add('show')),
+            el('h4', { class: 'nsa-tfolders__title', text: T('Leave out') }), hideList,
+            button(T('Leave out a folder'), 'minus', () => add('hide')),
+        ];
+        dialog(T('Timeline folders'), body, (close) => [button(T('Cancel'), null, close), button(T('Save'), 'check', async () => {
+            try {
+                await saveTimelineFolders(set);
+                close();
+                toast(T('Timeline folders saved'));
+                route();
+            } catch (e) {
+                toast(e.message, true);
+            }
+        }, { primary: true })]);
     }
 
     // ------------------------------------------------------------------ recently deleted
@@ -2909,7 +3178,48 @@
         }
         const picked = new Map();
         const count = el('strong', { class: 'nsa-selbar__count' });
-        const delBtn = button(T('Delete selected'), 'trash', () => deleteDialog(Array.from(picked.values()), () => route()), { danger: true });
+        const headSub = () => main.querySelector('.nsa-head__sub');
+        let busy = false;
+        const delBtn = button(T('Delete selected'), 'trash', () => deleteDialog(Array.from(picked.values()), (ok) => {
+            busy = false;
+            delBtn.querySelector('span:last-child').textContent = T('Delete selected');
+            // Update the totals at the top without reloading the page.
+            data.extra = Math.max(0, data.extra - ok);
+            const sub = headSub();
+            if (sub) {
+                sub.textContent = data.extra ? N('%n extra copy', '%n extra copies', data.extra) : T('No duplicates left');
+            }
+            draw();
+        }, {
+            onStart: () => {
+                busy = true;
+                delBtn.querySelector('span:last-child').textContent = T('Deleting…');
+                list.querySelectorAll('.nsa-dup__item.is-picked').forEach((n) => n.classList.add('is-busy'));
+                draw();
+            },
+            onItem: (it, good) => {
+                const node = list.querySelector(`.nsa-dup__item[data-id="${it.fileId}"]`);
+                if (!node) {
+                    return;
+                }
+                node.classList.remove('is-busy');
+                if (!good) {
+                    return;
+                }
+                picked.delete(it.fileId);
+                const group = node.closest('.nsa-dup');
+                node.classList.add('is-gone');
+                setTimeout(() => {
+                    node.remove();
+                    // One copy left: nothing to choose any more.
+                    if (group && group.querySelectorAll('.nsa-dup__item').length < 2) {
+                        group.classList.add('is-gone');
+                        setTimeout(() => group.remove(), 250);
+                    }
+                }, 250);
+                draw();
+            },
+        }), { danger: true });
         const bar = el('div', { class: 'nsa-dupbar' },
             el('p', { class: 'nsa-dupbar__hint', text: T('Each group is the same photo or video. The oldest copy is listed first.') }),
             el('div', { class: 'nsa-dupbar__actions' }, count,
@@ -2926,7 +3236,7 @@
         const byId = new Map();
         function draw() {
             count.textContent = picked.size ? N('%n selected', '%n selected', picked.size) : '';
-            delBtn.disabled = picked.size === 0;
+            delBtn.disabled = busy || picked.size === 0;
         }
         function setPick(node, on) {
             const it = byId.get(Number(node.dataset.id));
@@ -3264,8 +3574,36 @@
             // older server app or no smart albums: nothing to mark
         }
         const filter = el('input', { type: 'search', class: 'nsa-input nsa-input--search', placeholder: T('Find an album'), 'aria-label': T('Find an album') });
+        // Sort and group (remembered in this browser).
+        const SORTS = [['newest', T('Newest photos')], ['oldest', T('Oldest photos')], ['title', T('Title')], ['count', T('Number of items')]];
+        const GROUPS = [['none', T('No grouping')], ['year', T('Group by year')]];
+        const stored = (k, list) => {
+            try {
+                const v = window.localStorage.getItem('nextsync.albums.' + k);
+                return list.some(([key]) => key === v) ? v : list[0][0];
+            } catch (e) {
+                return list[0][0];
+            }
+        };
+        const select = (k, list, label) => {
+            const sel = el('select', { class: 'nsa-select', 'aria-label': label }, list.map(([v, text]) => el('option', { value: v }, text)));
+            sel.value = stored(k, list);
+            sel.addEventListener('change', () => {
+                try {
+                    window.localStorage.setItem('nextsync.albums.' + k, sel.value);
+                } catch (e) {
+                    // not remembered
+                }
+                draw();
+            });
+            return sel;
+        };
+        const sortSel = select('sort', SORTS, T('Sort albums by'));
+        const groupSel = select('group', GROUPS, T('Group albums by'));
         main.append(header(T('Albums'), cfg.photosAlbums ? T('Shared with the Photos app') : null, [
             data.own.length + data.shared.length > 8 ? filter : null,
+            data.own.length + data.shared.length > 1 ? sortSel : null,
+            data.own.length + data.shared.length > 1 ? groupSel : null,
             button(T('New album'), 'plus', newAlbum, { primary: true }),
         ].filter(Boolean)));
         const card = (a, shared) => el('a', { class: 'nsa-card', href: '#/albums/' + a.id, 'data-name': a.name.toLocaleLowerCase() },
@@ -3275,25 +3613,75 @@
             el('div', { class: 'nsa-card__body' },
                 el('strong', { class: 'nsa-card__title', text: a.name }),
                 el('span', { class: 'nsa-card__meta', text: [N('%n item', '%n items', a.count), rangeText(a.start, a.end)].filter(Boolean).join(' · ') }),
-                shared ? el('span', { class: 'nsa-card__meta', text: T('From {name}', { name: a.ownerName }) }) : null));
+                shared ? el('span', { class: 'nsa-card__meta', text: T('From {name}', { name: a.ownerName }) }) : null,
+                (a.members && a.members.length) ? el('span', { class: 'nsa-card__members', 'aria-label': T('Shared with {names}', { names: a.members.map((m) => m.name).join(', ') }), title: a.members.map((m) => m.name).join(', ') },
+                    [{ id: a.owner, type: 'user', name: a.ownerName }].concat(a.members.filter((m) => m.id !== a.owner)).slice(0, 4).map((m) => el('span', { class: 'nsa-avatar nsa-avatar--small' + (m.type === 'group' ? ' nsa-avatar--group' : '') }, m.type === 'group' ? icon('people', 12) : avatar(m.id, m.name, 24)))) : null));
         if (data.own.length === 0 && data.shared.length === 0) {
             main.append(emptyState('album', T('No albums yet'), T('Make one here, or select photos in the Timeline and choose "Add to album".'), button(T('New album'), 'plus', newAlbum, { primary: true })));
             return;
         }
-        const sections = [];
-        if (data.own.length) {
-            sections.push(el('div', { class: 'nsa-cards' }, data.own.map((a) => card(a, false))));
+        const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
+        const sorted = (list) => {
+            const sort = sortSel.value;
+            return list.slice().sort((a, b) => {
+                if (sort === 'title') {
+                    return byName(a, b);
+                }
+                if (sort === 'count') {
+                    return (b.count || 0) - (a.count || 0) || byName(a, b);
+                }
+                if (sort === 'oldest') {
+                    return (a.start || Infinity) - (b.start || Infinity) || byName(a, b);
+                }
+                return (b.end || 0) - (a.end || 0) || byName(a, b);
+            });
+        };
+        // Year headings: the newest photo's year (oldest photo's for "Oldest photos"); no photos last.
+        const cards = (list, shared) => {
+            const albums = sorted(list);
+            if (groupSel.value !== 'year') {
+                return [el('div', { class: 'nsa-cards' }, albums.map((a) => card(a, shared)))];
+            }
+            const oldest = sortSel.value === 'oldest';
+            const years = new Map();
+            for (const a of albums) {
+                const t = oldest ? a.start : a.end;
+                const y = t ? fmt({ year: 'numeric' }).format(new Date(t * 1000)) : '';
+                if (!years.has(y)) {
+                    years.set(y, []);
+                }
+                years.get(y).push(a);
+            }
+            const keys = [...years.keys()].filter((y) => y !== '').sort((x, y) => (oldest ? x - y : y - x));
+            if (years.has('')) {
+                keys.push('');
+            }
+            return keys.flatMap((y) => [
+                el('h4', { class: 'nsa-album-year', text: y || T('No photos') }),
+                el('div', { class: 'nsa-cards' }, years.get(y).map((a) => card(a, shared))),
+            ]);
+        };
+        const list = el('div', { class: 'nsa-album-list' });
+        function draw() {
+            const sections = [];
+            if (data.own.length) {
+                sections.push(...cards(data.own, false));
+            }
+            if (data.shared.length) {
+                sections.push(el('h3', { class: 'nsa-section-title', text: T('Shared with you') }), ...cards(data.shared, true));
+            }
+            list.replaceChildren(...sections);
+            applyFilter();
         }
-        if (data.shared.length) {
-            sections.push(el('h3', { class: 'nsa-section-title', text: T('Shared with you') }), el('div', { class: 'nsa-cards' }, data.shared.map((a) => card(a, true))));
-        }
-        main.append(...sections);
-        filter.addEventListener('input', () => {
+        function applyFilter() {
             const q = filter.value.trim().toLocaleLowerCase();
-            main.querySelectorAll('.nsa-card[data-name]').forEach((c) => {
+            list.querySelectorAll('.nsa-card[data-name]').forEach((c) => {
                 c.hidden = q !== '' && !c.dataset.name.includes(q);
             });
-        });
+        }
+        main.append(list);
+        draw();
+        filter.addEventListener('input', applyFilter);
     }
 
     /**
@@ -3387,6 +3775,37 @@
         return close;
     }
 
+    /** A user's Nextcloud profile picture. */
+    function avatar(user, name, size) {
+        const img = el('img', { class: 'nsa-avatar__img', alt: '', loading: 'lazy', src: url('/avatar/' + encodeURIComponent(user) + '/' + (size > 32 ? 128 : 64)) });
+        return img;
+    }
+
+    /**
+     * Profile pictures of who an album is shared with: the owner first, then the people and
+     * groups it's shared with (at most 6, then "+N"), and a share button for the owner.
+     */
+    function albumMembers(album, onShare) {
+        const people = [{ id: album.owner, type: 'user', name: album.ownerName || album.owner, owner: true }]
+            .concat((album.members || []).filter((m) => !(m.type === 'user' && m.id === album.owner)));
+        if (people.length < 2 && !album.link && !onShare) {
+            return null;
+        }
+        const max = 6;
+        const face = (m) => el('span', {
+            class: 'nsa-avatar' + (m.type === 'group' ? ' nsa-avatar--group' : ''),
+            title: m.owner ? T('{name} (owner)', { name: m.name }) : m.type === 'group' ? T('Group: {name}', { name: m.name }) : m.name,
+            role: 'img',
+            'aria-label': m.owner ? T('{name} (owner)', { name: m.name }) : m.name,
+        }, m.type === 'group' ? icon('people', 20) : avatar(m.id, m.name, 40));
+        const row = el('div', { class: 'nsa-members', role: 'group', 'aria-label': T('Shared with') },
+            people.slice(0, max).map(face),
+            people.length > max ? el('span', { class: 'nsa-avatar nsa-avatar--more', title: people.slice(max).map((m) => m.name).join(', '), text: '+' + (people.length - max) }) : null,
+            album.link ? el('span', { class: 'nsa-members__link', title: T('Public link on') }, icon('link', 18)) : null,
+            onShare ? button(T('Share'), 'share', onShare, { iconOnly: true, cls: 'nsa-members__share' }) : null);
+        return row;
+    }
+
     async function albumView(id) {
         let album;
         try {
@@ -3408,10 +3827,6 @@
         function drawHead() {
             const sub = [N('%n item', '%n items', album.count), rangeText(album.start, album.end), own ? null : T('Shared by {name}', { name: album.ownerName })].filter(Boolean).join(' · ');
             const actions = own ? [
-                button(T('Share'), 'share', () => shareDialog(album, (a) => {
-                    album = a;
-                    drawHead();
-                }), { primary: true }),
                 button(T('Rename'), 'edit', () => promptDialog(T('Rename album'), T('Name'), album.name, T('Rename'), async (name, close) => {
                     try {
                         album = await Albums.rename(album, name);
@@ -3442,12 +3857,10 @@
                     }
                 })),
             ];
-            const shareLine = own && ((album.shares && album.shares.length) || album.link)
-                ? el('p', { class: 'nsa-head__share' }, icon('share', 14), el('span', { text: [
-                    album.shares && album.shares.length ? T('Shared with {names}', { names: album.shares.map((s) => s.name).join(', ') }) : null,
-                    album.link ? T('Public link on') : null,
-                ].filter(Boolean).join(' · ') }))
-                : null;
+            const shareLine = albumMembers(album, own ? () => shareDialog(album, (a) => {
+                album = a;
+                drawHead();
+            }) : null);
             headBox.replaceChildren(el('a', { class: 'nsa-back', href: '#/albums' }, icon('left', 16), T('Albums')), header(album.name, sub, actions), shareLine || '');
         }
         async function refreshHead() {
@@ -3731,7 +4144,37 @@
             const to = parts.slice(0, i + 1).join('/');
             crumbs.append(i === parts.length - 1 ? el('span', { 'aria-current': 'page', text: p }) : el('a', { href: '#/folders/' + to.split('/').map(encodeURIComponent).join('/'), text: p }));
         });
-        main.append(crumbs, header(path ? parts[parts.length - 1] : T('Folders'), data.count ? N('%n item in this folder', '%n items in this folder', data.count) : null));
+        const head = header(path ? parts[parts.length - 1] : T('Folders'), data.count ? N('%n item in this folder', '%n items in this folder', data.count) : null);
+        main.append(crumbs, head);
+        if (path && !PUBLIC) {
+            loadTimelineFolders().then((set) => {
+                const actions = head.querySelector('.nsa-head__actions');
+                const note = (text) => head.querySelector('.nsa-head__titles').append(el('p', { class: 'nsa-head__sub', text }));
+                const save = async (next, msg) => {
+                    try {
+                        await saveTimelineFolders(next);
+                        toast(msg);
+                        route();
+                    } catch (e) {
+                        toast(e.message, true);
+                    }
+                };
+                const byParent = set.hide.find((f) => f !== path && inFolder(path, f));
+                if (byParent) {
+                    note(T('Left out of the timeline with /{folder}', { folder: byParent }));
+                } else if (set.hide.includes(path)) {
+                    note(T('Left out of the timeline'));
+                    actions.append(button(T('Show in timeline'), 'timeline', () => save({ show: set.show, hide: set.hide.filter((f) => f !== path) }, T('Shown in the timeline again'))));
+                } else if (set.show.length && !set.show.some((f) => inFolder(path, f))) {
+                    note(T('Not in your timeline folders'));
+                    actions.append(button(T('Add to timeline'), 'plus', () => save({ show: set.show.filter((f) => !inFolder(f, path)).concat(path), hide: set.hide }, T('Added to the timeline'))));
+                } else {
+                    actions.append(button(T('Hide from timeline'), 'archive', () => save({ show: set.show, hide: set.hide.filter((f) => !inFolder(f, path)).concat(path) }, T('Left out of the timeline'))));
+                }
+            }).catch(() => {
+                // the folder still shows; only the button is missing
+            });
+        }
         if (data.folders.length) {
             main.append(el('div', { class: 'nsa-cards nsa-cards--small' }, data.folders.map((f) => el('a', { class: 'nsa-card nsa-card--folder', href: '#/folders/' + f.path.split('/').map(encodeURIComponent).join('/') },
                 el('div', { class: 'nsa-card__cover' }, f.cover ? el('img', { src: previewUrl({ fileId: f.cover, etag: '', owner: cfg.user }, 256, true), alt: '', loading: 'lazy' }) : icon('folder', 40), el('span', { class: 'nsa-card__flag' }, icon('folder', 14))),
@@ -4130,4 +4573,7 @@
         app.prepend(toggleNav);
     }
     route();
+    if (!PUBLIC) {
+        askTimelineFolders();
+    }
 })();

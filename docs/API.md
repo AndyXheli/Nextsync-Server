@@ -216,6 +216,8 @@ Nextcloud time zone. A memory with `total` 0 isn't shown. There's no separate en
 | `GET places` | `{places: [{name, country, count, cover, lat, lon}], countries: [{code, count, places, cover, lat, lon}]}`: towns and cities where your timeline photos were taken, and their countries, most photos first (the same offline list as `place` and `country` in the feed). Towns with the same name in different countries are separate. `country` / `code` is a two-letter code (`null` if unknown); `places` is how many towns. |
 | `GET places/search?q=&region=` | 1.21.1+: `{results: [{name, country, lat, lon}]}`: up to 10 towns and cities from the server's offline town list whose name contains `q` (accents ignored, at least 2 characters), for Change place. Whole-name and starts-with matches first, then towns the user has photos in, then towns in `region` (two-letter code, e.g. from the browser's language). Nothing is looked up outside the server. |
 | `GET search?q=` | For a search box: `{q, countries, places, people, tags, albums, count}`: up to 8 matching countries (by name in the user's language or English, or exact code), places, named people, tags and albums, and how many photos `view=search:<q>` lists. At least 2 characters. |
+| `GET settings/timeline` | 1.22.2+: the user's timeline folders `{show: [paths], hide: [paths], chosen}` (paths relative to their files; `show` empty = all their files; `chosen` false until they've saved a choice). |
+| `PUT settings/timeline` | Body `{show, hide}` (up to 50 each). Views `timeline`, `videos`, `bounds:` and `search:`, places, countries and the map only include photos in `show` folders (or anywhere when empty) and not in `hide` folders, counting subfolders. `favorites`, `person:`, `tag:`, albums and `folder:` aren't affected. The phone feed isn't affected. |
 
 **Items** have the same fields as the media feed (without `sha1`), plus `name`, `owner`,
 `dateSource` (`edited`, `file` or `modified` when the file has no date and its last-change time is
@@ -262,11 +264,13 @@ Albums shared with you use `…/photos/<you>/sharedalbums/<name> (<owner>)/…` 
 |---|---|
 | `GET albums` | `{own: [album], shared: [album], photos: true}` |
 | `GET albums/{id}` | One album you own or that's shared with you. |
+| `GET albums/items?ids=p12,p13` | 1.22.2-beta.6+ (capability `album-items: 1`): `{"p12": {version, ids: [fileId]}}` for up to 50 albums, newest first. Albums you can't see are left out. |
 
-Album: `{id, source: "photos", name, count, cover, start, end, updated, owner, ownerName, shares, link, collaborators}`.
+Album: `{id, source: "photos", name, count, cover, start, end, version, updated, owner, ownerName, shares, link, collaborators, members}`. `members` (1.22.2+): who it's shared with, `[{id, type: "user"|"group", name}]`, for the owner and for people it's shared with.
 For the owner only: `shares` (`[{user, type, name}]`, users and groups), `link` (the public link's
 token) and `collaborators` (the raw list for `PROPPATCH`). Photos: `GET photos?view=album:p12`.
 `cover` is the most recently added photo, as in the Photos app.
+`version` (1.22.2-beta.6+): changes whenever photos are added or removed; a phone that saved an album's ids re-reads them only when it changes.
 
 **Upgrading from 1.19.0-beta.1/beta.2:** albums made in NextSync move into the Photos app once,
 with their photos, shares and public link (the same link keeps working).

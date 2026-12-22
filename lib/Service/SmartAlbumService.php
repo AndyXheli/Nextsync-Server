@@ -157,7 +157,7 @@ class SmartAlbumService {
         }
         // Only what the timeline shows (a Live Photo's video goes with its photo, not on its own).
         $shown = [];
-        foreach ($this->library->viewEntries($userId, 'timeline') as $e) {
+        foreach ($this->library->viewEntries($userId, 'library') as $e) {
             $shown[(int)$e[0]] = true;      // entry [fileId, taken, …]
         }
         $out = [];
