@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.22.2 - 2026-12-22
+Back up first; Nextcloud can't go back to an older version. Covers 1.22.2-beta.1 to 1.22.2-beta.11.
+
+**New**
+- **Timeline folders.** Choose which folders the timeline shows (button at the top of the
+  timeline): pick folders to show, or keep All my files, and folders to leave out, such as
+  Screenshots. Memories, places, the map, Videos and search follow it; Favorites, albums, people
+  and Folders still show everything. Each person has their own setting, and the first time
+  someone opens NextSync it asks. Folders can also be hidden or shown straight from Folders.
+- **Day or Month.** A switch on the filter bar groups photos by day (as before) or by month.
+- **See who an album is shared with.** Profile pictures of the owner and everyone it's shared
+  with sit under the album's title and on album cards, with a share button for your own albums.
+- **Sort and group albums** by newest or oldest photos, title or number of items, and by year.
+- **Albums open instantly in the phone apps**: albums carry a `version`, and phones can read the
+  photos of many albums at once (`GET /api/v1/albums/items`, capability `album-items: 1`).
+
+**Better**
+- **Deleting shows progress** ("Deleting 4 of 10…") and finishes faster.
+- **Duplicates fills the page** in an even grid, and deleted copies disappear right away without
+  reloading the page.
+
+**Fixed**
+- Profile pictures in the album Share window show the whole picture.
+- The highlighted button in dialogs no longer looks faded when it has focus.
+
 ## 1.22.2-beta.11 - 2026-12-22
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
@@ -89,6 +114,24 @@ Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 - **Sort and group albums.** Albums has two new menus: sort by newest photos, oldest photos, title
   or number of items, and group by year (or no grouping). Your choice is remembered in this
   browser.
+
+## 1.22.1 - 2026-12-21
+Back up first; Nextcloud can't go back to an older version. Covers 1.21.1-beta.1 to 1.22.1-beta.1.
+
+**New**
+- **Smart albums** (first released in 1.22.0). Albums → New album → Smart album: pick countries
+  or towns, name it, and it fills itself with every photo taken there; new uploads are added every
+  15 minutes. It's a normal album, so it shows in the Photos app and the phone apps.
+- **Change place uses a real map**: zoom to the street, click or drag the pin. With Outline only,
+  no map server is used.
+- **Find a town or a street address in Change place.** Town search uses the list on your server;
+  address search asks OpenStreetMap only when you press search, and can be switched off in
+  Administration settings → NextSync → Map.
+
+**Fixed**
+- Change place search answers right away instead of taking 10 seconds or more the first time.
+- Recently deleted: big deletes and restores report correctly (Live Photos no longer count as
+  failed), show progress, and finish faster.
 
 ## 1.22.1-beta.1 - 2026-12-21
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
