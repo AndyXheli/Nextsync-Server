@@ -208,6 +208,29 @@
         box.append(t);
         setTimeout(() => t.remove(), isError ? 7000 : 3500);
     }
+    /**
+     * A toast that stays while something runs: update(text, fraction) changes it, done() removes it.
+     */
+    function progressToast(msg) {
+        let box = document.querySelector('.nsa-toasts');
+        if (!box) {
+            box = el('div', { class: 'nsa-toasts', role: 'status', 'aria-live': 'polite' });
+            document.body.append(box);
+        }
+        const text = el('span', { text: msg });
+        const fill = el('span', { class: 'nsa-toast__fill' });
+        const t = el('div', { class: 'nsa-toast nsa-toast--progress' }, el('span', { class: 'nsa-spinner', 'aria-hidden': 'true' }), text, el('span', { class: 'nsa-toast__bar' }, fill));
+        box.append(t);
+        return {
+            update(m, f) {
+                text.textContent = m;
+                fill.style.width = Math.round(Math.max(0, Math.min(1, f)) * 100) + '%';
+            },
+            done() {
+                t.remove();
+            },
+        };
+    }
     function fail(e) {
         console.error(e);
         // A bug in the web app (not a server answer like "not found"): log it on the server too.
@@ -1703,34 +1726,51 @@
         return n;
     }
 
-    function deleteDialog(items, after) {
+    /**
+     * Ask, then move items to the trash, 4 at a time, with a progress toast.
+     * opts.onStart(): called when deleting starts. opts.onItem(item, ok): after each one.
+     * after(ok, failed): at the end.
+     */
+    function deleteDialog(items, after, opts = {}) {
         const own = items.filter((i) => isOwn(i) && i.path);
         dialog(N('Delete %n item?', 'Delete %n items?', own.length), el('p', { text: T('They go to the Nextcloud trash, where you can restore them for a while.') }), (close) => [
             button(T('Cancel'), null, close),
             button(T('Delete'), 'trash', async () => {
                 close();
+                opts.onStart && opts.onStart();
+                const progress = progressToast(N('Deleting %n item…', 'Deleting %n items…', own.length));
                 let ok = 0;
+                let done = 0;
                 // Unstar first: a starred file in the trash breaks favorites lists in Nextcloud 35.
                 const starred = own.filter((i) => i.favorite).map((i) => i.fileId);
                 if (starred.length) {
                     await setFavorite(starred, false).catch(() => 0);
                 }
-                for (const it of own) {
-                    try {
-                        const r = await fetch(davUrl(it), { method: 'DELETE', headers: { requesttoken: token() }, credentials: 'same-origin' });
-                        if (r.ok || r.status === 404) {
-                            ok++;
+                const queue = own.slice();
+                const worker = async () => {
+                    while (queue.length) {
+                        const it = queue.shift();
+                        let good = false;
+                        try {
+                            const r = await fetch(davUrl(it), { method: 'DELETE', headers: { requesttoken: token() }, credentials: 'same-origin' });
+                            good = r.ok || r.status === 404;
+                        } catch (e) {
+                            // counted below
                         }
-                    } catch (e) {
-                        // counted below
+                        ok += good ? 1 : 0;
+                        done++;
+                        progress.update(T('Deleting {n} of {total}…', { n: done, total: own.length }), done / own.length);
+                        opts.onItem && opts.onItem(it, good);
                     }
-                }
+                };
+                await Promise.all([worker(), worker(), worker(), worker()]);
+                progress.done();
                 if (ok < own.length) {
-                    toast(T('{n} could not be deleted', { n: own.length - ok }), true);
+                    toast(N('%n item deleted', '%n items deleted', ok) + ' · ' + T('{n} could not be deleted', { n: own.length - ok }), true);
                 } else {
-                    toast(N('%n item deleted', '%n items deleted', ok));
+                    toast(N('%n item moved to Recently deleted', '%n items moved to Recently deleted', ok));
                 }
-                after && after();
+                after && after(ok, own.length - ok);
             }, { primary: true, danger: true }),
         ]);
     }
@@ -3078,7 +3118,48 @@
         }
         const picked = new Map();
         const count = el('strong', { class: 'nsa-selbar__count' });
-        const delBtn = button(T('Delete selected'), 'trash', () => deleteDialog(Array.from(picked.values()), () => route()), { danger: true });
+        const headSub = () => main.querySelector('.nsa-head__sub');
+        let busy = false;
+        const delBtn = button(T('Delete selected'), 'trash', () => deleteDialog(Array.from(picked.values()), (ok) => {
+            busy = false;
+            delBtn.querySelector('span:last-child').textContent = T('Delete selected');
+            // Update the totals at the top without reloading the page.
+            data.extra = Math.max(0, data.extra - ok);
+            const sub = headSub();
+            if (sub) {
+                sub.textContent = data.extra ? N('%n extra copy', '%n extra copies', data.extra) : T('No duplicates left');
+            }
+            draw();
+        }, {
+            onStart: () => {
+                busy = true;
+                delBtn.querySelector('span:last-child').textContent = T('Deleting…');
+                list.querySelectorAll('.nsa-dup__item.is-picked').forEach((n) => n.classList.add('is-busy'));
+                draw();
+            },
+            onItem: (it, good) => {
+                const node = list.querySelector(`.nsa-dup__item[data-id="${it.fileId}"]`);
+                if (!node) {
+                    return;
+                }
+                node.classList.remove('is-busy');
+                if (!good) {
+                    return;
+                }
+                picked.delete(it.fileId);
+                const group = node.closest('.nsa-dup');
+                node.classList.add('is-gone');
+                setTimeout(() => {
+                    node.remove();
+                    // One copy left: nothing to choose any more.
+                    if (group && group.querySelectorAll('.nsa-dup__item').length < 2) {
+                        group.classList.add('is-gone');
+                        setTimeout(() => group.remove(), 250);
+                    }
+                }, 250);
+                draw();
+            },
+        }), { danger: true });
         const bar = el('div', { class: 'nsa-dupbar' },
             el('p', { class: 'nsa-dupbar__hint', text: T('Each group is the same photo or video. The oldest copy is listed first.') }),
             el('div', { class: 'nsa-dupbar__actions' }, count,
@@ -3095,7 +3176,7 @@
         const byId = new Map();
         function draw() {
             count.textContent = picked.size ? N('%n selected', '%n selected', picked.size) : '';
-            delBtn.disabled = picked.size === 0;
+            delBtn.disabled = busy || picked.size === 0;
         }
         function setPick(node, on) {
             const it = byId.get(Number(node.dataset.id));
