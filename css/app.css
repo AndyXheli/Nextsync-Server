@@ -1593,6 +1593,68 @@
     font-weight: 600;
 }
 
+.nsa-toast--progress {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    overflow: hidden;
+    min-width: 220px;
+}
+
+.nsa-toast__bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background: rgba(127, 127, 127, 0.35);
+}
+
+.nsa-toast__fill {
+    display: block;
+    width: 0;
+    height: 100%;
+    background: var(--color-primary-element-light, #8ab4f8);
+    transition: width 0.2s;
+}
+
+.nsa-toast--progress .nsa-spinner {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: nsa-spin 0.8s linear infinite;
+    flex: none;
+}
+
+.nsa-dup__item.is-busy .nsa-dup__thumb::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.25);
+}
+
+.nsa-dup__item,
+.nsa-dup {
+    transition: opacity 0.25s, transform 0.25s;
+}
+
+.nsa-dup__item.is-gone,
+.nsa-dup.is-gone {
+    opacity: 0;
+    transform: scale(0.9);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nsa-dup__item,
+    .nsa-dup {
+        transition: none;
+    }
+}
+
 .nsa-toast--error {
     background: var(--color-error);
     color: #fff;

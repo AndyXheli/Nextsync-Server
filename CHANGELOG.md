@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.22.2-beta.9 - 2026-12-22
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Deleting shows what's happening.** A message at the bottom says "Deleting 4 of 10…" with a
+  progress bar, then "10 items moved to Recently deleted". Deletes run four at a time, so big
+  selections finish faster.
+- **Duplicates updates in place.** The Delete button says "Deleting…", each copy fades out as
+  soon as it's gone, a group disappears once only one copy is left, and the total at the top
+  updates. No more waiting for the whole page to reload.
+
 ## 1.22.2-beta.8 - 2026-12-22
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
