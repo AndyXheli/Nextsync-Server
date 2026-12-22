@@ -81,7 +81,13 @@
             } else if (k.startsWith('on') && typeof v === 'function') {
                 e.addEventListener(k.slice(2), v);
             } else if (k === 'style' && typeof v === 'object') {
-                Object.assign(e.style, v);
+                for (const [prop, val] of Object.entries(v)) {
+                    if (prop.startsWith('--')) {
+                        e.style.setProperty(prop, val);
+                    } else {
+                        e.style[prop] = val;
+                    }
+                }
             } else {
                 e.setAttribute(k, v === true ? '' : v);
             }
@@ -3122,7 +3128,7 @@
                 if (items.length < 2) {
                     continue;
                 }
-                list.append(el('section', { class: 'nsa-dup', 'aria-label': items[0].name },
+                list.append(el('section', { class: 'nsa-dup', 'aria-label': items[0].name, style: { '--n': String(Math.min(items.length, 4)) } },
                     el('header', { class: 'nsa-dup__head' }, el('strong', { text: items[0].name }),
                         el('span', { text: N('%n copy', '%n copies', items.length) + ' · ' + bytes(g.size) })),
                     el('div', { class: 'nsa-dup__items' }, items.map((it, i) => {

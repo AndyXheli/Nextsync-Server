@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.22.2-beta.7 - 2026-12-22
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Duplicates fills the page.** Groups now sit side by side across the whole width (each in its
+  own light panel, as wide as its copies, up to four a row) instead of one long column with
+  empty space on the right. On phones they still stack.
+
 ## 1.22.2-beta.6 - 2026-12-21
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

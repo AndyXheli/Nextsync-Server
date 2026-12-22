@@ -2635,8 +2635,23 @@
 
 .nsa-dups {
     display: flex;
-    flex-direction: column;
-    gap: 22px;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 16px;
+}
+
+/* Groups sit side by side and fill the width; each is as wide as its copies (up to 4 a row). */
+.nsa-dup {
+    flex: 0 1 auto;
+    max-width: 100%;
+    min-width: 0;
+    padding: 12px;
+    border-radius: 14px;
+    background: var(--color-background-hover);
+}
+
+.nsa-dups .nsa-dup__items {
+    grid-template-columns: repeat(var(--n, 2), minmax(0, 150px));
 }
 
 .nsa-dup__head {
