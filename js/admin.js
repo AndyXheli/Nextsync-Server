@@ -12,7 +12,7 @@
         const t = (s, vars) => (window.t ? window.t('nextsync', s, vars) : s.replace(/{(\w+)}/g, (_, k) => (vars || {})[k]))
         const SOURCES = {
             background: t('Background job'),
-            admin: t('“Hash now” on this page'),
+            admin: t('“Fingerprint now” on this page'),
             occ: t('occ nextsync:hash'),
             'occ-delta': t('occ nextsync:delta'),
             'occ-incremental': t('occ nextsync:hash (incremental)'),
@@ -22,7 +22,6 @@
             upload: t('New upload'),
         }
         let running = false
-        let mapView = 'fit'
         let last = null
 
         // ------------------------------------------------------------ formatting
@@ -84,7 +83,7 @@
             if (now) {
                 const secs = Math.max(1, now.heartbeat - now.started)
                 const rate = now.done / secs
-                title = t('Hashing: {src}', { src: SOURCES[now.source] || now.source })
+                title = t('Fingerprinting: {src}', { src: SOURCES[now.source] || now.source })
                 detail = [
                     now.current ? now.current : '',
                     t('{n} ({b}) this run', { n: files(now.done), b: bytes(now.bytes) }),
@@ -94,18 +93,18 @@
             } else if (s.fullCheck && s.fullCheck.active) {
                 title = t('Checking everything: {d} of {n}', { d: num(s.fullCheck.done), n: num(s.fullCheck.total) })
                 detail = (s.fullCheck.corrected ? t('{n} corrected so far.', { n: num(s.fullCheck.corrected) }) + ' ' : '')
-                    + (running ? '' : t('Continues with the background job, or use “Hash now” to run it here.'))
+                    + (running ? '' : t('Continues with the background job, or use Actions → Fingerprint now to run it here.'))
             } else if (running) {
                 title = t('Starting…'); detail = ''
             } else if (s.pending === 0) {
-                title = t('Idle, everything is hashed')
-                detail = t('New photos and videos are hashed as they arrive.')
+                title = t('All up to date')
+                detail = t('New photos and videos are fingerprinted as they arrive.')
             } else {
                 const next = s.backgroundJob.lastRun ? s.backgroundJob.lastRun + s.backgroundJob.interval : 0
                 title = t('Idle, {n} waiting', { n: files(s.pending) })
                 detail = next && next > Date.now() / 1000
-                    ? t('The background job picks them up in about {d}, or use “Hash now”.', { d: duration(next - Date.now() / 1000) })
-                    : t('The background job picks them up on its next run, or use “Hash now”.')
+                    ? t('The background job picks them up in about {d}, or use Actions → Fingerprint now.', { d: duration(next - Date.now() / 1000) })
+                    : t('The background job picks them up on its next run, or use Actions → Fingerprint now.')
             }
             $('#ns-now-title').textContent = title
             $('#ns-now-detail').textContent = detail
@@ -124,140 +123,6 @@
                     ? t('{p}% up to date, {w} of {total} waiting', { p, w: num(s.pending), total: num(total) })
                     : t('All {total} up to date', { total: num(total) })
             }
-        }
-
-        // ------------------------------------------------------------ map
-        function renderMap(loc) {
-            const map = $('#ns-map')
-            map.textContent = ''
-            const grid = (loc && loc.grid) || []
-            const size = (loc && loc.gridSize) || 1
-            // equirectangular: x = lon + 180, y = 90 - lat
-            let vb = [0, 0, 360, 180]
-            if (mapView === 'fit' && grid.length) {
-                let x0 = 360, x1 = 0, y0 = 180, y1 = 0
-                grid.forEach(([la, lo]) => {
-                    x0 = Math.min(x0, lo + 180 - size); x1 = Math.max(x1, lo + 180 + size)
-                    y0 = Math.min(y0, 90 - la - size); y1 = Math.max(y1, 90 - la + size)
-                })
-                // keep 2:1, pad, and never zoom past ~8 degrees wide
-                let w = Math.max(x1 - x0, 8), h = Math.max(y1 - y0, 4)
-                if (w / h > 2) h = w / 2; else w = h * 2
-                w *= 1.3; h *= 1.3
-                const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2
-                vb = [Math.max(0, Math.min(360 - w, cx - w / 2)), Math.max(0, Math.min(180 - h, cy - h / 2)), Math.min(w, 360), Math.min(h, 180)]
-            }
-            map.setAttribute('viewBox', vb.join(' '))
-            map.setAttribute('preserveAspectRatio', 'xMidYMid meet')
-            const scale = vb[2] / 360
-            const grat = svg('path', { class: 'ns-grat', d: (() => {
-                let d = ''
-                for (let x = 0; x <= 360; x += 30) d += `M${x},0V180`
-                for (let y = 0; y <= 180; y += 30) d += `M0,${y}H360`
-                return d
-            })() })
-            grat.setAttribute('stroke-width', (0.12 * scale).toFixed(3))
-            map.appendChild(grat)
-            if (window.NextSyncWorldLand) {
-                const land = svg('path', { class: 'ns-land', d: window.NextSyncWorldLand })
-                land.setAttribute('stroke-width', (0.15 * scale).toFixed(3))
-                map.appendChild(land)
-            }
-            if (!grid.length) {
-                const txt = svg('text', { class: 'ns-empty-text', x: 180, y: 92 })
-                txt.textContent = t('No photos with a location yet')
-                map.appendChild(txt)
-                $('#ns-map-caption').textContent = ''
-                return
-            }
-            const max = Math.max(...grid.map((g) => g[2]))
-            // smallest first so big clusters draw on top
-            grid.slice().sort((a, b) => a[2] - b[2]).forEach(([la, lo, n]) => {
-                const r = (1.1 + 3.4 * Math.sqrt(n / max)) * Math.max(scale, 0.06)
-                const c = svg('circle', { class: 'ns-pt', cx: (lo + 180).toFixed(2), cy: (90 - la).toFixed(2), r: r.toFixed(3) })
-                c.setAttribute('stroke-width', (0.12 * scale).toFixed(3))
-                const tip = svg('title', {})
-                tip.textContent = t('{n} near {lat}, {lon}', { n: files(n), lat: la.toFixed(1), lon: lo.toFixed(1) })
-                c.appendChild(tip)
-                map.appendChild(c)
-            })
-            const withGps = loc.gps.found
-            $('#ns-map-caption').textContent = t('{n} with a location, in {c} areas of about {g}°', { n: files(withGps), c: num(grid.length), g: size })
-        }
-
-        // ------------------------------------------------------------ coverage
-        function stack(barSel, legendSel, parts, total) {
-            const bar = $(barSel); const legend = $(legendSel)
-            bar.textContent = ''; legend.textContent = ''
-            parts.forEach(([label, n, cls]) => {
-                if (n > 0 && total > 0) {
-                    const seg = el('span', null, cls)
-                    seg.style.width = (n / total) * 100 + '%'
-                    seg.title = label + ': ' + num(n)
-                    bar.appendChild(seg)
-                }
-                const li = el('li')
-                li.appendChild(el('i', null, cls))
-                li.appendChild(el('span', label))
-                li.appendChild(el('b', num(n) + ' (' + pct(n, total) + ')'))
-                legend.appendChild(li)
-            })
-        }
-
-        function renderWhere(s) {
-            const loc = s.location
-            if (!loc) return
-            $('#ns-loc-age').textContent = t('Updated {ago}', { ago: ago(loc.computedAt) })
-            renderMap(loc)
-            stack('#ns-gps-bar', '#ns-gps-legend', [
-                [t('With a location'), loc.gps.found, 'ns-sw-a'],
-                [t('No location'), loc.gps.none, 'ns-sw-n'],
-            ], loc.total)
-            const nl = loc.noLocation
-            const why = $('#ns-why')
-            why.textContent = ''
-            if (nl && loc.gps.none > 0) {
-                ;[
-                    ['notRead', t('Not read yet: the background job will read them')],
-                    ['video', t('Videos with no GPS recorded')],
-                    ['cameraNoGps', t('Taken with location turned off (camera date, no GPS)')],
-                    ['noExif', t('No camera data at all: screenshots, saved or edited images')],
-                ].forEach(([k, label]) => {
-                    const n = nl.why[k] || 0
-                    if (!n) return
-                    const li = el('li'); li.appendChild(el('b', num(n))); li.appendChild(el('span', ' ' + label)); why.appendChild(li)
-                })
-            }
-            $('#ns-why-box').hidden = !why.children.length
-            stack('#ns-date-bar', '#ns-date-legend', [
-                [t('With a date taken'), loc.date.found, 'ns-sw-a'],
-                [t('File time only'), loc.date.none, 'ns-sw-n'],
-            ], loc.total)
-
-            const places = $('#ns-places')
-            places.textContent = ''
-            $('#ns-place-count').textContent = loc.placeCount ? t('({n} in total)', { n: num(loc.placeCount) }) : ''
-            const top = loc.places.length ? loc.places[0].count : 1
-            loc.places.forEach((p) => {
-                const li = el('li')
-                const name = el('span', p.name, 'ns-pname'); name.title = p.name
-                const track = el('span', null, 'ns-ptrack'); const fill = el('span'); fill.style.width = (p.count / top) * 100 + '%'; track.appendChild(fill)
-                li.appendChild(name); li.appendChild(track); li.appendChild(el('span', num(p.count), 'ns-muted'))
-                places.appendChild(li)
-            })
-            if (!loc.places.length) places.appendChild(el('li', t('No place names yet. They appear once photos with a location are read.'), 'ns-muted'))
-
-            const years = $('#ns-years')
-            years.textContent = ''
-            const ymax = Math.max(1, ...loc.years.map((y) => y.count))
-            loc.years.forEach((y) => {
-                const col = el('div', null, 'ns-year')
-                const bar = el('span'); bar.style.height = Math.max(2, (y.count / ymax) * 100) + '%'
-                col.title = t('{y}: {n}', { y: y.year, n: files(y.count) })
-                col.appendChild(bar); col.appendChild(el('em', String(y.year)))
-                years.appendChild(col)
-            })
-            if (!loc.years.length) years.appendChild(el('p', t('No dates taken yet.'), 'ns-muted'))
         }
 
         // ------------------------------------------------------------ users
@@ -517,8 +382,8 @@
                 tr.appendChild(el('td', SOURCES[r.source] || r.source))
                 const worked = r.done + r.failed > 0
                 tr.appendChild(el('td', worked
-                    ? t('Hashed {n} ({b})', { n: files(r.done), b: bytes(r.bytes) }) + (r.failed ? ', ' + t('{n} unreadable', { n: num(r.failed) }) : '')
-                    : (r.note || t('Nothing to hash')), worked ? '' : 'ns-muted'))
+                    ? t('Fingerprinted {n} ({b})', { n: files(r.done), b: bytes(r.bytes) }) + (r.failed ? ', ' + t('{n} unreadable', { n: num(r.failed) }) : '')
+                    : (r.note || t('Nothing to fingerprint')), worked ? '' : 'ns-muted'))
                 tr.appendChild(el('td', duration(r.finished - r.started), 'ns-num ns-muted'))
                 hist.appendChild(tr)
             })
@@ -538,7 +403,7 @@
                 tr.appendChild(h)
                 recent.appendChild(tr)
             })
-            if (!recent.children.length) emptyRow(recent, 4, t('Nothing hashed yet.'))
+            if (!recent.children.length) emptyRow(recent, 4, t('Nothing fingerprinted yet.'))
 
             const dupes = $('#ns-dupes')
             dupes.textContent = ''
@@ -613,15 +478,14 @@
             })
             renderNow(s)
             renderStages(s)
-            renderWhere(s)
             renderActivity(s)
             renderDetails(s)
             renderPlaceList(s.placeList)
-            $('#ns-run').hidden = running
             $('#ns-stop').hidden = !running
             const checking = !!(s.fullCheck && s.fullCheck.active)
-            $('#ns-run').disabled = s.pending === 0 && !checking
+            $('#ns-run').disabled = running || (s.pending === 0 && !checking)
             $('#ns-retry').disabled = running || s.failed === 0
+            $('#ns-retry-n').textContent = s.failed ? '(' + num(s.failed) + ')' : ''
             $('#ns-full').hidden = checking
             $('#ns-full').disabled = running
             $('#ns-full-stop').hidden = !checking
@@ -638,7 +502,7 @@
             running = false
             $('#ns-now-title').textContent = t('Could not load the status: {e}', { e: err.message })
             $('#ns-now-detail').textContent = t('Reload the page to try again.')
-            $('#ns-run').hidden = false
+            $('#ns-run').disabled = false
             $('#ns-stop').hidden = true
         }
 
@@ -661,6 +525,11 @@
             loadUsers(true)
         }
 
+        // The Actions menu closes after a pick, on Escape and on a click elsewhere.
+        const menu = $('#ns-menu')
+        menu.addEventListener('click', (e) => { if (e.target.closest('[role="menuitem"]')) menu.open = false })
+        menu.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.open) { menu.open = false; menu.querySelector('summary').focus() } })
+        document.addEventListener('click', (e) => { if (menu.open && !menu.contains(e.target)) menu.open = false })
         $('#ns-run').addEventListener('click', runLoop)
         $('#ns-ul-q').addEventListener('input', (e) => { UL.q = e.target.value.trim().toLocaleLowerCase(); UL.page = 0; renderUserList() })
         root.querySelectorAll('.ns-ul-table th[data-sort] button').forEach((b) => b.addEventListener('click', () => {
@@ -679,7 +548,8 @@
         $('#ns-failed-link').addEventListener('click', () => {
             const box = $('#ns-failed')
             if (box.hidden) return
-            showTab('indexing')
+            showTab('overview')
+            $('#ns-diag').open = true
             box.open = true
             box.scrollIntoView({ behavior: 'smooth', block: 'start' })
         })
@@ -687,17 +557,12 @@
             try { render(await call('retry-failed', 'POST')) } catch (e) { fail(e) }
         })
         $('#ns-full').addEventListener('click', async () => {
-            if (!window.confirm(t('Read every photo and video again and correct any wrong hash? This can take a while on a big library. Stored hashes stay in use, and it continues in the background if you leave this page.'))) return
+            if (!window.confirm(t('Read every photo and video again and correct any wrong fingerprint? This can take a while on a big library. Stored fingerprints stay in use, and it continues in the background if you leave this page.'))) return
             try { render(await call('full-check', 'POST')); runLoop() } catch (e) { fail(e) }
         })
         $('#ns-full-stop').addEventListener('click', async () => {
             running = false
             try { render(await call('full-check/stop', 'POST')) } catch (e) { fail(e) }
-        })
-        $('#ns-loc-refresh').addEventListener('click', async (ev) => {
-            ev.target.disabled = true
-            try { render(await call('location', 'POST')) } catch (e) { fail(e) }
-            ev.target.disabled = false
         })
         $('#ns-places-update').addEventListener('click', async () => {
             const btn = $('#ns-places-update')
@@ -745,12 +610,6 @@
                 btn.classList.remove('ns-working')
             }
         })
-        root.querySelectorAll('.ns-seg').forEach((b) => b.addEventListener('click', () => {
-            mapView = b.dataset.view
-            root.querySelectorAll('.ns-seg').forEach((o) => o.setAttribute('aria-pressed', String(o === b)))
-            if (last) renderMap(last.location)
-        }))
-
         // ------------------------------------------------------------ web app and server
         const occ = (cmd) => 'sudo -u www-data php occ ' + cmd
         function check(list, state, title, detail, fix) {
@@ -784,8 +643,8 @@
         function renderSetup(x) {
             const groups = []
             const recs = []
-            const group = (title, intro) => {
-                const g = { title, intro, items: [] }
+            const group = (title, intro, side) => {
+                const g = { title, intro, side: !!side, items: [] }
                 groups.push(g)
                 return (state, head, detail, fix) => {
                     g.items.push([state, head, detail, fix])
@@ -793,8 +652,15 @@
                 }
             }
 
+            const ck = x.checks || {}
             // ---- Performance
             const perf = group(t('Speed'), t('How quickly photos and thumbnails load.'))
+            if (ck.library) {
+                const ms = ck.library.ms
+                perf(ms < 1000 ? 'ok' : 'warn', t('Library load time'),
+                    t('The biggest library ({n} photos and videos) loads in {ms} ms.', { n: num(ck.library.items), ms: num(ms) })
+                    + ' ' + (ms < 1000 ? t('Under 1 second is good.') : t('Over 1 second: check the memory cache and the database below.')))
+            }
             perf(location.protocol === 'https:' ? 'ok' : 'warn', location.protocol === 'https:' ? t('HTTPS') : t('Not using HTTPS'),
                 location.protocol === 'https:' ? null : t('Browsers turn off some speed features without HTTPS. Set up a certificate for this server.'))
             const hv = httpVersion()
@@ -835,6 +701,21 @@
                 m.available && m.local ? t('{c} keeps each user\'s photo list in memory.', { c: m.local.replace(/^OC\\Memcache\\/, '') }) + (m.distributed ? ' ' + t('Shared cache: {c}.', { c: m.distributed.replace(/^OC\\Memcache\\/, '') }) : '')
                     : t('Each page rebuilds the user\'s photo list, which is slow for big libraries. Install APCu and set memcache.local.'),
                 m.available && m.local ? null : occ('config:system:set memcache.local --value="\\OC\\Memcache\\APCu"'))
+            if (ck.apcu && ck.apcu.total) {
+                const used = 1 - ck.apcu.free / ck.apcu.total
+                perf(used < 0.9 ? 'ok' : 'warn', t('APCu memory'),
+                    t('{p}% full of {s}.', { p: Math.round(used * 100), s: bytes(ck.apcu.total) })
+                    + (used < 0.9 ? '' : ' ' + t('When it overflows, photo lists are rebuilt on every page. Raise apc.shm_size (for example 256M) and restart PHP.')))
+            }
+            const lk = ck.locking
+            if (lk) {
+                const redis = lk.cache && /redis/i.test(lk.cache)
+                perf(!lk.enabled ? 'info' : (lk.cache ? 'ok' : 'warn'), t('File locking'),
+                    !lk.enabled ? t('Turned off.')
+                        : lk.cache ? t('{c}: phone backups don\'t wait on the database.', { c: lk.cache.replace(/^OC\\Memcache\\/, '') }) + (redis ? '' : ' ' + t('Redis is recommended.'))
+                            : t('Locks are kept in the database, which slows backups when several phones upload at once. Install Redis and set memcache.locking.'),
+                    lk.enabled && !lk.cache ? occ('config:system:set memcache.locking --value="\\OC\\Memcache\\Redis"') : null)
+            }
             const cron = x.cron || {}
             perf(cron.mode === 'cron' ? 'ok' : 'warn', t('Background jobs'),
                 cron.mode === 'cron' ? t('Cron, last ran {a}.', { a: ago(cron.lastRun) }) : t('Set to {m}: indexing only moves when someone has a page open. Switch to Cron in Basic settings.', { m: cron.mode }))
@@ -867,6 +748,13 @@
                 } else {
                     thumbs(p.ffmpegForPreviews ? 'ok' : 'warn', t('Videos'), p.ffmpegForPreviews ? t('On.') : t('On, but ffmpeg wasn\'t found.'))
                 }
+                const tr = ck.thumbnails
+                if (tr && tr.ready !== null && tr.ready !== undefined && tr.total) {
+                    const share = tr.ready / tr.total
+                    thumbs(share >= 0.8 ? 'ok' : 'info', t('Thumbnails ready ahead of time'),
+                        t('{r} of {n} ({p}%).', { r: num(tr.ready), n: num(tr.total), p: Math.floor(share * 100) })
+                        + ' ' + ((x.apps || {}).previewgenerator && x.apps.previewgenerator.enabled ? t('Preview Generator makes the rest.') : t('The rest are made the first time someone scrolls past them.')))
+                }
                 thumbs(p.maxMemory >= 512 ? 'ok' : 'warn', t('Preview memory'), t('Up to {m} MB per thumbnail.', { m: p.maxMemory }) + (p.maxMemory >= 512 ? '' : ' ' + t('48 MP iPhone photos need more: 512 MB is recommended.')),
                     p.maxMemory >= 512 ? null : occ('config:system:set preview_max_memory --value=512 --type=integer'))
                 thumbs('info', t('Largest preview'), t('{x} × {y}. 2048 saves disk space with little visible difference; 4096 is sharper when zoomed in.', { x: p.maxX, y: p.maxY }))
@@ -888,6 +776,37 @@
                     + (v.running ? ' · ' + t('{n} converting now', { n: v.running }) : ''))
             }
 
+            // ---- Uploads (phone backups)
+            const up = ck.uploads
+            if (up) {
+                const ups = group(t('Uploads'), t('What phone backups need to send big videos.'), true)
+                const need = up.chunk * 1.5
+                const lim = Math.min(up.uploadMax < 0 ? Infinity : up.uploadMax, up.postMax <= 0 ? Infinity : up.postMax)
+                ups(lim >= need ? 'ok' : 'warn', t('Upload size'),
+                    t('The phones send {c} pieces; PHP allows {l} per request.', { c: bytes(up.chunk), l: lim === Infinity ? t('any size') : bytes(lim) })
+                    + (lim >= need ? '' : ' ' + t('Backups fail. Set upload_max_filesize and post_max_size to 512M or more in php.ini (Nextcloud\'s .user.ini sets 16G), then restart PHP.')))
+                const big = up.largestVideo || 0
+                const time = up.maxExecution
+                const slow = time > 0 && time < 3600 && big > 1024 * 1024 * 1024
+                ups(slow ? 'warn' : 'ok', t('Time to join big videos'),
+                    (big ? t('Largest video: {s} ({n}).', { s: bytes(big), n: up.largestName || '' }) + ' ' : '')
+                    + (time > 0 ? t('PHP allows {s} s per request.', { s: num(time) }) : t('No PHP time limit.'))
+                    + (slow ? ' ' + t('Joining the pieces of a video this size can take longer: raise max_execution_time to 3600 or more, and the web server\'s timeout to match.') : ''))
+            }
+
+            // ---- Storage
+            const st = ck.storage
+            if (st && st.total) {
+                const sto = group(t('Storage'), null, true)
+                const share = st.free / st.total
+                sto(share >= 0.1 ? 'ok' : 'warn', t('Data folder'),
+                    t('{f} free of {t} ({p}%).', { f: bytes(st.free), t: bytes(st.total), p: Math.round(share * 100) })
+                    + [st.files ? ' ' + t('Users\' files: {s}.', { s: bytes(st.files) }) : '',
+                        st.videoCopies ? ' ' + t('Video copies: {s}.', { s: bytes(st.videoCopies) }) : '',
+                        st.thumbnails ? ' ' + t('Thumbnails: {s}.', { s: bytes(st.thumbnails) }) : ''].join('')
+                    + (share >= 0.1 ? '' : ' ' + t('Under 10% free: uploads start failing when it fills up.')))
+            }
+
             // ---- Apps
             const a = x.apps || {}
             const r = x.recognize
@@ -904,7 +823,9 @@
 
             // ---- draw groups
             const box = $('#ns-groups')
+            const side = $('#ns-groups-side')
             box.textContent = ''
+            side.textContent = ''
             let warnings = 0
             for (const g of groups) {
                 const sec = el('section', null, 'ns-group')
@@ -918,7 +839,7 @@
                 const list = el('ul', null, 'ns-checks')
                 g.items.forEach(([state, h, d, fix]) => check(list, state, h, d, fix))
                 sec.appendChild(list)
-                box.appendChild(sec)
+                ;(g.side ? side : box).appendChild(sec)
             }
             $('#ns-setup-summary').textContent = warnings ? t('{n} things to look at', { n: warnings }) : t('Everything looks good')
             const badge = root.querySelector('#ns-tab-setup .ns-tab-badge')
@@ -1006,7 +927,6 @@
             })
             root.querySelectorAll('.ns-panel').forEach((p) => { p.hidden = p.id !== 'ns-panel-' + name })
             try { history.replaceState(null, '', '#' + name) } catch (e) { /* ignore */ }
-            if (name === 'library' && last) renderMap(last.location)
         }
         tabs.forEach((b, i) => {
             b.addEventListener('click', () => showTab(b.dataset.tab))
