@@ -38,10 +38,12 @@ occ background:cron
 occ status
 
 section "Newest published NextSync"
+version=$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' "$repo/appinfo/info.xml")
 prev=''
 if [ -n "${GH_TOKEN:-}" ] && [ -n "${REPO:-}" ]; then
-    asset=$(gh api "repos/$REPO/releases?per_page=10" \
-        --jq '[.[] | .assets[] | select(.name | endswith(".tar.gz"))][0].browser_download_url // empty')
+    # The newest release that isn't this version, so the upgrade step really upgrades.
+    asset=$(gh api "repos/$REPO/releases?per_page=20" --jq "[.[] | select(.tag_name != \"v$version\") | .assets[]
+        | select(.name | endswith(\".tar.gz\"))][0].browser_download_url // empty")
     if [ -n "$asset" ]; then
         curl -fsSL --retry 3 "$asset" | tar -xz -C "$nc/apps"
         # --force: the published version may not list this Nextcloud yet (a new major being tested).
@@ -53,6 +55,7 @@ fi
 [ -n "$prev" ] || echo "No published version used; installing this build fresh."
 
 section "User alice with photos"
+occ config:system:set skeletondirectory --value=''   # no sample files in new accounts
 OC_PASS=$pass occ user:add --password-from-env alice
 photos=$data/alice/files/Photos
 mkdir -p "$photos/Trip" "$data/alice/files/Documents"
@@ -79,7 +82,6 @@ occ files:scan alice
 
 section "Install this build"
 (cd "$repo" && scripts/build-zip.sh)
-version=$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' "$repo/appinfo/info.xml")
 rm -rf "$nc/apps/nextsync"
 tar -xzf "$repo/build/nextsync-$version.tar.gz" -C "$nc/apps"
 if [ -n "$prev" ]; then
