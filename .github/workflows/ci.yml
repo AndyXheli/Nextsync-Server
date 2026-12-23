@@ -103,8 +103,12 @@ jobs:
             ${{ steps.build.outputs.zip }}
             ${{ steps.build.outputs.tgz }}
 
+  # The tests below run on pull requests only (and when started by hand), like Nextcloud's own
+  # apps; beta's branch rule makes a pull request pass them on the latest beta before it can merge.
+
   # PHP syntax on every PHP version the app allows (info.xml: <php min-version>) up to the newest.
   lint:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -122,6 +126,7 @@ jobs:
   # Which Nextcloud versions to test: every major from info.xml's min-version to max-version on
   # SQLite, and the newest also on MariaDB with PHP 8.5 (the usual production setup).
   plan:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -137,7 +142,7 @@ jobs:
           echo "$m"
 
   # Installs Nextcloud, the newest published NextSync, upgrades to this build and checks that the
-  # app works (tests/nextcloud.sh). The App Store upload waits for all of these to pass.
+  # app works (tests/nextcloud.sh).
   nextcloud:
     needs: plan
     runs-on: ubuntu-latest
@@ -173,7 +178,7 @@ jobs:
   #   APP_PRIVATE_KEY  the whole of ~/.nextcloud/certificates/nextsync.key
   # Without them the job does nothing; upload by hand as in docs/RELEASING.md.
   appstore:
-    needs: [build, lint, nextcloud]
+    needs: build
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/beta') && needs.build.outputs.new == 'true'
     runs-on: ubuntu-latest
     environment: appstore

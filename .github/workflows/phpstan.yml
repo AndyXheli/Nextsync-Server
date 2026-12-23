@@ -4,8 +4,6 @@ name: PHPStan
 # that don't exist, wrong argument types and similar mistakes that a syntax check doesn't.
 
 on:
-  push:
-    branches: [main, beta]
   pull_request:
   workflow_dispatch:
 
