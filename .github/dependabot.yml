@@ -1,0 +1,14 @@
+# Pull requests into beta when the GitHub Actions used in .github/workflows have new versions.
+# (hls.js and Leaflet are checked by the "Library updates" workflow instead.)
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: beta
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: CI
