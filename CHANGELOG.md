@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.22.3-beta.1 - 2026-12-23
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+**Admin page, cleaned up**
+- **Three tabs instead of five:** Overview, Users and Server setup.
+- **Overview** has one status card (what NextSync is doing and how far it is), with every action
+  in one **Actions** menu: Fingerprint now, Retry unreadable files (with how many) and Check
+  everything. Next to it are Recommendations and a small Library card.
+- Everything technical (cron, the background job, rates, the phone change log, run history,
+  recently fingerprinted, most duplicated and unreadable files) is under **Diagnostics**, closed
+  until you open it.
+- The Library tab's map, years chart and top places are gone: users see those in the web app.
+- The town list moved to Server setup → **Map and places**.
+- "Hash" is now "Fingerprint" everywhere on the page.
+
+**New checks on Server setup**
+- **Library load time**, **File locking**, **APCu memory**, **Thumbnails ready ahead of time**
+  (on Nextcloud versions that keep a preview table).
+- **Uploads:** whether PHP accepts the phones' 10 MB upload pieces, and whether there's enough
+  time to join your largest video.
+- **Storage:** free space on the data folder, with users' files, video copies and thumbnails.
+- The checks only read settings and count; nothing is changed. They're kept for 10 minutes;
+  **Check again** works them out again.
+
 ## 1.22.2-beta.11 - 2026-12-22
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
