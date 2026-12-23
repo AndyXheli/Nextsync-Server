@@ -1,0 +1,23 @@
+[
+  {
+    "name": "hls.js",
+    "version": "1.7.5",
+    "releases": "https://github.com/video-dev/hls.js/releases/tag/v",
+    "test": "Play a few videos in the web app.",
+    "files": {
+      "dist/hls.light.min.js": "js/vendor/hls.light.min.js",
+      "LICENSE": "js/vendor/hls.LICENSE"
+    }
+  },
+  {
+    "name": "leaflet",
+    "version": "1.9.4",
+    "releases": "https://github.com/Leaflet/Leaflet/releases/tag/v",
+    "test": "Open Places, and Change place on a photo.",
+    "files": {
+      "dist/leaflet.js": "js/vendor/leaflet.js",
+      "dist/leaflet.css": "css/vendor/leaflet.css",
+      "LICENSE": "js/vendor/leaflet.LICENSE"
+    }
+  }
+]
