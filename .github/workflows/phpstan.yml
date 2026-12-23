@@ -1,0 +1,32 @@
+name: PHPStan
+
+# Static analysis of lib/ against Nextcloud's public API (phpstan.neon). Catches calls to methods
+# that don't exist, wrong argument types and similar mistakes that a syntax check doesn't.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  phpstan:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        nextcloud: ['34', '35']
+    name: PHPStan (Nextcloud ${{ matrix.nextcloud }} API)
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: composer
+      - name: Install
+        run: |
+          composer require --dev --no-update "nextcloud/ocp:dev-stable${{ matrix.nextcloud }}"
+          composer update --no-interaction --no-progress
+      - run: composer analyse -- --no-progress --error-format=github

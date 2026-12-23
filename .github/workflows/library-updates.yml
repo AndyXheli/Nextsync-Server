@@ -1,0 +1,83 @@
+name: Library updates
+
+# Once a week, checks npm for new versions of the libraries copied into js/vendor and css/vendor
+# (listed in .github/vendor.json). For each one with a new version in the same major series, it
+# copies in the new files and opens a pull request into beta. A new major version (which may break
+# things) only gets a notice in the run log; update that one by hand.
+#
+# Needs: Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests".
+# Pull requests opened by Actions don't start CI on their own, so this starts the CI and PHPStan runs itself.
+
+on:
+  schedule:
+    - cron: '17 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: beta
+      - name: Check for new versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          list=.github/vendor.json
+          for i in $(seq 0 $(( $(jq length "$list") - 1 ))); do
+            git checkout -q beta
+            name=$(jq -r ".[$i].name" "$list")
+            cur=$(jq -r ".[$i].version" "$list")
+            # Newest stable version with the same major number (^1.7.5 means 1.x.x, 1.7.5 or later).
+            new=$(npm view "$name@^$cur" version --json | jq -r 'if type == "array" then .[-1] else . end')
+            newest=$(npm view "$name" version)
+            if [ "$newest" != "$new" ]; then
+              echo "::notice::$name $newest is a new major version; check its release notes and update it by hand."
+            fi
+            if [ "$new" = "$cur" ]; then
+              echo "$name $cur is up to date."
+              continue
+            fi
+            branch="deps/$name-$new"
+            if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+              echo "$name $new: $branch already exists."
+              continue
+            fi
+            tmp=$(mktemp -d)
+            (cd "$tmp" && npm pack -q "$name@$new" >/dev/null && tar xzf ./*.tgz)
+            git checkout -q -b "$branch"
+            files=''
+            while read -r src dst; do
+              cp "$tmp/package/$src" "$dst"
+              files="$files"$'\n'"- \`$dst\` (from \`$src\`)"
+            done < <(jq -r ".[$i].files | to_entries[] | \"\(.key) \(.value)\"" "$list")
+            jq --indent 2 ".[$i].version = \"$new\"" "$list" > "$tmp/list.json"
+            mv "$tmp/list.json" "$list"
+            git add -A
+            git commit -q -m "Update $name to $new"
+            git push -q origin "$branch"
+            notes="$(jq -r ".[$i].releases" "$list")$new"
+            test=$(jq -r ".[$i].test" "$list")
+            body="$name has a new version on npm: **$cur → $new**.
+
+          Release notes: $notes
+
+          Files replaced:$files
+
+          Before merging: $test
+
+          This doesn't change the app version; it goes out with the next beta."
+            gh api "repos/$REPO/pulls" -f title="Update $name $cur → $new" -f head="$branch" -f base=beta -f body="$body" --jq .html_url
+            gh workflow run ci.yml --ref "$branch"
+            gh workflow run phpstan.yml --ref "$branch"
+          done

@@ -1,0 +1,59 @@
+name: New Nextcloud versions
+
+# Once a week, checks Nextcloud's releases. When a new major version is out (a final release, not a
+# beta or RC) above info.xml's max-version, it opens a pull request into beta that raises
+# max-version. CI then installs and tests NextSync on it (tests/nextcloud.sh), so the pull request
+# shows straight away whether the app works there.
+#
+# Needs: Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests".
+
+on:
+  schedule:
+    - cron: '41 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: beta
+      - name: Check for a new Nextcloud
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          max=$(sed -n 's:.*<nextcloud .*max-version="\([0-9]*\)".*:\1:p' appinfo/info.xml)
+          newest=$(git ls-remote --tags https://github.com/nextcloud/server.git 'v*.0.0' \
+            | sed -n 's:.*refs/tags/v\([0-9]*\)\.0\.0$:\1:p' | sort -n | tail -1)
+          echo "max-version $max, newest Nextcloud $newest"
+          if [ "$newest" -le "$max" ]; then
+            echo "Nothing new."
+            exit 0
+          fi
+          branch="deps/nextcloud-$newest"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "$branch already exists."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout -q -b "$branch"
+          sed -i "s:\(<nextcloud .*max-version=\"\)$max\":\1$newest\":" appinfo/info.xml
+          git commit -qam "Allow Nextcloud $newest"
+          git push -q origin "$branch"
+          body="Nextcloud $newest is out. This raises \`max-version\` in \`appinfo/info.xml\` from $max to $newest.
+
+          CI installs Nextcloud $newest, upgrades NextSync on it and calls its endpoints (the **Nextcloud $newest** checks below).
+          - **If they pass:** NextSync works on $newest. Before merging, also update the README's supported versions and give this a beta version and a CHANGELOG line.
+          - **If they fail:** the log shows what broke."
+          gh api "repos/$REPO/pulls" -f title="Allow Nextcloud $newest" -f head="$branch" -f base=beta -f body="$body" --jq .html_url
+          gh workflow run ci.yml --ref "$branch"
+          gh workflow run phpstan.yml --ref "$branch"

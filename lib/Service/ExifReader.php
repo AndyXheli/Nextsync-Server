@@ -56,7 +56,7 @@ class ExifReader {
     public static function size(string $head): array {
         if (function_exists('getimagesizefromstring')) {
             $info = @getimagesizefromstring($head);
-            if (is_array($info) && ($info[0] ?? 0) > 0 && ($info[1] ?? 0) > 0) {
+            if (is_array($info) && $info[0] > 0 && $info[1] > 0) {
                 return [(int)$info[0], (int)$info[1]];
             }
         }

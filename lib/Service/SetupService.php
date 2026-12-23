@@ -30,6 +30,8 @@ class SetupService {
         private IRootFolder $rootFolder,
         private StatsService $stats,
         private MapTilesService $tiles,
+        private LibraryService $library,
+        private MediaTypes $mediaTypes,
     ) {
     }
 
@@ -46,6 +48,165 @@ class SetupService {
             'db' => $this->database(),
             'cron' => $this->stats->cron(),
             'map' => $this->tiles->get() + ['addressSearch' => $this->tiles->addressSearch()],
+            'checks' => $this->checks($test),
+        ];
+    }
+
+    /** Phones upload in pieces of this size (both apps). */
+    public const PHONE_CHUNK = 10 * 1024 * 1024;
+
+    /**
+     * Speed, upload and storage checks: library load time, file locking, APCu use, thumbnails made
+     * ahead of time, upload limits for the phones' 10 MB pieces, and disk space. Kept for 10
+     * minutes ("Check again" works them out again). Only reads settings and counts; changes nothing.
+     */
+    private function checks(bool $again): array {
+        $cache = $this->cacheFactory->createLocal('nextsync-setup');
+        if (!$again) {
+            $hit = $cache->get('checks');
+            if (is_array($hit)) {
+                return $hit;
+            }
+        }
+        $out = [
+            'library' => $this->libraryLoad(),
+            'locking' => [
+                'enabled' => $this->config->getSystemValueBool('filelocking.enabled', true),
+                'cache' => ltrim($this->config->getSystemValueString('memcache.locking', ''), '\\') ?: null,
+            ],
+            'apcu' => $this->apcu(),
+            'thumbnails' => $this->thumbnailsReady(),
+            'uploads' => $this->uploads(),
+            'storage' => $this->storage(),
+            'at' => time(),
+        ];
+        $cache->set('checks', $out, 600);
+        return $out;
+    }
+
+    /** Time to load the biggest library (the same list the timeline reads). */
+    private function libraryLoad(): ?array {
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('user_id')->selectAlias($qb->func()->count('*'), 'n')
+                ->from('nextsync_media')->groupBy('user_id')->orderBy('n', 'DESC')->setMaxResults(1);
+            $row = $qb->executeQuery()->fetch();
+            if (!$row) {
+                return null;
+            }
+            $start = microtime(true);
+            $items = count($this->library->index((string)$row['user_id']));
+            return ['items' => $items, 'ms' => (int)round((microtime(true) - $start) * 1000)];
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    private function apcu(): ?array {
+        if (!function_exists('apcu_sma_info') || !function_exists('apcu_enabled') || !apcu_enabled()) {
+            return null;
+        }
+        $i = @apcu_sma_info(true);
+        if (!is_array($i)) {
+            return null;
+        }
+        $total = (int)($i['num_seg'] ?? 1) * (int)($i['seg_size'] ?? 0);
+        return ['total' => $total, 'free' => (int)($i['avail_mem'] ?? 0)];
+    }
+
+    /** Photos and videos that already have a thumbnail (Nextcloud's preview table, when it has one). */
+    private function thumbnailsReady(): array {
+        $total = 0;
+        try {
+            $total = $this->count('nextsync_media');
+        } catch (\Throwable $e) {
+        }
+        $ready = null;
+        try {
+            if ($this->db->tableExists('previews')) {
+                $qb = $this->db->getQueryBuilder();
+                $qb->select($qb->func()->count($qb->createFunction('DISTINCT p.file_id'), 'n'))
+                    ->from('previews', 'p')
+                    ->innerJoin('p', 'nextsync_media', 'm', $qb->expr()->eq('m.fileid', 'p.file_id'));
+                $ready = (int)$qb->executeQuery()->fetchOne();
+            }
+        } catch (\Throwable $e) {
+            $ready = null;
+        }
+        return ['total' => $total, 'ready' => $ready];
+    }
+
+    private static function iniBytes(string $v): int {
+        $v = trim($v);
+        if ($v === '' || $v === '-1') {
+            return -1;
+        }
+        $n = (float)$v;
+        switch (strtolower(substr($v, -1))) {
+            case 'g': $n *= 1024;
+                // no break
+            case 'm': $n *= 1024;
+                // no break
+            case 'k': $n *= 1024;
+        }
+        return (int)$n;
+    }
+
+    /** What the phones' backups need: room for each 10 MB piece, and time to join big videos. */
+    private function uploads(): array {
+        $largest = 0;
+        $name = null;
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('f.size', 'f.name')->from('filecache', 'f')
+                ->innerJoin('f', 'nextsync_media', 'm', $qb->expr()->eq('m.fileid', 'f.fileid'))
+                ->where($this->mediaTypes->where($qb, 'f', 'video'))
+                ->orderBy('f.size', 'DESC')->setMaxResults(1);
+            $row = $qb->executeQuery()->fetch();
+            if ($row) {
+                $largest = (int)$row['size'];
+                $name = (string)$row['name'];
+            }
+        } catch (\Throwable $e) {
+        }
+        return [
+            'chunk' => self::PHONE_CHUNK,
+            'uploadMax' => self::iniBytes((string)ini_get('upload_max_filesize')),
+            'postMax' => self::iniBytes((string)ini_get('post_max_size')),
+            'maxExecution' => (int)ini_get('max_execution_time'),
+            'largestVideo' => $largest,
+            'largestName' => $name,
+        ];
+    }
+
+    /** Space on the data folder, and what users' files, video copies and thumbnails take. */
+    private function storage(): array {
+        $dir = $this->config->getSystemValueString('datadirectory', \OC::$SERVERROOT . '/data');
+        $free = @disk_free_space($dir);
+        $total = @disk_total_space($dir);
+        $files = null;
+        $thumbs = null;
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select($qb->func()->sum('size'))->from('filecache')
+                ->where($qb->expr()->eq('path_hash', $qb->createNamedParameter(md5('files'))))
+                ->andWhere($qb->expr()->gt('size', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)));
+            $files = (int)$qb->executeQuery()->fetchOne();
+            $iid = $this->config->getSystemValueString('instanceid', '');
+            if ($iid !== '') {
+                $qb = $this->db->getQueryBuilder();
+                $qb->select($qb->func()->max('size'))->from('filecache')
+                    ->where($qb->expr()->eq('path_hash', $qb->createNamedParameter(md5('appdata_' . $iid . '/preview'))));
+                $thumbs = (int)$qb->executeQuery()->fetchOne();
+            }
+        } catch (\Throwable $e) {
+        }
+        return [
+            'free' => $free === false ? null : (int)$free,
+            'total' => $total === false ? null : (int)$total,
+            'files' => $files,
+            'thumbnails' => $thumbs,
+            'videoCopies' => (int)($this->videos->stats()['bytes'] ?? 0),
         ];
     }
 
@@ -86,11 +247,11 @@ class SetupService {
             $f = @fpm_get_status();
             if (is_array($f)) {
                 $out['fpm'] = [
-                    'manager' => (string)($f['process-manager'] ?? ''),
-                    'maxChildrenReached' => (int)($f['max-children-reached'] ?? 0),
-                    'active' => (int)($f['active-processes'] ?? 0),
-                    'total' => (int)($f['total-processes'] ?? 0),
-                    'listenQueue' => (int)($f['listen-queue'] ?? 0),
+                    'manager' => (string)$f['process-manager'],
+                    'maxChildrenReached' => (int)$f['max-children-reached'],
+                    'active' => (int)$f['active-processes'],
+                    'total' => (int)$f['total-processes'],
+                    'listenQueue' => (int)$f['listen-queue'],
                 ];
             }
         }
@@ -118,10 +279,7 @@ class SetupService {
     /** Enabled for at least some users. */
     private function appEnabled(string $app): bool {
         try {
-            if (method_exists($this->appManager, 'isEnabledForAnyone')) {
-                return $this->appManager->isEnabledForAnyone($app);
-            }
-            return in_array($app, $this->appManager->getEnabledApps(), true);
+            return $this->appManager->isEnabledForAnyone($app);
         } catch (\Throwable $e) {
             return false;
         }

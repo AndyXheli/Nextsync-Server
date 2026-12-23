@@ -1,0 +1,21 @@
+# PHPStan: checks lib/ against Nextcloud's public API (nextcloud/ocp) without running anything.
+# Run: composer install && composer analyse
+parameters:
+  level: 5
+  phpVersion: 80200
+  # Keep defensive checks on values Nextcloud and PHP describe as always set.
+  treatPhpDocTypesAsCertain: false
+  paths:
+    - lib
+    - appinfo
+  scanDirectories:
+    - vendor/nextcloud/ocp
+  scanFiles:
+    - tests/phpstan-stubs.php
+  ignoreErrors:
+    # DataResponse/JSONResponse want a literal HTTP status; ours come from variables and exceptions.
+    - identifier: argument.type
+      message: '#\$statusCode of class OCP\\AppFramework\\Http\\(DataResponse|JSONResponse) constructor#'
+    # Nextcloud defines IQueryBuilder::PARAM_INT as a Doctrine enum but types setParameter() as int|string.
+    - identifier: argument.type
+      message: '#IQueryBuilder::setParameter\(\) expects int\|string\|null, Doctrine\\DBAL\\ParameterType::INTEGER given#'

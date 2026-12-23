@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace OCA\NextSync\Service;
 
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\DB\QueryBuilder\ICompositeExpression;
 use OCP\DB\QueryBuilder\IQueryBuilder;
-use OCP\Files\Config\IUserMountCache;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
 use OCP\Files\Node;
@@ -43,7 +43,6 @@ class HashService {
         private IDBConnection $db,
         private MediaTypes $media,
         private IRootFolder $rootFolder,
-        private IUserMountCache $mountCache,
         private ITimeFactory $time,
         private LoggerInterface $logger,
         private ActivityService $activity,
@@ -207,8 +206,8 @@ class HashService {
      * Moved to another user's folder with the same file id (files:transfer-ownership, or data
      * moved between users and rescanned): the row still names the old owner.
      */
-    private function ownerChanged(IQueryBuilder $qb): string {
-        return (string)$qb->expr()->andX(
+    private function ownerChanged(IQueryBuilder $qb): ICompositeExpression {
+        return $qb->expr()->andX(
             $qb->expr()->neq('s.id', $qb->func()->concat($qb->createNamedParameter('home::'), 'h.user_id')),
             $qb->expr()->neq('s.id', $qb->func()->concat($qb->createNamedParameter('object::user:'), 'h.user_id')),
         );
@@ -278,7 +277,7 @@ class HashService {
     /**
      * hashed = verified by the server; unverified = taken from an upload's OC-Checksum and
      * usable right away, waiting for the server to confirm it.
-     * @return array{hashed:int, failed:int, unverified:int}
+     * @return array{hashed:int, failed:int, unverified:int, exifPending:int}
      */
     public function counts(): array {
         $qb = $this->db->getQueryBuilder();

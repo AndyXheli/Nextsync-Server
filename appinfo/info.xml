@@ -69,7 +69,7 @@ NextSync photo backup apps for iOS and Android.
 
 Place names: [GeoNames](https://www.geonames.org), CC BY 4.0.
     ]]></description>
-    <version>1.22.2</version>
+    <version>1.22.3</version>
     <licence>AGPL-3.0-or-later</licence>
     <author mail="andyxheli@gmail.com" homepage="https://github.com/AndyXheli">Andy Xheli</author>
     <namespace>NextSync</namespace>
@@ -85,7 +85,7 @@ Place names: [GeoNames](https://www.geonames.org), CC BY 4.0.
     <screenshot small-thumbnail="https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/thumbs/admin-library.png">https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/admin-library.png</screenshot>
     <screenshot small-thumbnail="https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/thumbs/admin-users.png">https://raw.githubusercontent.com/AndyXheli/Nextsync-Server/main/screenshots/admin-users.png</screenshot>
     <dependencies>
-        <php min-version="8.1"/>
+        <php min-version="8.2"/>
         <nextcloud min-version="34" max-version="35"/>
     </dependencies>
     <background-jobs>

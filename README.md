@@ -61,7 +61,7 @@ downloading or listing everything.
 ## Requirements
 
 - Nextcloud 34 or 35
-- PHP 8.1 or newer
+- PHP 8.2 or newer (Nextcloud 35 needs 8.3)
 - Background jobs set to **Cron** (Administration settings → Basic settings), so the library keeps
   getting caught up
 

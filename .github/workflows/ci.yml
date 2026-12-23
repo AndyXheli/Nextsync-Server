@@ -103,6 +103,75 @@ jobs:
             ${{ steps.build.outputs.zip }}
             ${{ steps.build.outputs.tgz }}
 
+  # The tests below run on pull requests only (and when started by hand), like Nextcloud's own
+  # apps; beta's branch rule makes a pull request pass them on the latest beta before it can merge.
+
+  # PHP syntax on every PHP version the app allows (info.xml: <php min-version>) up to the newest.
+  lint:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3', '8.4', '8.5']
+    name: PHP ${{ matrix.php }} syntax
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - run: find appinfo lib templates -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+
+  # Which Nextcloud versions to test: every major from info.xml's min-version to max-version on
+  # SQLite, and the newest also on MariaDB with PHP 8.5 (the usual production setup).
+  plan:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: plan
+        run: |
+          min=$(sed -n 's:.*<nextcloud min-version="\([0-9]*\)".*:\1:p' appinfo/info.xml)
+          max=$(sed -n 's:.*<nextcloud .*max-version="\([0-9]*\)".*:\1:p' appinfo/info.xml)
+          m=$(jq -nc --argjson min "$min" --argjson max "$max" \
+            '[range($min; $max + 1) | {nc: ., db: "sqlite", php: "8.3"}] + [{nc: $max, db: "mysql", php: "8.5"}]')
+          echo "matrix=$m" >> "$GITHUB_OUTPUT"
+          echo "$m"
+
+  # Installs Nextcloud, the newest published NextSync, upgrades to this build and checks that the
+  # app works (tests/nextcloud.sh).
+  nextcloud:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: Nextcloud ${{ matrix.nc }} (${{ matrix.db }}, PHP ${{ matrix.php }})
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: gd, zip, intl, mbstring, curl, xml, bcmath, gmp, pdo_sqlite, pdo_mysql, exif
+          coverage: none
+      - name: Install ffmpeg (for the test video)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg > /dev/null
+      - name: Start MariaDB
+        if: matrix.db == 'mysql'
+        run: |
+          docker run -d --name db -p 3306:3306 -e MARIADB_ROOT_PASSWORD=root -e MARIADB_DATABASE=nextcloud mariadb:11
+          for _ in $(seq 60); do docker exec db mariadb-admin ping -uroot -proot --silent && break; sleep 1; done
+      - name: Install and test
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: tests/nextcloud.sh ${{ matrix.nc }} ${{ matrix.db }}
+
   # Signs the released tar.gz and publishes it on apps.nextcloud.com. Runs only for a new version on
   # main or beta, in the "appstore" environment (limited to main and beta), whose secrets pull request runs can't read:
   #   APPSTORE_TOKEN   API token from https://apps.nextcloud.com/account/token
