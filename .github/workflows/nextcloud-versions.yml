@@ -56,3 +56,4 @@ jobs:
           - **If they fail:** the log shows what broke."
           gh api "repos/$REPO/pulls" -f title="Allow Nextcloud $newest" -f head="$branch" -f base=beta -f body="$body" --jq .html_url
           gh workflow run ci.yml --ref "$branch"
+          gh workflow run phpstan.yml --ref "$branch"
