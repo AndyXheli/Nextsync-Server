@@ -6,7 +6,7 @@ name: Library updates
 # things) only gets a notice in the run log; update that one by hand.
 #
 # Needs: Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests".
-# Pull requests opened by Actions don't start CI on their own, so this starts the CI run itself.
+# Pull requests opened by Actions don't start CI on their own, so this starts the CI and PHPStan runs itself.
 
 on:
   schedule:
@@ -79,4 +79,5 @@ jobs:
           This doesn't change the app version; it goes out with the next beta."
             gh api "repos/$REPO/pulls" -f title="Update $name $cur → $new" -f head="$branch" -f base=beta -f body="$body" --jq .html_url
             gh workflow run ci.yml --ref "$branch"
+            gh workflow run phpstan.yml --ref "$branch"
           done
