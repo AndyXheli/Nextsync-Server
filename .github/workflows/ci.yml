@@ -153,6 +153,8 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: gd, zip, intl, mbstring, curl, xml, bcmath, gmp, pdo_sqlite, pdo_mysql, exif
           coverage: none
+      - name: Install ffmpeg (for the test video)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg > /dev/null
       - name: Start MariaDB
         if: matrix.db == 'mysql'
         run: |

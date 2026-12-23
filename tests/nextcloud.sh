@@ -9,8 +9,8 @@
 #    the admin and checks the answers.
 # 5. Fails if Nextcloud logged any error from NextSync.
 #
-# Used by CI (.github/workflows/ci.yml). Needs php with Nextcloud's extensions, curl, jq and
-# ImageMagick; for mysql, a MariaDB on 127.0.0.1:3306 with root password "root".
+# Used by CI (.github/workflows/ci.yml). Needs php with Nextcloud's extensions (gd included), curl,
+# jq and ffmpeg (optional); for mysql, a MariaDB on 127.0.0.1:3306 with root password "root".
 set -euo pipefail
 major=$1
 db=${2:-sqlite}
@@ -56,9 +56,16 @@ section "User alice with photos"
 OC_PASS=$pass occ user:add --password-from-env alice
 photos=$data/alice/files/Photos
 mkdir -p "$photos/Trip" "$data/alice/files/Documents"
-convert -size 640x480 gradient:'#1e3c72-#2a5298' "$photos/Trip/sea.jpg"
-convert -size 640x480 plasma:fractal -seed 7 "$photos/Trip/rocks.jpg"
-convert -size 480x640 gradient:'#f12711-#f5af19' "$photos/sunset.png"
+# image <file> <width> <height> <seed>: a different picture for each seed, drawn with PHP's GD.
+image() {
+    php -r '[, $f, $w, $h, $seed] = $argv; mt_srand((int)$seed); $im = imagecreatetruecolor((int)$w, (int)$h);
+        for ($i = 0; $i < 40; $i++) { imagefilledellipse($im, mt_rand(0, $w), mt_rand(0, $h), mt_rand(20, 300), mt_rand(20, 300),
+            imagecolorallocate($im, mt_rand(0, 255), mt_rand(0, 255), mt_rand(0, 255))); }
+        str_ends_with($f, ".png") ? imagepng($im, $f) : imagejpeg($im, $f, 85);' "$@"
+}
+image "$photos/Trip/sea.jpg" 640 480 1
+image "$photos/Trip/rocks.jpg" 640 480 2
+image "$photos/sunset.png" 480 640 3
 cp "$photos/Trip/sea.jpg" "$photos/sea copy.jpg"
 touch -d '2025-07-04 12:00' "$photos/Trip/sea.jpg" "$photos/sea copy.jpg"
 touch -d '2024-01-15 09:30' "$photos/Trip/rocks.jpg"
