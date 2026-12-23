@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace OCA\NextSync\Service;
 
 use OCP\AppFramework\Http;
-use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\Files\File;
 use OCP\Files\Folder;
@@ -53,7 +52,6 @@ class LibraryService {
         private FavoritesService $favorites,
         private IRootFolder $rootFolder,
         private IConfig $config,
-        private ITimeFactory $time,
         private PlaceFinder $places,
         private LivePhotoService $livePhotos,
         private ChangeLogService $changes,
@@ -392,17 +390,18 @@ class LibraryService {
             if (!isset($pos[$id])) {
                 continue;
             }
-            $p = &$places[$name . "\t" . $cc];
-            if ($p === null) {
-                $p = ['name' => $name, 'country' => $cc === '' ? null : $cc, 'count' => 0, 'best' => PHP_INT_MAX, 'cover' => null, 'lat' => 0.0, 'lon' => 0.0];
+            $key = $name . "\t" . $cc;
+            if (!isset($places[$key])) {
+                $places[$key] = ['name' => $name, 'country' => $cc === '' ? null : $cc, 'count' => 0, 'best' => PHP_INT_MAX, 'cover' => null, 'lat' => 0.0, 'lon' => 0.0];
             }
+            $p = $places[$key];
             $p['count']++;
             if ($pos[$id] < $p['best']) {
                 $p['best'] = $pos[$id];
                 $p['cover'] = $id;
                 [$p['lat'], $p['lon']] = $coords[$id] ?? [0.0, 0.0];
             }
-            unset($p);
+            $places[$key] = $p;
         }
         $out = array_map(static fn ($p) => ['name' => $p['name'], 'country' => $p['country'], 'count' => $p['count'], 'cover' => $p['cover'], 'lat' => $p['lat'], 'lon' => $p['lon']], array_values($places));
         usort($out, static fn ($a, $b) => $b['count'] <=> $a['count'] ?: strnatcasecmp($a['name'], $b['name']) ?: strcmp((string)$a['country'], (string)$b['country']));
@@ -420,14 +419,13 @@ class LibraryService {
             if ($p['country'] === null) {
                 continue;
             }
-            $c = &$out[$p['country']];
-            if ($c === null) {
+            $cc = $p['country'];
+            if (!isset($out[$cc])) {
                 // Places come most photos first, so the first town is the busiest.
-                $c = ['code' => $p['country'], 'count' => 0, 'places' => 0, 'cover' => null, 'best' => null, 'lat' => $p['lat'], 'lon' => $p['lon']];
+                $out[$cc] = ['code' => $p['country'], 'count' => 0, 'places' => 0, 'cover' => null, 'best' => null, 'lat' => $p['lat'], 'lon' => $p['lon']];
             }
-            $c['count'] += $p['count'];
-            $c['places']++;
-            unset($c);
+            $out[$cc]['count'] += $p['count'];
+            $out[$cc]['places']++;
         }
         // Cover: the country's newest photo (the timeline is newest first).
         $want = [];
@@ -715,10 +713,10 @@ class LibraryService {
                 continue;
             }
             $key = (int)floor($lat / $grid) . ':' . (int)floor($lon / $grid);
-            $c = &$cells[$key];
-            if ($c === null) {
-                $c = ['lat' => 0.0, 'lon' => 0.0, 'n' => 0, 'best' => PHP_INT_MAX, 'id' => $id];
+            if (!isset($cells[$key])) {
+                $cells[$key] = ['lat' => 0.0, 'lon' => 0.0, 'n' => 0, 'best' => PHP_INT_MAX, 'id' => $id];
             }
+            $c = $cells[$key];
             $c['lat'] += $lat;
             $c['lon'] += $lon;
             $c['n']++;
@@ -726,7 +724,7 @@ class LibraryService {
                 $c['best'] = $rank[$id];
                 $c['id'] = $id;
             }
-            unset($c);
+            $cells[$key] = $c;
         }
         $etags = [];
         foreach (array_chunk(array_column($cells, 'id'), 1000) as $chunk) {

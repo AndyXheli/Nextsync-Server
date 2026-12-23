@@ -306,8 +306,9 @@ class PhotosAlbumService {
                     foreach ($shares->executeQuery()->fetchAll() as $sh) {
                         $this->addCollab($newId, (string)$sh['user_id'], self::TYPE_USER);
                     }
-                    if (($a['link_token'] ?? '') !== '' && $a['link_token'] !== null) {
-                        $this->addCollab($newId, (string)$a['link_token'], self::TYPE_LINK);
+                    $link = (string)($a['link_token'] ?? '');
+                    if ($link !== '') {
+                        $this->addCollab($newId, $link, self::TYPE_LINK);
                     }
                 }
                 foreach ([AlbumService::FILES, AlbumService::SHARES] as $t) {
