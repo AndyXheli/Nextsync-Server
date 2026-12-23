@@ -6,6 +6,7 @@ namespace OCA\NextSync\Command;
 
 use OCA\NextSync\Service\LibraryService;
 use OCA\NextSync\Service\MediaIndexService;
+use OCP\IUser;
 use OCP\IUserManager;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -31,8 +32,9 @@ class LibraryCommand extends Command {
     protected function execute(InputInterface $input, OutputInterface $output): int {
         $uids = (array)$input->getArgument('user');
         if ($uids === []) {
-            $this->users->callForSeenUsers(function ($u) use (&$uids) {
+            $this->users->callForSeenUsers(function (IUser $u) use (&$uids): bool {
                 $uids[] = $u->getUID();
+                return true;
             });
         }
         $failed = 0;

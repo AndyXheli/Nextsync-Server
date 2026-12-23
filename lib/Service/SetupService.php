@@ -247,11 +247,11 @@ class SetupService {
             $f = @fpm_get_status();
             if (is_array($f)) {
                 $out['fpm'] = [
-                    'manager' => (string)($f['process-manager'] ?? ''),
-                    'maxChildrenReached' => (int)($f['max-children-reached'] ?? 0),
-                    'active' => (int)($f['active-processes'] ?? 0),
-                    'total' => (int)($f['total-processes'] ?? 0),
-                    'listenQueue' => (int)($f['listen-queue'] ?? 0),
+                    'manager' => (string)$f['process-manager'],
+                    'maxChildrenReached' => (int)$f['max-children-reached'],
+                    'active' => (int)$f['active-processes'],
+                    'total' => (int)$f['total-processes'],
+                    'listenQueue' => (int)$f['listen-queue'],
                 ];
             }
         }
@@ -279,10 +279,7 @@ class SetupService {
     /** Enabled for at least some users. */
     private function appEnabled(string $app): bool {
         try {
-            if (method_exists($this->appManager, 'isEnabledForAnyone')) {
-                return $this->appManager->isEnabledForAnyone($app);
-            }
-            return in_array($app, $this->appManager->getEnabledApps(), true);
+            return $this->appManager->isEnabledForAnyone($app);
         } catch (\Throwable $e) {
             return false;
         }

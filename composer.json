@@ -1,0 +1,23 @@
+{
+    "name": "andyxheli/nextsync",
+    "description": "Tools for checking NextSync's code. Nextcloud doesn't use this file and the app package doesn't include it.",
+    "license": "AGPL-3.0-or-later",
+    "type": "project",
+    "require-dev": {
+        "doctrine/dbal": "^4.2",
+        "nextcloud/ocp": "dev-stable35",
+        "phpstan/phpstan": "^2.1",
+        "symfony/console": "^7.3"
+    },
+    "config": {
+        "platform": {
+            "php": "8.2.0"
+        },
+        "sort-packages": true
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "scripts": {
+        "analyse": "phpstan analyse --memory-limit=1G"
+    }
+}

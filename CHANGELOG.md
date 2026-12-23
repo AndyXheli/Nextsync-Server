@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.22.3-beta.2 - 2026-12-23
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- Code checked with PHPStan against Nextcloud 34's and 35's API; nothing changes in how the app works.
+- Tidied what it found: two unused services no longer loaded, simpler code for counting places,
+  countries and map clusters, and comments that now match what functions return.
+
 ## 1.22.3-beta.1 - 2026-12-23
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
