@@ -57,6 +57,7 @@ fi
 section "User alice with photos"
 occ config:system:set skeletondirectory --value=''   # no sample files in new accounts
 OC_PASS=$pass occ user:add --password-from-env alice
+occ files:scan alice > /dev/null   # sets up alice's home folder
 photos=$data/alice/files/Photos
 mkdir -p "$photos/Trip" "$data/alice/files/Documents"
 # image <file> <width> <height> <seed>: a different picture for each seed, drawn with PHP's GD.
@@ -101,13 +102,16 @@ php "$nc/cron.php"
 php "$nc/cron.php"
 
 section "Endpoints"
-(cd "$nc" && php -S 127.0.0.1:8080 >"$work/php.log" 2>&1 &)
+# Several workers: some admin checks call the server back while answering a request.
+PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8080 -t "$nc" >"$work/php.log" 2>&1 &
+server=$!
+trap 'kill $server 2>/dev/null || true' EXIT
 for _ in $(seq 30); do curl -s -o /dev/null "$url/status.php" && break; sleep 1; done
 
 out=$work/out.json
 # call <user> <method> <path> <expected HTTP code> [json body]
 call() {
-    local args=(-s -o "$out" -w '%{http_code}' -u "$1:$pass" -X "$2" -H 'OCS-APIRequest: true' -H 'Accept: application/json')
+    local args=(-s --max-time 120 -o "$out" -w '%{http_code}' -u "$1:$pass" -X "$2" -H 'OCS-APIRequest: true' -H 'Accept: application/json')
     [ $# -ge 5 ] && args+=(-H 'Content-Type: application/json' --data "$5")
     local code
     code=$(curl "${args[@]}" "$url$3")
@@ -141,7 +145,8 @@ api alice GET places
 api alice GET 'places/search?q=par'
 api alice GET 'settings/timeline'
 api alice GET 'search?q=sea'
-api alice GET 'map/clusters'
+api alice GET 'map/clusters?bounds=-90,90,-180,180&zoom=2'
+api alice GET map
 
 call alice GET /index.php/apps/nextsync/ 200
 call admin GET /index.php/settings/admin/nextsync 200

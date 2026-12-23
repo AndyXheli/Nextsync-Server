@@ -146,6 +146,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     name: Nextcloud ${{ matrix.nc }} (${{ matrix.db }}, PHP ${{ matrix.php }})
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2
