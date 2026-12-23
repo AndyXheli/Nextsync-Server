@@ -8,6 +8,8 @@ parameters:
   paths:
     - lib
     - appinfo
+  scanDirectories:
+    - vendor/nextcloud/ocp
   scanFiles:
     - tests/phpstan-stubs.php
   ignoreErrors:
