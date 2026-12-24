@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.22.4 - 2026-12-24
+
+- **Phone app QR codes (ready, not shown yet):** once the iPhone and Android apps are in the App
+  Store and Google Play, **Get the phone app** at the bottom of the web app's menu shows a QR code
+  for each, and the admin page's Overview shows them with **Print**. They appear as soon as the
+  store links are added. The codes are drawn in the browser; the links aren't sent anywhere.
+- **Credits:** the Places page names where its town and city names come from (GeoNames, CC BY 4.0),
+  and street-address results in Change place show "© OpenStreetMap contributors".
+- New `THIRD-PARTY-NOTICES.md` lists the open-source code and data inside the app and their licences.
+- The app description notes that Nextcloud is a trademark of Nextcloud GmbH and that NextSync is an
+  independent app.
+- Needs PHP 8.2 or newer (PHP 8.1 is end of life).
+
 ## 1.22.4-beta.2 - 2026-12-24
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
@@ -18,6 +31,32 @@ Beta: for testing. Back up first; Nextcloud can't go back to an older version.
   QR code for each, and the admin page's Overview shows them with **Print**. They appear as soon
   as the store links are added; until then nothing changes.
 - The codes are drawn in the browser; the links aren't sent to any QR service.
+
+## 1.22.3 - 2026-12-23
+
+**Admin page, cleaned up**
+- **Three tabs instead of five:** Overview, Users and Server setup.
+- **Overview** has one status card (what NextSync is doing and how far it is), with every action
+  in one **Actions** menu: Fingerprint now, Retry unreadable files and Check everything. Next to
+  it are Recommendations and a small Library card.
+- Everything technical (cron, the background job, run history, recently fingerprinted, most
+  duplicated and unreadable files) is under **Diagnostics**, closed until you open it.
+- The Library tab's map, years chart and top places are gone: users see those in the web app.
+  The town list moved to Server setup → **Map and places**.
+- "Hash" is now "Fingerprint" everywhere on the page.
+
+**New checks on Server setup**
+- **Library load time**, **File locking**, **APCu memory** and **Thumbnails ready ahead of time**.
+- **Uploads:** whether PHP accepts the phones' 10 MB upload pieces, and whether there's enough
+  time to join your largest video.
+- **Storage:** free space on the data folder, with users' files, video copies and thumbnails.
+- The checks only read settings and count; nothing is changed. **Check again** refreshes them.
+
+**Other**
+- Needs PHP 8.2 or newer (PHP 8.1 is end of life; Nextcloud 34 already needs 8.2).
+- Code checked against Nextcloud 34's and 35's API, and tidied: two unused services are no
+  longer loaded.
+- Every change is now tested on a real Nextcloud 34 and 35 before release.
 
 ## 1.22.3-beta.2 - 2026-12-23
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
@@ -49,6 +88,31 @@ Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 - **Storage:** free space on the data folder, with users' files, video copies and thumbnails.
 - The checks only read settings and count; nothing is changed. They're kept for 10 minutes;
   **Check again** works them out again.
+
+## 1.22.2 - 2026-12-22
+Back up first; Nextcloud can't go back to an older version. Covers 1.22.2-beta.1 to 1.22.2-beta.11.
+
+**New**
+- **Timeline folders.** Choose which folders the timeline shows (button at the top of the
+  timeline): pick folders to show, or keep All my files, and folders to leave out, such as
+  Screenshots. Memories, places, the map, Videos and search follow it; Favorites, albums, people
+  and Folders still show everything. Each person has their own setting, and the first time
+  someone opens NextSync it asks. Folders can also be hidden or shown straight from Folders.
+- **Day or Month.** A switch on the filter bar groups photos by day (as before) or by month.
+- **See who an album is shared with.** Profile pictures of the owner and everyone it's shared
+  with sit under the album's title and on album cards, with a share button for your own albums.
+- **Sort and group albums** by newest or oldest photos, title or number of items, and by year.
+- **Albums open instantly in the phone apps**: albums carry a `version`, and phones can read the
+  photos of many albums at once (`GET /api/v1/albums/items`, capability `album-items: 1`).
+
+**Better**
+- **Deleting shows progress** ("Deleting 4 of 10…") and finishes faster.
+- **Duplicates fills the page** in an even grid, and deleted copies disappear right away without
+  reloading the page.
+
+**Fixed**
+- Profile pictures in the album Share window show the whole picture.
+- The highlighted button in dialogs no longer looks faded when it has focus.
 
 ## 1.22.2-beta.11 - 2026-12-22
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
@@ -139,6 +203,24 @@ Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 - **Sort and group albums.** Albums has two new menus: sort by newest photos, oldest photos, title
   or number of items, and group by year (or no grouping). Your choice is remembered in this
   browser.
+
+## 1.22.1 - 2026-12-21
+Back up first; Nextcloud can't go back to an older version. Covers 1.21.1-beta.1 to 1.22.1-beta.1.
+
+**New**
+- **Smart albums** (first released in 1.22.0). Albums → New album → Smart album: pick countries
+  or towns, name it, and it fills itself with every photo taken there; new uploads are added every
+  15 minutes. It's a normal album, so it shows in the Photos app and the phone apps.
+- **Change place uses a real map**: zoom to the street, click or drag the pin. With Outline only,
+  no map server is used.
+- **Find a town or a street address in Change place.** Town search uses the list on your server;
+  address search asks OpenStreetMap only when you press search, and can be switched off in
+  Administration settings → NextSync → Map.
+
+**Fixed**
+- Change place search answers right away instead of taking 10 seconds or more the first time.
+- Recently deleted: big deletes and restores report correctly (Live Photos no longer count as
+  failed), show progress, and finish faster.
 
 ## 1.22.1-beta.1 - 2026-12-21
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
