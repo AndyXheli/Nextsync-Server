@@ -127,6 +127,7 @@
         edit: 'M15.2 3.3a2 2 0 0 1 2.8 0l2.7 2.7a2 2 0 0 1 0 2.8L9 20.5H3.5V15zm-1.4 4.2L5.5 15.8v2.7h2.7l8.3-8.3zm1.4-1.4 2.7 2.7 1.4-1.4-2.7-2.7z',
         heart: 'M12 21s-7.4-4.6-9.5-9.2C1 8.3 3.1 4.5 6.8 4.5c2 0 3.4 1 4.2 2.3.8-1.3 2.2-2.3 4.2-2.3 3.7 0 5.8 3.8 4.3 7.3C19.4 16.4 12 21 12 21zm0-2.4c2.3-1.5 6-4.4 7.3-7.6.9-2.2-.3-4.5-2.7-4.5-1.6 0-2.8 1.1-3.5 2.6h-2.2c-.7-1.5-1.9-2.6-3.5-2.6-2.4 0-3.6 2.3-2.7 4.5C6 14.2 9.7 17.1 12 18.6z',
         heartfill: 'M12 21s-7.4-4.6-9.5-9.2C1 8.3 3.1 4.5 6.8 4.5c2 0 3.4 1 4.2 2.3.8-1.3 2.2-2.3 4.2-2.3 3.7 0 5.8 3.8 4.3 7.3C19.4 16.4 12 21 12 21z',
+        phone: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 2v16h10V4zm4 13h2v2h-2z',
         copy: 'M8 3h11a2 2 0 0 1 2 2v11h-2V5H8zM5 7h10a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zm0 2v11h10V9z',
         star: 'M12 3l2.7 5.6 6.3.9-4.5 4.4 1 6.2L12 17.2 6.5 20.1l1-6.2L3 9.5l6.3-.9z',
         sparkle: 'M11 2l2.1 5.9L19 10l-5.9 2.1L11 18l-2.1-5.9L3 10l5.9-2.1zm8 11 1 2.6 2.6 1-2.6 1L19 20.2l-1-2.6-2.6-1 2.6-1z',
@@ -527,6 +528,10 @@
             navSearch.querySelector('input').focus();
         } }, icon('search', 20));
         nav.append(el('div', { class: 'nsa-nav__brand' }, el('img', { class: 'nsa-nav__logo', alt: '', src: window.OC ? window.OC.imagePath('nextsync', 'logo') : '' }), el('strong', { text: 'NextSync' }), collapseBtn), navSearch, searchIconBtn, navList);
+        if (window.NextSyncPhoneApps) {
+            nav.append(el('div', { class: 'nsa-nav__foot' }, el('button', { type: 'button', class: 'nsa-nav__item nsa-nav__apps', 'data-label': T('Get the phone app'), onclick: () => phoneAppsDialog() },
+                icon('phone', 20), el('span', { class: 'nsa-nav__label', text: T('Get the phone app') }))));
+        }
         let stored = null;
         try {
             stored = window.localStorage.getItem('nextsync.navCollapsed');
@@ -1676,6 +1681,11 @@
             }));
             if (!results.length) {
                 findList.prepend(el('li', { class: 'nsa-findlist__none nsa-muted', text: busy ? T('Searching…') : addresses ? T('No address found') : T('No town or city by that name') }));
+            }
+            // Address results come from OpenStreetMap's search, whose rules ask for this credit next to them.
+            if (addresses && results.length) {
+                findList.append(el('li', { class: 'nsa-findlist__credit nsa-muted' },
+                    el('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener', text: T('© OpenStreetMap contributors') })));
             }
             findList.hidden = false;
         };
@@ -2954,6 +2964,23 @@
         return close;
     }
 
+    /** QR codes for the phone apps (links in js/phone-apps.js). */
+    function phoneAppsDialog() {
+        const apps = window.NextSyncPhoneApps;
+        const card = (name, url) => {
+            const spot = el('a', { class: 'nsa-apps__code', href: url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': name });
+            apps.code(url, T('QR code for the {name} app', { name })).then((svg) => spot.append(svg)).catch(() => {
+                spot.append(el('span', { class: 'nsa-muted', text: T('Could not draw the code') }));
+            });
+            return el('div', { class: 'nsa-apps__item' }, spot, el('strong', { text: name }));
+        };
+        const body = [
+            el('p', { class: 'nsa-muted', text: T('Scan with your phone’s camera.') }),
+            el('div', { class: 'nsa-apps' }, apps.links.iphone ? card('iPhone', apps.links.iphone) : null, apps.links.android ? card('Android', apps.links.android) : null),
+        ];
+        dialog(T('Get the phone app'), body, (close) => [button(T('Close'), null, close, { primary: true })]);
+    }
+
     /** Settings: which folders the timeline, Memories, places, the map and search show. */
     async function timelineFoldersDialog() {
         let set;
@@ -3430,6 +3457,10 @@
             groups.push(el('h3', { class: 'nsa-section-title', text: T('Towns and cities') }));
         }
         groups.push(el('div', { class: 'nsa-cards nsa-cards--places' }, data.places.map((p) => placeCard(p, true))));
+        // Town and city names come from GeoNames (CC BY 4.0), which asks to be credited where they're shown.
+        groups.push(el('p', { class: 'nsa-credit nsa-muted' }, T('Place names:') + ' ',
+            el('a', { href: 'https://www.geonames.org', target: '_blank', rel: 'noopener', text: 'GeoNames' }), ', ',
+            el('a', { href: 'https://creativecommons.org/licenses/by/4.0/', target: '_blank', rel: 'noopener', text: 'CC BY 4.0' })));
         main.append(...groups);
         filter.addEventListener('input', () => {
             const q = filter.value.trim().toLocaleLowerCase();
