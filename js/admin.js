@@ -550,6 +550,10 @@
         if (apps) {
             root.querySelectorAll('.ns-apps-code').forEach((a) => {
                 const link = apps.links[a.dataset.app]
+                if (!link) {
+                    a.closest('figure').hidden = true
+                    return
+                }
                 const name = a.nextElementSibling ? a.nextElementSibling.textContent : ''
                 a.href = link
                 apps.code(link, t('QR code for the {name} app', { name })).then((svg) => a.append(svg)).catch(() => {

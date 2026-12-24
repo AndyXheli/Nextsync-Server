@@ -2971,7 +2971,7 @@
         };
         const body = [
             el('p', { class: 'nsa-muted', text: T('Scan with your phone’s camera.') }),
-            el('div', { class: 'nsa-apps' }, card('iPhone', apps.links.iphone), card('Android', apps.links.android)),
+            el('div', { class: 'nsa-apps' }, apps.links.iphone ? card('iPhone', apps.links.iphone) : null, apps.links.android ? card('Android', apps.links.android) : null),
         ];
         dialog(T('Get the phone app'), body, (close) => [button(T('Close'), null, close, { primary: true })]);
     }
