@@ -1682,6 +1682,11 @@
             if (!results.length) {
                 findList.prepend(el('li', { class: 'nsa-findlist__none nsa-muted', text: busy ? T('Searching…') : addresses ? T('No address found') : T('No town or city by that name') }));
             }
+            // Address results come from OpenStreetMap's search, whose rules ask for this credit next to them.
+            if (addresses && results.length) {
+                findList.append(el('li', { class: 'nsa-findlist__credit nsa-muted' },
+                    el('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener', text: T('© OpenStreetMap contributors') })));
+            }
             findList.hidden = false;
         };
         findInput.addEventListener('input', () => {
@@ -3452,6 +3457,10 @@
             groups.push(el('h3', { class: 'nsa-section-title', text: T('Towns and cities') }));
         }
         groups.push(el('div', { class: 'nsa-cards nsa-cards--places' }, data.places.map((p) => placeCard(p, true))));
+        // Town and city names come from GeoNames (CC BY 4.0), which asks to be credited where they're shown.
+        groups.push(el('p', { class: 'nsa-credit nsa-muted' }, T('Place names:') + ' ',
+            el('a', { href: 'https://www.geonames.org', target: '_blank', rel: 'noopener', text: 'GeoNames' }), ', ',
+            el('a', { href: 'https://creativecommons.org/licenses/by/4.0/', target: '_blank', rel: 'noopener', text: 'CC BY 4.0' })));
         main.append(...groups);
         filter.addEventListener('input', () => {
             const q = filter.value.trim().toLocaleLowerCase();

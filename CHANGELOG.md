@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.22.4-beta.2 - 2026-12-24
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Credits:** the Places page names where its town and city names come from (GeoNames, CC BY 4.0),
+  and street-address results in Change place show "© OpenStreetMap contributors".
+- New `THIRD-PARTY-NOTICES.md` lists the open-source code and data inside the app and their licences.
+- The app description notes that Nextcloud is a trademark of Nextcloud GmbH and that NextSync is an
+  independent app.
+- Third-party notices also list the QR code library used for the phone app codes.
+
 ## 1.22.4-beta.1 - 2026-12-24
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

@@ -67,9 +67,14 @@ NextSync photo backup apps for iOS and Android.
   background job, or right away with `occ nextsync:delta`. `occ nextsync:full` re-checks
   everything and `occ nextsync:status` shows what's going on.
 
-Place names: [GeoNames](https://www.geonames.org), CC BY 4.0.
+Place names: [GeoNames](https://www.geonames.org), CC BY 4.0. Maps and address search:
+© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Other open-source parts are
+listed in THIRD-PARTY-NOTICES.md.
+
+Nextcloud is a registered trademark of Nextcloud GmbH. NextSync is an independent app and isn't made
+or endorsed by Nextcloud GmbH.
     ]]></description>
-    <version>1.22.4-beta.1</version>
+    <version>1.22.4-beta.2</version>
     <licence>AGPL-3.0-or-later</licence>
     <author mail="andyxheli@gmail.com" homepage="https://github.com/AndyXheli">Andy Xheli</author>
     <namespace>NextSync</namespace>

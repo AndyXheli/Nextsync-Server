@@ -3114,6 +3114,11 @@
     font-weight: 700;
 }
 
+/* Credits the data sources ask for (place names, address search). */
+.nsa-credit { margin: 28px 0 8px; font-size: 12px; }
+.nsa-credit a, .nsa-findlist__credit a { color: inherit; text-decoration: underline; }
+.nsa-findlist__credit { padding: 6px 12px; font-size: 11px; text-align: right; list-style: none; }
+
 /* "Get the phone app": at the bottom of the menu, and its dialog */
 .nsa-nav__foot {
     margin-top: auto;
