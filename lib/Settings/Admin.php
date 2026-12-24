@@ -12,6 +12,7 @@ use OCP\Util;
 class Admin implements ISettings {
     public function getForm(): TemplateResponse {
         Util::addScript('nextsync', 'world');
+        Util::addScript('nextsync', 'phone-apps');
         Util::addScript('nextsync', 'admin');
         Util::addStyle('nextsync', 'admin');
         return new TemplateResponse('nextsync', 'admin', [], '');

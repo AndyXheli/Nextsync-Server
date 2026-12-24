@@ -86,6 +86,7 @@ class PageController extends Controller {
         Util::addStyle('nextsync', 'app');
         // Land outlines for the map (drawn on the page; no map service is used).
         Util::addScript('nextsync', 'world');
+        Util::addScript('nextsync', 'phone-apps');
         Util::addScript('nextsync', 'app');
         $csp = new ContentSecurityPolicy();
         // Video streams play through Media Source Extensions (blob: URLs).
