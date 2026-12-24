@@ -9,6 +9,7 @@ following, each under its own licence.
 |---|---|---|---|
 | [Leaflet](https://leafletjs.com) 1.9.4 | Maps in the web app | BSD 2-Clause, © Volodymyr Agafonkin, © CloudMade | `js/vendor/leaflet.LICENSE` |
 | [hls.js](https://github.com/video-dev/hls.js) 1.7.5 | Video playback in the web app | Apache License 2.0, © Dailymotion | `js/vendor/hls.LICENSE` |
+| [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4 | QR codes for the phone apps (web app and admin page) | MIT, © Kazuhiko Arase | `js/vendor/qrcode.LICENSE` |
 
 ## Data
 
@@ -27,4 +28,5 @@ following, each under its own licence.
 ## Trademarks
 
 Nextcloud is a registered trademark of Nextcloud GmbH. NextSync is an independent app and isn't
-made or endorsed by Nextcloud GmbH. Other names are trademarks of their owners.
+made or endorsed by Nextcloud GmbH. QR Code is a registered trademark of DENSO WAVE INCORPORATED.
+Other names are trademarks of their owners.

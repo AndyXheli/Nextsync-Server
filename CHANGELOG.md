@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.22.3-beta.3 - 2026-12-24
+## 1.22.4-beta.2 - 2026-12-24
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
 - **Credits:** the Places page names where its town and city names come from (GeoNames, CC BY 4.0),
@@ -8,6 +8,16 @@ Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 - New `THIRD-PARTY-NOTICES.md` lists the open-source code and data inside the app and their licences.
 - The app description notes that Nextcloud is a trademark of Nextcloud GmbH and that NextSync is an
   independent app.
+- Third-party notices also list the QR code library used for the phone app codes.
+
+## 1.22.4-beta.1 - 2026-12-24
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Phone app QR codes (ready, not shown yet):** once the iPhone and Android apps are in the App
+  Store and Google Play, a **Get the phone app** item at the bottom of the web app's menu shows a
+  QR code for each, and the admin page's Overview shows them with **Print**. They appear as soon
+  as the store links are added; until then nothing changes.
+- The codes are drawn in the browser; the links aren't sent to any QR service.
 
 ## 1.22.3-beta.2 - 2026-12-23
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.

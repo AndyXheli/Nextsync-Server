@@ -19,5 +19,14 @@
       "dist/leaflet.css": "css/vendor/leaflet.css",
       "LICENSE": "js/vendor/leaflet.LICENSE"
     }
+  },
+  {
+    "name": "qrcode-generator",
+    "version": "2.0.4",
+    "releases": "https://github.com/kazuhikoarase/qrcode-generator/releases/tag/v",
+    "test": "Open Get the phone app in the web app's menu and scan both codes with a phone.",
+    "files": {
+      "dist/qrcode.js": "js/vendor/qrcode.js"
+    }
   }
 ]
