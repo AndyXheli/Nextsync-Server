@@ -63,6 +63,20 @@
             </section>
         </div>
 
+        <section class="ns-card ns-apps-card" id="ns-apps" aria-labelledby="ns-apps-h">
+            <div class="ns-apps-head">
+                <div>
+                    <h4 id="ns-apps-h"><?php p($l->t('Phone apps')); ?></h4>
+                    <p class="ns-muted"><?php p($l->t('Show or print these for people setting up their phone. Scan with the phone’s camera.')); ?></p>
+                </div>
+                <button type="button" class="button" id="ns-apps-print"><?php p($l->t('Print')); ?></button>
+            </div>
+            <div class="ns-apps">
+                <figure><a class="ns-apps-code" data-app="iphone" target="_blank" rel="noopener noreferrer"></a><figcaption>iPhone</figcaption></figure>
+                <figure><a class="ns-apps-code" data-app="android" target="_blank" rel="noopener noreferrer"></a><figcaption>Android</figcaption></figure>
+            </div>
+        </section>
+
     <!-- Diagnostics: everything technical, closed by default -->
     <details class="ns-diag" id="ns-diag">
         <summary><strong><?php p($l->t('Diagnostics')); ?></strong> <span class="ns-muted"><?php p($l->t('For when something looks wrong')); ?></span></summary>

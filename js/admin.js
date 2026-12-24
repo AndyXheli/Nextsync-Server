@@ -545,6 +545,30 @@
             running = false
             $('#ns-now-title').textContent = t('Stopping after the current batch…')
         })
+        // Phone apps: QR codes for the links in js/phone-apps.js; Print prints only this card.
+        const apps = window.NextSyncPhoneApps
+        if (apps) {
+            root.querySelectorAll('.ns-apps-code').forEach((a) => {
+                const link = apps.links[a.dataset.app]
+                const name = a.nextElementSibling ? a.nextElementSibling.textContent : ''
+                a.href = link
+                apps.code(link, t('QR code for the {name} app', { name })).then((svg) => a.append(svg)).catch(() => {
+                    a.textContent = t('Could not draw the code')
+                })
+            })
+            $('#ns-apps-print').addEventListener('click', () => {
+                showTab('overview')
+                document.body.classList.add('ns-print-apps')
+                const done = () => {
+                    document.body.classList.remove('ns-print-apps')
+                    window.removeEventListener('afterprint', done)
+                }
+                window.addEventListener('afterprint', done)
+                window.print()
+            })
+        } else {
+            $('#ns-apps').hidden = true
+        }
         $('#ns-failed-link').addEventListener('click', () => {
             const box = $('#ns-failed')
             if (box.hidden) return
