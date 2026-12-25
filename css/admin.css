@@ -438,6 +438,7 @@
 #nextsync-admin .ns-apps figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; font-weight: 600; }
 #nextsync-admin .ns-apps-code { display: block; width: 160px; height: 160px; border: 1px solid var(--ns-line); border-radius: 12px; overflow: hidden; }
 #nextsync-admin .ns-apps-code .ns-qr { display: block; width: 100%; height: 100%; }
+#nextsync-admin .ns-apps-note { display: block; font-size: 12px; font-weight: 400; text-align: center; }
 
 /* Print: only the phone apps card, large */
 @media print {

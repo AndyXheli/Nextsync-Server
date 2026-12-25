@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.22.5-beta.1 - 2026-12-24
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Get the phone app** now shows: the QR codes go to the beta apps (TestFlight for iPhone, Google
+  Play testing for Android), with a "Beta" note under each. They'll switch to the App Store and
+  Google Play once the apps are released.
+
 ## 1.22.4-beta.2 - 2026-12-24
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
