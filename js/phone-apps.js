@@ -11,12 +11,12 @@
 
     const LINKS = {
         iphone: 'https://testflight.apple.com/join/8kBuxPwm', // later: the App Store link
-        android: 'https://play.google.com/apps/testing/com.andyxheli.nextsync', // later: https://play.google.com/store/apps/details?id=com.andyxheli.nextsync
+        android: 'https://play.google.com/store/apps/details?id=com.andyxheli.nextsync',
     };
     // Shown under each code while the app is in beta; set to '' once it's in the store.
     const NOTES = {
         iphone: 'Beta, via TestFlight',
-        android: 'Beta, via Google Play',
+        android: '',
     };
     const ready = Object.keys(LINKS).filter((k) => LINKS[k]);
 
