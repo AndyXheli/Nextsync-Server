@@ -2967,16 +2967,16 @@
     /** QR codes for the phone apps (links in js/phone-apps.js). */
     function phoneAppsDialog() {
         const apps = window.NextSyncPhoneApps;
-        const card = (name, url) => {
+        const card = (name, url, note) => {
             const spot = el('a', { class: 'nsa-apps__code', href: url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': name });
             apps.code(url, T('QR code for the {name} app', { name })).then((svg) => spot.append(svg)).catch(() => {
                 spot.append(el('span', { class: 'nsa-muted', text: T('Could not draw the code') }));
             });
-            return el('div', { class: 'nsa-apps__item' }, spot, el('strong', { text: name }));
+            return el('div', { class: 'nsa-apps__item' }, spot, el('strong', { text: name }), note ? el('span', { class: 'nsa-muted', text: T(note) }) : null);
         };
         const body = [
             el('p', { class: 'nsa-muted', text: T('Scan with your phone’s camera.') }),
-            el('div', { class: 'nsa-apps' }, apps.links.iphone ? card('iPhone', apps.links.iphone) : null, apps.links.android ? card('Android', apps.links.android) : null),
+            el('div', { class: 'nsa-apps' }, apps.links.iphone ? card('iPhone', apps.links.iphone, apps.notes.iphone) : null, apps.links.android ? card('Android', apps.links.android, apps.notes.android) : null),
         ];
         dialog(T('Get the phone app'), body, (close) => [button(T('Close'), null, close, { primary: true })]);
     }

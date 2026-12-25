@@ -556,6 +556,10 @@
                 }
                 const name = a.nextElementSibling ? a.nextElementSibling.textContent : ''
                 a.href = link
+                const note = apps.notes && apps.notes[a.dataset.app]
+                if (note && a.nextElementSibling) {
+                    a.nextElementSibling.append(Object.assign(document.createElement('span'), { className: 'ns-muted ns-apps-note', textContent: t(note) }))
+                }
                 apps.code(link, t('QR code for the {name} app', { name })).then((svg) => a.append(svg)).catch(() => {
                     a.textContent = t('Could not draw the code')
                 })
