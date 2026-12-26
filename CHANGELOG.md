@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.22.5 - 2026-12-26
+
+- **Get the phone app:** a new item at the bottom of the web app's menu shows QR codes for the
+  phone apps. The Android code opens NextSync in Google Play; the iPhone code opens the TestFlight
+  beta. Admins get the same codes on the admin page's Overview, with **Print**.
+- The codes are drawn in the browser; the links aren't sent anywhere.
+
+## 1.22.5-beta.2 - 2026-12-25
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Get the phone app:** the Android app is now in Google Play, so its QR code opens the Google Play
+  store page (no "Beta" note). The iPhone code still goes to the TestFlight beta.
+
+## 1.22.5-beta.1 - 2026-12-24
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Get the phone app** now shows: the QR codes go to the beta apps (TestFlight for iPhone, Google
+  Play testing for Android), with a "Beta" note under each. They'll switch to the App Store and
+  Google Play once the apps are released.
+
 ## 1.22.4 - 2026-12-24
 
 - **Phone app QR codes (ready, not shown yet):** once the iPhone and Android apps are in the App

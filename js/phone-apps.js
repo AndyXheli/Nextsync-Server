@@ -2,15 +2,21 @@
  * The NextSync phone apps: where to get them, and QR codes for those links. Used by the web app
  * ("Get the phone app" in the menu) and the admin page (Overview).
  *
- * The QR codes show only for apps that have a link here. Add the App Store and Google Play links
- * when the apps are live; until then nothing shows.
+ * The QR codes show only for apps that have a link here. While the apps are in beta the links go to
+ * TestFlight and Google Play testing, with a note under each code. When the apps are released,
+ * swap in the store links and clear the notes.
  */
 (function () {
     'use strict';
 
     const LINKS = {
-        iphone: '', // App Store link, e.g. https://apps.apple.com/app/id…
-        android: '', // Google Play link, e.g. https://play.google.com/store/apps/details?id=com.andyxheli.nextsync
+        iphone: 'https://testflight.apple.com/join/8kBuxPwm', // later: the App Store link
+        android: 'https://play.google.com/store/apps/details?id=com.andyxheli.nextsync',
+    };
+    // Shown under each code while the app is in beta; set to '' once it's in the store.
+    const NOTES = {
+        iphone: 'Beta, via TestFlight',
+        android: '',
     };
     const ready = Object.keys(LINKS).filter((k) => LINKS[k]);
 
@@ -78,5 +84,5 @@
     }
 
     // Nothing to show until at least one app has a link.
-    window.NextSyncPhoneApps = ready.length ? { links: LINKS, code } : null;
+    window.NextSyncPhoneApps = ready.length ? { links: LINKS, notes: NOTES, code } : null;
 })();
