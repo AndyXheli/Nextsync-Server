@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.22.6-beta.1 - 2026-12-27
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Video playback:** the smaller stream for big phone videos (4K, 60/120 fps, HDR) is made much
+  faster, so it keeps ahead of playback: at most 30 frames a second (with ffmpeg 4.4 or newer), a
+  faster encoder setting, and decoding on the server's GPU when it has one (otherwise the CPU, as
+  before).
+- **HDR videos:** the smaller stream gets normal (SDR) colours instead of being labelled HDR, so it no
+  longer looks washed out or too bright (needs ffmpeg's zscale filter, as in most ffmpeg builds).
+
 ## 1.22.5-beta.2 - 2026-12-25
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

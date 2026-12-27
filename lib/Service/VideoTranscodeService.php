@@ -88,6 +88,45 @@ class VideoTranscodeService {
         return $m[1];
     }
 
+    /** Whether the video is HDR (PQ or HLG), from ffmpeg's description of the file. */
+    private function isHdr(string $ffmpeg, string $source): bool {
+        $out = [];
+        @exec(escapeshellarg($ffmpeg) . ' -hide_banner -i ' . escapeshellarg($source) . ' 2>&1', $out);
+        return (bool)preg_match('/smpte2084|arib-std-b67/', implode("\n", $out));
+    }
+
+    /** @var array<string,bool> */
+    private array $filters = [];
+
+    /** Whether this ffmpeg has all of these filters. */
+    private function hasFilters(string $ffmpeg, array $names): bool {
+        if ($this->filters === []) {
+            $out = [];
+            @exec(escapeshellarg($ffmpeg) . ' -hide_banner -filters 2>/dev/null', $out);
+            foreach ($out as $line) {
+                if (preg_match('/^\s*\S+\s+(\w+)\s/', $line, $m)) {
+                    $this->filters[$m[1]] = true;
+                }
+            }
+            $this->filters['_checked'] = true;
+        }
+        foreach ($names as $name) {
+            if (!isset($this->filters[$name])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** `-fpsmax 30` (ffmpeg 4.4+): at most 30 frames a second, never more than the original. */
+    private function fpsCap(): array {
+        $version = $this->ffmpegVersion() ?? '';
+        if (preg_match('/^n?(\d+)\.(\d+)/', $version, $m) && ((int)$m[1] > 4 || ((int)$m[1] === 4 && (int)$m[2] >= 4))) {
+            return ['-fpsmax', '30'];
+        }
+        return [];
+    }
+
     /** Delete every stored copy that isn't being made right now. @return int copies deleted */
     public function clear(): int {
         $n = 0;
@@ -314,13 +353,29 @@ class VideoTranscodeService {
         }
         // At most 1080p (either way round), H.264 + AAC, ~5 Mbit/s, 4-second HLS segments.
         $scale = "scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease"
-            . ':force_divisible_by=2,format=yuv420p';
+            . ':force_divisible_by=2';
+        // HDR originals (iPhone/Android HDR video): turn the colours into normal (SDR) ones, so the 8-bit
+        // copy doesn't look washed out or too bright and isn't labelled HDR. Needs ffmpeg's zscale and
+        // tonemap filters; without them the copy is made as before.
+        $colors = [];
+        if ($this->isHdr($ffmpeg, $source) && $this->hasFilters($ffmpeg, ['zscale', 'tonemap'])) {
+            $scale .= ',zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0'
+                . ',zscale=t=bt709:m=bt709:r=tv';
+            $colors = ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709'];
+        }
+        $scale .= ',format=yuv420p';
+        // Fast enough for big phone videos (4K, 60/120 fps, HDR) to keep ahead of playback:
+        // decode on the GPU when the server has one (falls back to the CPU by itself), and make
+        // at most 30 frames a second (a 120 fps original would otherwise be 4x the work).
         $args = [
             $ffmpeg, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
+            '-hwaccel', 'auto',
             '-i', $source,
             '-map', '0:v:0', '-map', '0:a:0?',
             '-vf', $scale,
-            '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-maxrate', '5M', '-bufsize', '10M',
+            ...$this->fpsCap(),
+            ...$colors,
+            '-c:v', 'libx264', '-preset', 'superfast', '-crf', '23', '-maxrate', '5M', '-bufsize', '10M',
             '-profile:v', 'high', '-g', '60', '-keyint_min', '60', '-sc_threshold', '0',
             '-c:a', 'aac', '-b:a', '128k', '-ac', '2',
             '-f', 'hls', '-hls_time', '4', '-hls_playlist_type', 'event', '-hls_list_size', '0',
