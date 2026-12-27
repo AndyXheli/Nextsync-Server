@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.22.5-beta.3 - 2026-12-27
+## 1.22.6-beta.1 - 2026-12-27
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
 - **Video playback:** the smaller stream for big phone videos (4K, 60/120 fps, HDR) is made much
