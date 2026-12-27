@@ -785,6 +785,107 @@ class HashService {
     }
 
 
+    public const TRASH_TABLE = 'nextsync_hash_trash';
+
+    /**
+     * A file went to the trash: keep its fingerprint aside (not in the hash table, so it doesn't
+     * count anywhere) so it can come back as it was if the file is restored.
+     * @param int[] $fileIds
+     */
+    public function park(array $fileIds): void {
+        $now = time();
+        foreach (array_chunk(array_values(array_unique($fileIds)), 500) as $chunk) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('*')->from(self::TABLE)
+                ->where($qb->expr()->in('fileid', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+            $result = $qb->executeQuery();
+            $rows = $result->fetchAll();
+            $result->closeCursor();
+            foreach ($rows as $row) {
+                if ((string)($row['sha1'] ?? '') === '') {
+                    continue; // nothing worth keeping
+                }
+                $id = (int)$row['fileid'];
+                $del = $this->db->getQueryBuilder();
+                $del->delete(self::TRASH_TABLE)
+                    ->where($del->expr()->eq('fileid', $del->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+                    ->executeStatement();
+                $ins = $this->db->getQueryBuilder();
+                $ins->insert(self::TRASH_TABLE)->values([
+                    'fileid' => $ins->createNamedParameter($id, IQueryBuilder::PARAM_INT),
+                    'data' => $ins->createNamedParameter(json_encode($row)),
+                    'trashed_at' => $ins->createNamedParameter($now, IQueryBuilder::PARAM_INT),
+                ])->executeStatement();
+            }
+            $this->deleteRows($chunk);
+        }
+    }
+
+    /**
+     * Files came back from the trash with their old ids: put their fingerprints back when the file
+     * is unchanged (same size and date). Returns the ids that still need fingerprinting.
+     * @param int[] $fileIds
+     * @return int[]
+     */
+    public function unpark(array $fileIds): array {
+        $left = array_fill_keys(array_map('intval', $fileIds), true);
+        foreach (array_chunk(array_keys($left), 500) as $chunk) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('t.fileid', 't.data', 'f.mtime', 'f.size')->from(self::TRASH_TABLE, 't')
+                ->innerJoin('t', 'filecache', 'f', $qb->expr()->eq('f.fileid', 't.fileid'))
+                ->where($qb->expr()->in('t.fileid', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+            $result = $qb->executeQuery();
+            $rows = $result->fetchAll();
+            $result->closeCursor();
+            foreach ($rows as $r) {
+                $id = (int)$r['fileid'];
+                $data = json_decode((string)$r['data'], true);
+                if (is_array($data) && (int)($data['size'] ?? -1) === (int)$r['size'] && (int)($data['mtime'] ?? -1) === (int)$r['mtime']) {
+                    $this->deleteRows([$id]);
+                    $ins = $this->db->getQueryBuilder();
+                    $values = [];
+                    foreach ($data as $col => $v) {
+                        $values[$col] = $v === null
+                            ? $ins->createNamedParameter(null, IQueryBuilder::PARAM_NULL)
+                            : $ins->createNamedParameter((string)$v);
+                    }
+                    $ins->insert(self::TABLE)->values($values)->executeStatement();
+                    unset($left[$id]);
+                }
+            }
+            $del = $this->db->getQueryBuilder();
+            $del->delete(self::TRASH_TABLE)
+                ->where($del->expr()->in('fileid', $del->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
+                ->executeStatement();
+        }
+        return array_keys($left);
+    }
+
+    /** @param int[] $fileIds */
+    private function deleteRows(array $fileIds): void {
+        $del = $this->db->getQueryBuilder();
+        $del->delete(self::TABLE)
+            ->where($del->expr()->in('fileid', $del->createNamedParameter($fileIds, IQueryBuilder::PARAM_INT_ARRAY)))
+            ->executeStatement();
+    }
+
+    /** Forget kept fingerprints of files that are gone for good (trash emptied or expired). */
+    public function cleanupTrash(int $limit = 1000): int {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('t.fileid')->from(self::TRASH_TABLE, 't')
+            ->leftJoin('t', 'filecache', 'f', $qb->expr()->eq('f.fileid', 't.fileid'))
+            ->where($qb->expr()->isNull('f.fileid'))
+            ->setMaxResults($limit);
+        $ids = array_map('intval', $qb->executeQuery()->fetchAll(\PDO::FETCH_COLUMN));
+        foreach (array_chunk($ids, 500) as $chunk) {
+            $del = $this->db->getQueryBuilder();
+            $del->delete(self::TRASH_TABLE)
+                ->where($del->expr()->in('fileid', $del->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
+                ->executeStatement();
+        }
+        return count($ids);
+    }
+
     /** Drop rows for files that no longer exist in the file cache. Returns how many were removed. */
     public function cleanupOrphans(int $limit = 1000): int {
         $qb = $this->db->getQueryBuilder();
@@ -813,6 +914,11 @@ class HashService {
             $del->delete(self::TABLE)
                 ->where($del->expr()->in('fileid', $del->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
                 ->executeStatement();
+        }
+        try {
+            $this->cleanupTrash($limit);
+        } catch (\Throwable $e) {
+            // table missing until the upgrade has run
         }
         return count($ids);
     }
