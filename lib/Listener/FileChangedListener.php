@@ -67,12 +67,16 @@ class FileChangedListener implements IEventListener {
                 // logCurrent only logs photos/videos in their owner's own folder.
                 $this->changes->logCurrent([(int)$event->getNode()->getId()]);
             } elseif ($event instanceof \OCA\Files_Trashbin\Events\NodeRestoredEvent) {
-                // Photos come back with their old file ids; hash rows were dropped on delete.
+                // Photos come back with their old file ids; their fingerprints were kept aside on delete,
+                // so put them back before the phones hear about it. Only changed files need hashing again.
                 // Nextcloud can pass a stale "non-existing" target, so look it up again by path.
                 $target = $this->rootFolder->get($event->getTarget()->getPath());
                 $restored = array_keys($this->changes->mediaAt((int)$target->getId()));
+                $later = $this->hashes->unpark($restored);
                 $this->changes->logCurrent($restored);
-                $this->queue->add($restored);
+                if ($later !== []) {
+                    $this->queue->add($later);
+                }
             } elseif ($event instanceof NodeCopiedEvent) {
                 $this->queue($event->getTarget());
                 $this->changes->logCurrent(array_keys($this->changes->mediaAt((int)$event->getTarget()->getId())));
@@ -95,9 +99,9 @@ class FileChangedListener implements IEventListener {
         }
         foreach ($before as $id => $info) {
             $this->changes->logDelete($info['owner'], $id, $info['path']);
-            $this->hashes->delete($id);
         }
-        $this->hashes->delete((int)$node->getId());
+        // Keep the fingerprints aside: if the file is restored from the trash it's recognised at once.
+        $this->hashes->park([...array_keys($before), (int)$node->getId()]);
     }
 
     /**
