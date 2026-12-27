@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.22.6-beta.2 - 2026-12-27
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Restoring from the trash:** restored photos are fingerprinted right away, so the phone apps see
+  at once that a photo listed as "deleted on Nextcloud" is back (it could take until the next
+  background run). Big videos still wait for the background run.
+
 ## 1.22.6-beta.1 - 2026-12-27
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

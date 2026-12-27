@@ -71,8 +71,12 @@ class FileChangedListener implements IEventListener {
                 // Nextcloud can pass a stale "non-existing" target, so look it up again by path.
                 $target = $this->rootFolder->get($event->getTarget()->getPath());
                 $restored = array_keys($this->changes->mediaAt((int)$target->getId()));
+                // Fingerprint restored photos right away (before the phones hear about them), so a phone
+                // that had the photo in "deleted on Nextcloud" sees it's back at once instead of after
+                // the next background run. Big videos, and anything past a few seconds, wait in the queue.
+                $later = $this->hashNow($restored);
                 $this->changes->logCurrent($restored);
-                $this->queue->add($restored);
+                $this->queue->add($later);
             } elseif ($event instanceof NodeCopiedEvent) {
                 $this->queue($event->getTarget());
                 $this->changes->logCurrent(array_keys($this->changes->mediaAt((int)$event->getTarget()->getId())));
@@ -120,6 +124,29 @@ class FileChangedListener implements IEventListener {
      * node: an upload into a folder shared with you arrives through the share, but the file is
      * the owner's and is hashed as theirs.
      */
+    /** Small files only, and at most ~5 s in all. @param int[] $fileIds @return int[] the ones left for the queue */
+    private function hashNow(array $fileIds): array {
+        $later = [];
+        $until = microtime(true) + 5;
+        foreach ($fileIds as $id) {
+            if (microtime(true) > $until) {
+                $later[] = $id;
+                continue;
+            }
+            try {
+                $node = $this->rootFolder->getFirstNodeById((int)$id);
+                if (!($node instanceof \OCP\Files\File) || $node->getSize() > 64 * 1024 * 1024) {
+                    $later[] = $id;
+                    continue;
+                }
+                $this->hashes->hashFileId((int)$id);
+            } catch (\Throwable $e) {
+                $later[] = $id;
+            }
+        }
+        return $later;
+    }
+
     private function queue(Node $node): void {
         if (!($node instanceof \OCP\Files\File) || !HashService::isMedia($node->getMimetype())) {
             return;
