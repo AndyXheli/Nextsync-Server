@@ -41,9 +41,16 @@ section "Newest published NextSync"
 version=$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' "$repo/appinfo/info.xml")
 prev=''
 if [ -n "${GH_TOKEN:-}" ] && [ -n "${REPO:-}" ]; then
-    # The newest release that isn't this version, so the upgrade step really upgrades.
-    asset=$(gh api "repos/$REPO/releases?per_page=20" --jq "[.[] | select(.tag_name != \"v$version\") | .assets[]
-        | select(.name | endswith(\".tar.gz\"))][0].browser_download_url // empty")
+    # The newest release older than this build, so the upgrade step really upgrades (just after a release,
+    # beta's version can still be below the released one: 1.22.6-beta.2 sorts before 1.22.6).
+    asset=$(gh api "repos/$REPO/releases?per_page=30" --jq '.[] | [.tag_name, ([.assets[] | select(.name | endswith(".tar.gz")) | .browser_download_url][0] // "")] | @tsv' \
+        | while IFS=$'\t' read -r tag url; do
+            [ -n "$url" ] || continue
+            if php -r 'exit(version_compare($argv[1], $argv[2], "<") ? 0 : 1);' "${tag#v}" "$version"; then
+                echo "$url"
+                break
+            fi
+        done)
     if [ -n "$asset" ]; then
         curl -fsSL --retry 3 "$asset" | tar -xz -C "$nc/apps"
         # --force: the published version may not list this Nextcloud yet (a new major being tested).
