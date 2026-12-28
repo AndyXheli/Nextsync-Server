@@ -34,6 +34,8 @@ else
     occ maintenance:install --database sqlite --admin-user admin --admin-pass "$pass" --data-dir "$data"
 fi
 occ config:system:set trusted_domains 1 --value=127.0.0.1
+# No App Store: otherwise "occ upgrade" swaps in the store's newest NextSync instead of the build under test.
+occ config:system:set appstoreenabled --value=false --type=boolean
 occ background:cron
 occ status
 
