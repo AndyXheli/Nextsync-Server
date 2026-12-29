@@ -3384,3 +3384,27 @@
         flex-basis: 260px;
     }
 }
+
+/* "All trips" next to the Memories title */
+.nsa-memories__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    max-width: 100%;
+}
+
+.nsa-memories__more {
+    font-size: 14px;
+    color: var(--color-primary-element);
+    text-decoration: none;
+}
+
+.nsa-memories__more:hover,
+.nsa-memories__more:focus-visible {
+    text-decoration: underline;
+}
+
+.nsa-memories__more[hidden] {
+    display: none;
+}

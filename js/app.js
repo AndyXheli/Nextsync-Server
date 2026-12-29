@@ -3389,7 +3389,12 @@
     /** The row of memory cards above the timeline, from the server. Stays hidden when there are none. */
     function memoriesRow() {
         const row = el('div', { class: 'nsa-memories__row' });
-        const box = el('section', { class: 'nsa-memories', hidden: true, 'aria-label': T('Memories') }, el('h3', { class: 'nsa-memories__title', text: T('Memories') }), row);
+        const allTrips = el('a', { class: 'nsa-memories__more', href: '#/memories/trips', hidden: true, text: T('All trips') });
+        const box = el('section', { class: 'nsa-memories', hidden: true, 'aria-label': T('Memories') },
+            el('div', { class: 'nsa-memories__head' }, el('h3', { class: 'nsa-memories__title', text: T('Memories') }), allTrips), row);
+        ocs('memories/trips?tz=' + encodeURIComponent(TZ)).then((r) => {
+            allTrips.hidden = !(r.trips || []).length;
+        }).catch(() => {});
         (async () => {
             try {
                 const r = await ocs('memories?tz=' + encodeURIComponent(TZ));
@@ -3415,6 +3420,9 @@
         if (key.startsWith('months-')) {
             return monthsView(key);
         }
+        if (key === 'trips') {
+            return tripsView();
+        }
         const mem = memoryOf(key);
         if (!mem) {
             location.hash = '#/photos';
@@ -3427,6 +3435,34 @@
             emptyIcon: 'photos',
             emptyTitle: T('No photos from then'),
         });
+    }
+
+    /** Every trip, newest first, by year. */
+    async function tripsView() {
+        let trips = [];
+        try {
+            trips = (await ocs('memories/trips?tz=' + encodeURIComponent(TZ))).trips || [];
+        } catch (e) {
+            // shown as empty
+        }
+        main.append(el('a', { class: 'nsa-back', href: '#/photos' }, icon('left', 16), T('Timeline')),
+            header(T('Trips'), trips.length ? N('%n trip', '%n trips', trips.length) : null, null));
+        if (!trips.length) {
+            main.append(emptyState('pin', T('No trips yet'), T('Days when your photos were taken away from home show up here as trips.')));
+            return;
+        }
+        const years = [];
+        for (const t of trips) {
+            const y = t.start.slice(0, 4);
+            if (!years.length || years[years.length - 1].year !== y) {
+                years.push({ year: y, trips: [] });
+            }
+            years[years.length - 1].trips.push(t);
+        }
+        for (const y of years) {
+            main.append(el('section', { class: 'nsa-memories' }, el('h3', { class: 'nsa-memories__title', text: y.year }),
+                el('div', { class: 'nsa-memories__row nsa-memories__row--wrap' }, ...y.trips.map((t) => memoryCard(Object.assign({}, t, { yearsAgo: 0, featured: false }))))));
+        }
     }
 
     /** This month in past years: a card for each year, each opening that month. */
@@ -3470,7 +3506,7 @@
             const items = [];
             for (const s of slides) {
                 try {
-                    const r = await ocs('photos?view=timeline&offset=0&limit=1&from=' + s.day.from + '&to=' + s.day.to);
+                    const r = await ocs('photos?view=' + encodeURIComponent('trip:' + t.start) + '&offset=0&limit=1&from=' + s.day.from + '&to=' + s.day.to);
                     if (r.items && r.items[0]) {
                         items.push({ item: r.items[0], kicker: t.place + ' · ' + T('Trip'), title: dayTitle(s.day.day), sub: s.day.place || '' });
                     }
@@ -3480,9 +3516,8 @@
             }
             storyPlayer(items);
         });
-        await gridView('timeline', t.place, T('Trip') + ' · ' + rangeText(t.from, t.to) + ' · ' + N('%n photo', '%n photos', t.count), {
-            before: el('a', { class: 'nsa-back', href: '#/photos' }, icon('left', 16), T('Timeline')),
-            params: { from: t.from, to: t.to },
+        await gridView('trip:' + t.start, t.place, T('Trip') + ' · ' + rangeText(t.from, t.to) + ' · ' + N('%n photo', '%n photos', t.count), {
+            before: el('a', { class: 'nsa-back', href: '#/memories/trips' }, icon('left', 16), T('All trips')),
             noTools: true,
             actions: [play],
             dayNote: (day) => notes[day] || '',

@@ -46,6 +46,12 @@ class MemoriesController extends OCSController {
         return $this->run(fn (string $uid) => ['years' => $this->memories->years($uid, $tz === '' ? $this->library->userZone($uid) : $tz)]);
     }
 
+    /** GET memories/trips?tz= : {trips: [trip cards]} every trip, newest first. */
+    #[NoAdminRequired]
+    public function trips(string $tz = ''): DataResponse {
+        return $this->run(fn (string $uid) => ['trips' => $this->memories->trips($uid, $tz === '' ? $this->library->userZone($uid) : $tz)]);
+    }
+
     /** GET memories/trip/{start}?tz= : one trip with its days. */
     #[NoAdminRequired]
     public function trip(string $start, string $tz = ''): DataResponse {

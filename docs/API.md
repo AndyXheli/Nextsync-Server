@@ -180,6 +180,7 @@ by date taken. Phones can use it too. All under `/ocs/v2.php/apps/nextsync/api/v
 | `place:<name>` | Taken in a place with that name, in any country. |
 | `town:<CC>:<name>` | Taken in that town or city (`name` and `country` from `places`; `CC` is `--` when the town has no country). |
 | `country:<CC>` | Taken in that country (two-letter code from `places` → `countries`). |
+| `trip:<YYYY-MM-DD>` | A trip's own photos (its first day; see Memories). |
 | `favorites` | Starred (Nextcloud favorites), not archived. |
 | `bounds:<minLat>,<maxLat>,<minLon>,<maxLon>` | Taken inside that area (not archived). |
 | `search:<text>` | File or folder name contains the text, or the place or country, a named person, a tag or one of your albums matches it. |
@@ -253,8 +254,8 @@ days start and end. Apps only draw them: the words ("On this day", "2 years ago"
 1. **The featured card** (`featured: true`, drawn wide): Year in places in December and January,
    else a trip that ended in the last 30 days, else On this day.
 2. **On this day** (if not featured).
-3. **Trips** (at most 2): recent ones, then ones from past years that started within 7 days of
-   today's date.
+3. **Trips** (filling the free places): recent ones, then ones from past years that started within
+   30 days of today's date.
 4. **This month in past years**, as one card (always kept when there's room for nothing else).
 
 | `kind` | Extra fields |
@@ -269,10 +270,14 @@ Every card also has `key` (`day-2025-12-29`, `trip-2024-07-02`, `year-2026`, `mo
 `photos`, or null). A `months` card opens a page with one card per year; each of those opens that
 month (`view=timeline` with the year's `from`/`to`).
 
-**A trip** is one or more days in a row with photos taken more than 50 km (about 30 miles) from the user's usual town
-that year (the town with photos on the most days), with at least 5 photos, 3 of them with a place.
-A day without located photos doesn't end a trip unless the gap is longer than a day; a day back home
-does.
+**A trip** is one or more days in a row with photos taken more than 50 km (about 30 miles) from the
+user's usual town that year (the town with photos on the most days). A trip of a single day has to
+reach more than 100 km (about 60 miles), so a visit nearby isn't a trip. A trip needs at least 5
+photos, 3 of them with a place. A day without located photos doesn't end a trip unless the gap is
+longer than a day; a day back home does. **A trip's photos** are the ones taken away, plus photos
+without a place taken between a day's first and last photo away, so photos at home before leaving
+aren't part of it. Show them with `view=trip:<start>` (e.g. `trip:2024-07-02`) on `photos/days` and
+`photos`; a day's `from`/`to` narrows it to that day.
 
 **`memories/trip/{YYYY-MM-DD}`** (the trip's start) → the trip's card fields plus `days: [{day, from,
 to, count, place, country}]` (`place` null on a day without located photos). 404 if there's no
@@ -286,6 +291,8 @@ cards. 404 when the year has no photos.
 
 **`memories/years`** → `{years: [{year, towns, countries, photos, cover}]}`, years with located
 photos, newest first.
+
+**`memories/trips`** → `{trips: [trip cards]}`, every trip, newest first (for an "All trips" page).
 
 ## Albums
 

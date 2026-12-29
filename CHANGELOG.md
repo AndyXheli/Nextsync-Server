@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.22.7-beta.3 - 2026-12-29
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Trips show only the trip's photos:** a trip's page no longer includes photos taken at home on
+  the same days (for example before leaving). It shows the photos taken away, plus photos without a
+  place taken in between.
+- **A one-day visit nearby isn't a trip any more:** a single day away has to be more than about 60
+  miles (100 km) from home. Two or more days away still count from about 30 miles (50 km).
+- **More trips:** the Memories row shows trips from around this time of year (within a month) in
+  past years, filling the free places, and **All trips** next to "Memories" opens every trip by year.
+
 ## 1.22.7-beta.2 - 2026-12-29
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
