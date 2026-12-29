@@ -3385,7 +3385,7 @@
     }
 }
 
-/* "All trips" next to the Memories title */
+/* "See all" next to the Memories title, and the Memories page shelves */
 .nsa-memories__head {
     display: flex;
     align-items: baseline;
@@ -3395,6 +3395,8 @@
 }
 
 .nsa-memories__more {
+    display: inline-flex;
+    align-items: center;
     font-size: 14px;
     color: var(--color-primary-element);
     text-decoration: none;
@@ -3407,4 +3409,12 @@
 
 .nsa-memories__more[hidden] {
     display: none;
+}
+
+.nsa-shelf {
+    margin-top: 20px;
+}
+
+.nsa-shelf .nsa-muted {
+    font-size: 13px;
 }

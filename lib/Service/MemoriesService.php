@@ -132,6 +132,63 @@ class MemoriesService {
         return $out;
     }
 
+    /**
+     * The Memories page: shelves in order, each {id, count, cards}, without empty ones.
+     * highlights: the memories row (same as current()); trips: every trip, newest first; years: Year
+     * in places for every year with places, newest first; onthisday: today's date in every past year
+     * with photos (kind day); months: this month in every past year with photos (kind month: {year,
+     * month, yearsAgo, from, to, count, cover}). Apps draw the shelves as sent.
+     */
+    public function page(string $uid, string $tz, ?int $now = null): array {
+        $a = $this->analysis($uid, $tz);
+        $zone = $this->library->zone($tz);
+        $today = (new \DateTimeImmutable('@' . ($now ?? time())))->setTimezone($zone);
+        [$y, $m, $d] = array_map('intval', explode('-', $today->format('Y-m-d')));
+        $years = array_keys($a['years']);
+        sort($years);
+
+        $onThisDay = [];
+        $months = [];
+        foreach (array_reverse($years) as $yy) {
+            if ($yy >= $y) {
+                continue;
+            }
+            $day = self::clampDay($yy, $m, $d);
+            if (isset($a['days'][$day])) {
+                $info = $a['days'][$day];
+                $onThisDay[] = ['key' => 'day-' . $day, 'kind' => 'day', 'year' => $yy, 'yearsAgo' => $y - $yy,
+                    'from' => $info['from'], 'to' => $info['to'], 'count' => $info['n'], 'cover' => $this->cover($info['first'], $uid)];
+            }
+            [$from, $to] = self::monthRange($yy, $m, $zone);
+            $n = self::countIn($a['entries'], $from, $to);
+            if ($n > 0) {
+                $months[] = ['key' => sprintf('month-%04d-%02d', $yy, $m), 'kind' => 'month', 'year' => $yy, 'month' => $m, 'yearsAgo' => $y - $yy,
+                    'from' => $from, 'to' => $to, 'count' => $n, 'cover' => $this->cover(self::firstIn($a['entries'], $from, $to), $uid)];
+            }
+        }
+        $yearCards = [];
+        foreach (array_reverse($years) as $yy) {
+            if ($a['years'][$yy]['towns'] > 0) {
+                $yearCards[] = $this->yearCard($a, $yy, $uid);
+            }
+        }
+        $shelves = [
+            ['id' => 'highlights', 'cards' => $this->current($uid, $tz, $now)],
+            ['id' => 'trips', 'cards' => $this->trips($uid, $tz)],
+            ['id' => 'years', 'cards' => $yearCards],
+            ['id' => 'onthisday', 'month' => $m, 'day' => $d, 'cards' => $onThisDay],
+            ['id' => 'months', 'month' => $m, 'cards' => $months],
+        ];
+        $out = [];
+        foreach ($shelves as $s) {
+            $s['cards'] = array_values(array_filter($s['cards'], static fn ($c) => $c['cover'] !== null));
+            if ($s['cards']) {
+                $out[] = $s + ['count' => count($s['cards'])];
+            }
+        }
+        return $out;
+    }
+
     /** The file ids of a trip's photos (taken away, plus ones without a place taken in between), or null. */
     public function tripIds(string $uid, string $tz, string $start): ?array {
         foreach ($this->analysis($uid, $tz)['trips'] as $t) {
