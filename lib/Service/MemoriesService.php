@@ -1,0 +1,460 @@
+<?php
+
+declare(strict_types=1);
+
+namespace OCA\NextSync\Service;
+
+use OCP\AppFramework\Http;
+
+/**
+ * Memories: "On this day", months from past years, trips and "Year in places". Worked out here
+ * from the timeline and the offline place list, so the web app and both phone apps show the same
+ * memories; they only draw them. Nothing is looked up outside the server.
+ *
+ * A trip is one or more days in a row with photos taken more than TRIP_KM from the user's usual
+ * town for that year (the town with photos on the most days). A day with no located photos
+ * doesn't end a trip unless the gap is longer than one day; a day back home does.
+ */
+class MemoriesService {
+    /** How far from the usual town a day has to be to count as away (km). */
+    public const TRIP_KM = 50;
+    /** A trip needs this many photos and this many with a place. */
+    public const TRIP_PHOTOS = 5;
+    public const TRIP_LOCATED = 3;
+    /** Past trips are shown around their anniversary (days either side), recent ones for this many days. */
+    public const ANNIVERSARY_DAYS = 7;
+    public const RECENT_DAYS = 30;
+    /** At most this many trip cards in the memories row. */
+    public const TRIP_CARDS = 3;
+    /** A place counts as "all year" when it has photos in this many months or more. */
+    public const ALL_YEAR_MONTHS = 6;
+
+    /** @var array<string, array> */
+    private array $memo = [];
+
+    public function __construct(
+        private LibraryService $library,
+    ) {
+    }
+
+    /**
+     * The memories to show now: [{key, kind, from, to, count, cover, ...}], newest-feeling first.
+     * kind day: {year, yearsAgo}; month: {year, month, yearsAgo}; trip: {start, end, place, country,
+     * places, countries, yearsAgo (0 = recent)}; year: {year, towns, countries, trips, photos}.
+     * cover: a photo item (same shape as photos?…). from/to: Unix seconds, inclusive.
+     */
+    public function current(string $uid, string $tz, ?int $now = null): array {
+        $a = $this->analysis($uid, $tz);
+        $zone = $this->library->zone($tz);
+        $today = (new \DateTimeImmutable('@' . ($now ?? time())))->setTimezone($zone);
+        [$y, $m, $d] = array_map('intval', explode('-', $today->format('Y-m-d')));
+        $out = [];
+
+        // On this day, a year ago
+        $day = self::clampDay($y - 1, $m, $d);
+        if (isset($a['days'][$day])) {
+            $out[] = $this->dayMemory($a, $day, $y);
+        }
+
+        // Trips: recent ones, then anniversaries from past years
+        $trips = [];
+        $todayOrd = self::ordinal($today->format('Y-m-d'));
+        foreach (array_reverse($a['trips']) as $t) {
+            $endOrd = self::ordinal($t['end']);
+            if ($endOrd <= $todayOrd && $todayOrd - $endOrd <= self::RECENT_DAYS) {
+                $trips[] = $t + ['yearsAgo' => 0];
+                continue;
+            }
+            $ty = (int)substr($t['start'], 0, 4);
+            if ($ty < $y) {
+                $then = self::ordinal(self::clampDay($ty, $m, $d));
+                if (abs(self::ordinal($t['start']) - $then) <= self::ANNIVERSARY_DAYS) {
+                    $trips[] = $t + ['yearsAgo' => $y - $ty];
+                }
+            }
+        }
+        foreach (array_slice($trips, 0, self::TRIP_CARDS) as $t) {
+            $out[] = $this->tripCard($t, $uid);
+        }
+
+        // Year in places: this year in December, last year in January
+        $recap = $m === 12 ? $y : ($m === 1 ? $y - 1 : null);
+        if ($recap !== null && isset($a['years'][$recap]) && $a['years'][$recap]['towns'] > 0) {
+            $out[] = $this->yearCard($a, $recap, $uid);
+        }
+
+        // This month in each of the last three years
+        for ($k = 1; $k <= 3; $k++) {
+            $range = self::monthRange($y - $k, $m, $zone);
+            $n = self::countIn($a['entries'], $range[0], $range[1]);
+            if ($n > 0) {
+                $out[] = ['key' => sprintf('month-%04d-%02d', $y - $k, $m), 'kind' => 'month', 'year' => $y - $k, 'month' => $m, 'yearsAgo' => $k,
+                    'from' => $range[0], 'to' => $range[1], 'count' => $n, 'cover' => $this->cover(self::firstIn($a['entries'], $range[0], $range[1]), $uid)];
+            }
+        }
+        foreach ($out as &$o) {
+            if (($o['kind'] ?? '') === 'day') {
+                $o['cover'] = $this->cover($o['cover'], $uid);
+            }
+        }
+        return $out;
+    }
+
+    /** One trip by its start day (YYYY-MM-DD): the card fields plus days: [{day, from, to, count, place, country}]. */
+    public function trip(string $uid, string $tz, string $start): array {
+        $a = $this->analysis($uid, $tz);
+        foreach ($a['trips'] as $t) {
+            if ($t['start'] === $start) {
+                return $this->tripCard($t, $uid) + ['days' => $t['days']];
+            }
+        }
+        throw new FeedException('No such trip', Http::STATUS_NOT_FOUND);
+    }
+
+    /**
+     * One year: {year, from, to, towns, countries, trips, photos, places: [{name, country, count,
+     * month, allYear, first, cover}] in the order they were first visited, tripList: [trip cards]}.
+     */
+    public function year(string $uid, string $tz, int $year): array {
+        $a = $this->analysis($uid, $tz);
+        if (!isset($a['years'][$year])) {
+            throw new FeedException('No photos that year', Http::STATUS_NOT_FOUND);
+        }
+        $card = $this->yearCard($a, $year, $uid);
+        $places = [];
+        foreach ($a['years'][$year]['places'] as $p) {
+            $places[] = [
+                'name' => $p['name'], 'country' => $p['country'] === '' ? null : $p['country'], 'count' => $p['count'],
+                'month' => $p['month'], 'allYear' => count($p['months']) >= self::ALL_YEAR_MONTHS, 'first' => $p['first'],
+                'cover' => $this->cover($p['cover'], $uid),
+            ];
+        }
+        $trips = [];
+        foreach ($a['trips'] as $t) {
+            if ((int)substr($t['start'], 0, 4) === $year) {
+                $trips[] = $this->tripCard($t + ['yearsAgo' => null], $uid);
+            }
+        }
+        return $card + ['places' => $places, 'tripList' => $trips];
+    }
+
+    /** Years with located photos, newest first: [{year, towns, countries, photos, cover}]. */
+    public function years(string $uid, string $tz): array {
+        $a = $this->analysis($uid, $tz);
+        $out = [];
+        foreach ($a['years'] as $year => $info) {
+            if ($info['towns'] > 0) {
+                $out[] = ['year' => $year, 'towns' => $info['towns'], 'countries' => $info['countries'], 'photos' => $info['photos'],
+                    'cover' => $this->cover($info['cover'], $uid)];
+            }
+        }
+        usort($out, static fn ($p, $q) => $q['year'] <=> $p['year']);
+        return $out;
+    }
+
+    // ---------------------------------------------------------------------------------------
+
+    private function analysis(string $uid, string $tz): array {
+        $entries = $this->library->viewEntries($uid, 'timeline');
+        $key = $uid . "\t" . $tz . "\t" . count($entries) . "\t" . ($entries[0][0] ?? 0) . "\t" . ($entries[0][1] ?? 0);
+        if (!isset($this->memo[$key])) {
+            $coords = [];
+            foreach ($this->library->mapPoints($uid) as [$id, $lat, $lon]) {
+                $coords[$id] = [(float)$lat, (float)$lon];
+            }
+            $this->memo[$key] = self::analyse($entries, $this->library->placeMap($uid), $coords, $this->library->zone($tz));
+        }
+        return $this->memo[$key];
+    }
+
+    private function dayMemory(array $a, string $day, int $thisYear): array {
+        $info = $a['days'][$day];
+        $y = (int)substr($day, 0, 4);
+        return ['key' => 'day-' . $day, 'kind' => 'day', 'year' => $y, 'yearsAgo' => $thisYear - $y,
+            'from' => $info['from'], 'to' => $info['to'], 'count' => $info['n'], 'cover' => $info['first']];
+    }
+
+    private function tripCard(array $t, string $uid): array {
+        return ['key' => 'trip-' . $t['start'], 'kind' => 'trip', 'start' => $t['start'], 'end' => $t['end'],
+            'place' => $t['place'], 'country' => $t['country'], 'places' => $t['places'], 'countries' => $t['countries'],
+            'yearsAgo' => $t['yearsAgo'] ?? null, 'from' => $t['from'], 'to' => $t['to'], 'count' => $t['count'],
+            'cover' => $this->cover($t['cover'], $uid)];
+    }
+
+    private function yearCard(array $a, int $year, string $uid): array {
+        $info = $a['years'][$year];
+        return ['key' => 'year-' . $year, 'kind' => 'year', 'year' => $year, 'from' => $info['from'], 'to' => $info['to'],
+            'towns' => $info['towns'], 'countries' => $info['countries'], 'trips' => $info['trips'], 'photos' => $info['photos'],
+            'count' => $info['photos'], 'cover' => $this->cover($info['cover'], $uid)];
+    }
+
+    /** A photo item for a file id (same fields as the photo lists), or null. */
+    private function cover(mixed $id, string $uid): ?array {
+        if (is_array($id) || $id === null) {
+            return is_array($id) ? $id : null;
+        }
+        $items = $this->library->items([(int)$id], $uid);
+        return $items[0] ?? null;
+    }
+
+    // ------------------------------------------------------------------- the working out
+
+    /**
+     * Everything the memories need, from the timeline entries ([id, taken, parent, flags], any
+     * order), the places ([id => [town, countryCode]]) and coordinates ([id => [lat, lon]]):
+     * days: [Y-m-d => {from, to, n, first}], trips: [...] oldest first, years: [Y => {...}],
+     * entries: [[id, taken]] newest first.
+     */
+    public static function analyse(array $entries, array $places, array $coords, \DateTimeZone $zone): array {
+        usort($entries, static fn ($p, $q) => $p[1] <=> $q[1]);
+        $local = new \DateTime('@0');
+        $local->setTimezone($zone);
+
+        // Days, oldest first
+        $days = [];
+        foreach ($entries as $e) {
+            [$id, $ts] = [(int)$e[0], (int)$e[1]];
+            $local->setTimestamp($ts);
+            $day = $local->format('Y-m-d');
+            $d = $days[$day] ?? ['n' => 0, 'first' => $id, 'towns' => [], 'lat' => 0.0, 'lon' => 0.0, 'ln' => 0, 'ids' => []];
+            $d['n']++;
+            if (isset($places[$id])) {
+                [$town, $cc] = $places[$id];
+                $tk = $town . "\t" . $cc;
+                $d['towns'][$tk] = ($d['towns'][$tk] ?? 0) + 1;
+                $d['ids'][$tk] ??= $id;
+            }
+            if (isset($coords[$id])) {
+                $d['lat'] += $coords[$id][0];
+                $d['lon'] += $coords[$id][1];
+                $d['ln']++;
+            }
+            $days[$day] = $d;
+        }
+        foreach ($days as $day => &$d) {
+            [$d['from'], $d['to']] = self::dayRange($day, $zone);
+            if ($d['towns']) {
+                arsort($d['towns']);
+                $d['town'] = array_key_first($d['towns']);
+            } else {
+                $d['town'] = null;
+            }
+            $d['centre'] = $d['ln'] > 0 ? [$d['lat'] / $d['ln'], $d['lon'] / $d['ln']] : null;
+        }
+        unset($d);
+
+        // The usual town of each year: the one with photos on the most days; its centre
+        $homes = [];
+        $byYear = [];
+        foreach ($days as $day => $d) {
+            if ($d['town'] !== null) {
+                $byYear[(int)substr($day, 0, 4)][$d['town']] = ($byYear[(int)substr($day, 0, 4)][$d['town']] ?? 0) + 1;
+            }
+        }
+        foreach ($byYear as $y => $counts) {
+            arsort($counts);
+            $town = array_key_first($counts);
+            $lat = $lon = 0.0;
+            $n = 0;
+            foreach ($days as $day => $d) {
+                if ((int)substr($day, 0, 4) === $y && $d['town'] === $town && $d['centre'] !== null) {
+                    $lat += $d['centre'][0];
+                    $lon += $d['centre'][1];
+                    $n++;
+                }
+            }
+            $homes[$y] = $n > 0 ? [$lat / $n, $lon / $n] : null;
+        }
+        $homeFor = static function (int $y) use ($homes): ?array {
+            if (isset($homes[$y])) {
+                return $homes[$y];
+            }
+            // A year without its own: the nearest year that has one
+            $best = null;
+            foreach ($homes as $hy => $h) {
+                if ($h !== null && ($best === null || abs($hy - $y) < abs($best - $y))) {
+                    $best = $hy;
+                }
+            }
+            return $best === null ? null : $homes[$best];
+        };
+
+        // Trips
+        $trips = [];
+        $cur = null;
+        $lastAway = null;
+        $close = static function (?array $t) use (&$trips, $days) {
+            if ($t === null) {
+                return;
+            }
+            $count = 0;
+            $located = 0;
+            $towns = [];
+            $order = [];
+            $countries = [];
+            $list = [];
+            foreach ($days as $day => $d) {
+                if ($day < $t['start'] || $day > $t['end']) {
+                    continue;
+                }
+                $count += $d['n'];
+                foreach ($d['towns'] as $tk => $n) {
+                    $located += $n;
+                    $towns[$tk] = ($towns[$tk] ?? 0) + $n;
+                    $order[$tk] ??= count($order);
+                }
+                [$tn, $tc] = $d['town'] === null ? [null, null] : explode("\t", $d['town']);
+                $list[] = ['day' => $day, 'from' => $d['from'], 'to' => $d['to'], 'count' => $d['n'], 'place' => $tn, 'country' => $tc === '' ? null : $tc];
+            }
+            if ($count < self::TRIP_PHOTOS || $located < self::TRIP_LOCATED) {
+                return;
+            }
+            arsort($towns);
+            $main = array_key_first($towns);
+            $cover = null;
+            foreach ($days as $day => $d) {
+                if ($day >= $t['start'] && $day <= $t['end'] && isset($d['ids'][$main])) {
+                    $cover = $d['ids'][$main];
+                    break;
+                }
+            }
+            asort($order);
+            $names = [];
+            foreach (array_keys($order) as $tk) {
+                [$tn, $tc] = explode("\t", $tk);
+                $names[] = $tn;
+                if ($tc !== '' && !in_array($tc, $countries, true)) {
+                    $countries[] = $tc;
+                }
+            }
+            [$mn, $mc] = explode("\t", $main);
+            $trips[] = ['start' => $t['start'], 'end' => $t['end'], 'from' => $days[$t['start']]['from'], 'to' => $days[$t['end']]['to'],
+                'place' => $mn, 'country' => $mc === '' ? null : $mc, 'places' => array_values(array_unique($names)), 'countries' => $countries,
+                'count' => $count, 'cover' => $cover, 'days' => $list];
+        };
+        foreach ($days as $day => $d) {
+            $ord = self::ordinal($day);
+            if ($d['centre'] === null) {
+                if ($cur !== null && $ord - $lastAway > 2) {
+                    $close($cur);
+                    $cur = null;
+                }
+                continue;
+            }
+            $home = $homeFor((int)substr($day, 0, 4));
+            $away = $home !== null && self::km($home, $d['centre']) > self::TRIP_KM;
+            if (!$away) {
+                $close($cur);
+                $cur = null;
+                continue;
+            }
+            if ($cur !== null && $ord - $lastAway <= 2) {
+                $cur['end'] = $day;
+            } else {
+                $close($cur);
+                $cur = ['start' => $day, 'end' => $day];
+            }
+            $lastAway = $ord;
+        }
+        $close($cur);
+
+        // Years
+        $years = [];
+        $seenBefore = [];
+        foreach ($days as $day => $d) {
+            $y = (int)substr($day, 0, 4);
+            $yr = $years[$y] ?? ['photos' => 0, 'places' => [], 'cover' => null, 'from' => self::dayRange(sprintf('%04d-01-01', $y), $zone)[0],
+                'to' => self::dayRange(sprintf('%04d-12-31', $y), $zone)[1], 'firstDay' => $day];
+            $yr['photos'] += $d['n'];
+            $month = (int)substr($day, 5, 2);
+            foreach ($d['towns'] as $tk => $n) {
+                if (!isset($yr['places'][$tk])) {
+                    [$tn, $tc] = explode("\t", $tk);
+                    $yr['places'][$tk] = ['name' => $tn, 'country' => $tc, 'count' => 0, 'month' => $month, 'months' => [],
+                        'first' => !isset($seenBefore[$tk]), 'cover' => $d['ids'][$tk]];
+                }
+                $yr['places'][$tk]['count'] += $n;
+                $yr['places'][$tk]['months'][$month] = true;
+            }
+            $years[$y] = $yr;
+            foreach (array_keys($d['towns']) as $tk) {
+                $seenBefore[$tk] = true;
+            }
+        }
+        foreach ($years as $y => &$yr) {
+            $yr['places'] = array_values($yr['places']);
+            $yr['towns'] = count($yr['places']);
+            $cc = [];
+            $best = null;
+            foreach ($yr['places'] as $p) {
+                if ($p['country'] !== '') {
+                    $cc[$p['country']] = true;
+                }
+                if ($best === null || $p['count'] > $best['count']) {
+                    $best = $p;
+                }
+            }
+            $yr['countries'] = count($cc);
+            $yr['cover'] = $best['cover'] ?? null;
+            $yr['trips'] = count(array_filter($trips, static fn ($t) => (int)substr($t['start'], 0, 4) === $y));
+        }
+        unset($yr);
+
+        $flat = [];
+        foreach (array_reverse($entries) as $e) {
+            $flat[] = [(int)$e[0], (int)$e[1]];
+        }
+        foreach ($days as &$d) {
+            $d = ['from' => $d['from'], 'to' => $d['to'], 'n' => $d['n'], 'first' => $d['first']];
+        }
+        unset($d);
+        return ['days' => $days, 'trips' => $trips, 'years' => $years, 'entries' => $flat];
+    }
+
+    /** Start and end (Unix seconds, inclusive) of a local day. */
+    public static function dayRange(string $day, \DateTimeZone $zone): array {
+        $start = new \DateTimeImmutable($day . ' 00:00:00', $zone);
+        return [$start->getTimestamp(), $start->modify('+1 day')->getTimestamp() - 1];
+    }
+
+    private static function monthRange(int $y, int $m, \DateTimeZone $zone): array {
+        $start = new \DateTimeImmutable(sprintf('%04d-%02d-01 00:00:00', $y, $m), $zone);
+        return [$start->getTimestamp(), $start->modify('+1 month')->getTimestamp() - 1];
+    }
+
+    /** Days since 1970-01-01 for a Y-m-d date. */
+    public static function ordinal(string $day): int {
+        return intdiv((new \DateTimeImmutable($day . ' 12:00:00', new \DateTimeZone('UTC')))->getTimestamp(), 86400);
+    }
+
+    /** The same day in another year (29 Feb becomes 28 Feb). */
+    private static function clampDay(int $y, int $m, int $d): string {
+        return sprintf('%04d-%02d-%02d', $y, $m, min($d, (int)(new \DateTimeImmutable(sprintf('%04d-%02d-01', $y, $m)))->format('t')));
+    }
+
+    private static function countIn(array $flat, int $from, int $to): int {
+        $n = 0;
+        foreach ($flat as [, $ts]) {
+            if ($ts >= $from && $ts <= $to) {
+                $n++;
+            }
+        }
+        return $n;
+    }
+
+    private static function firstIn(array $flat, int $from, int $to): ?int {
+        foreach ($flat as [$id, $ts]) {
+            if ($ts >= $from && $ts <= $to) {
+                return $id;
+            }
+        }
+        return null;
+    }
+
+    /** Distance in km between two [lat, lon] points. */
+    public static function km(array $p, array $q): float {
+        $r = M_PI / 180;
+        $a = sin(($q[0] - $p[0]) * $r / 2) ** 2 + cos($p[0] * $r) * cos($q[0] * $r) * sin(($q[1] - $p[1]) * $r / 2) ** 2;
+        return 6371 * 2 * atan2(sqrt($a), sqrt(1 - $a));
+    }
+}

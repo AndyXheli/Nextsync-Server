@@ -633,7 +633,7 @@
         };
         /** Smallest tile per zoom: [wide screens, phones]. */
         const TILE_MIN = { day: [168, 96], month: [112, 72], year: [64, 44] };
-        const secTitle = (s) => g.zoom === 'year' ? s.day.slice(0, 4) : g.zoom === 'month' ? monthTitle(s.day) : dayTitle(s.day);
+        const secTitle = (s) => g.zoom === 'year' ? s.day.slice(0, 4) : g.zoom === 'month' ? monthTitle(s.day) : dayTitle(s.day) + (o.dayNote && o.dayNote(s.day) ? ' · ' + o.dayNote(s.day) : '');
 
         const HEAD = 44;
         const MONTH = 52;
@@ -2835,7 +2835,7 @@
         } catch (e) {
             // not available
         }
-        const grid = PhotoGrid(src, { zoom: o.noTools ? 'day' : zoom, onEmpty: () => emptyState(o.emptyIcon || 'photos', o.emptyTitle || T('Nothing here'), o.emptyText || null) });
+        const grid = PhotoGrid(src, { zoom: o.noTools ? 'day' : zoom, dayNote: o.dayNote || null, onEmpty: () => emptyState(o.emptyIcon || 'photos', o.emptyTitle || T('Nothing here'), o.emptyText || null) });
         const bar = selectionBar(grid, Object.assign({ archive: view === 'archive', favorites: view === 'favorites' }, o.ctx || {}));
         if (o.params) {
             Object.assign(src.params, o.params);
@@ -3351,42 +3351,55 @@
         return null;
     }
 
-    /** Today's memories: this day exactly a year ago, then this month in each of the last 3 years. */
-    function memoryKeys() {
-        const [y, m, d] = dayKey(Date.now() / 1000).split('-').map(Number);
-        const keys = ['day-' + (y - 1) + '-' + pad2(m) + '-' + pad2(Math.min(d, daysIn(y - 1, m)))];
-        for (let k = 1; k <= 3; k++) {
-            keys.push('month-' + (y - k) + '-' + pad2(m));
+    /** The words on a memory card or page header, from the server's memory (same rules as the phone apps). */
+    function memoryText(m) {
+        const ago = (n) => N('%n year ago', '%n years ago', n);
+        switch (m.kind) {
+            case 'day':
+                return { title: T('On this day'), sub: ago(m.yearsAgo) };
+            case 'month':
+                return { title: monthTitle(m.year + '-' + pad2(m.month) + '-15'), sub: ago(m.yearsAgo) };
+            case 'trip':
+                return { title: m.place, sub: m.yearsAgo ? T('Trip') + ' · ' + ago(m.yearsAgo) : T('Trip') + ' · ' + rangeText(m.from, m.to) };
+            case 'year':
+                return { title: T('{year} in places', { year: m.year }), sub: N('%n town', '%n towns', m.towns) + ' · ' + N('%n country', '%n countries', m.countries) };
         }
-        return keys;
+        return { title: '', sub: '' };
     }
 
-    /** The row of memory cards above the timeline. Stays hidden when no memory has photos. */
+    function memoryCard(m) {
+        const txt = memoryText(m);
+        return el('a', { class: 'nsa-memory' + (m.kind === 'trip' || m.kind === 'year' ? ' nsa-memory--' + m.kind : ''), href: '#/memories/' + m.key, title: txt.title + ' · ' + txt.sub },
+            m.cover ? el('img', { src: previewUrl(m.cover, 512, true), alt: '', loading: 'lazy' }) : null,
+            el('span', { class: 'nsa-memory__text' }, el('strong', { text: txt.title }), el('span', { text: txt.sub })));
+    }
+
+    /** The row of memory cards above the timeline, from the server. Stays hidden when there are none. */
     function memoriesRow() {
         const row = el('div', { class: 'nsa-memories__row' });
         const box = el('section', { class: 'nsa-memories', hidden: true, 'aria-label': T('Memories') }, el('h3', { class: 'nsa-memories__title', text: T('Memories') }), row);
         (async () => {
-            const found = await Promise.all(memoryKeys().map(async (key) => {
-                const mem = memoryOf(key);
-                try {
-                    const r = await ocs('photos?view=timeline&offset=0&limit=1&from=' + mem.from + '&to=' + mem.to);
-                    return r.items && r.items[0] ? { mem, cover: r.items[0] } : null;
-                } catch (e) {
-                    return null;
+            try {
+                const r = await ocs('memories?tz=' + encodeURIComponent(TZ));
+                const cards = (r.memories || []).filter((m) => m.cover).map(memoryCard);
+                if (cards.length) {
+                    row.append(...cards);
+                    box.hidden = false;
                 }
-            }));
-            const cards = found.filter(Boolean).map(({ mem, cover }) => el('a', { class: 'nsa-memory', href: '#/memories/' + mem.key, title: mem.date ? mem.title + ' · ' + mem.date : mem.title },
-                el('img', { src: previewUrl(cover, 512, true), alt: '', loading: 'lazy' }),
-                el('span', { class: 'nsa-memory__text' }, el('strong', { text: mem.title }), el('span', { text: mem.sub }))));
-            if (cards.length) {
-                row.append(...cards);
-                box.hidden = false;
+            } catch (e) {
+                // no memories row
             }
         })();
         return box;
     }
 
     async function memoryView(key) {
+        if (key.startsWith('trip-')) {
+            return tripView(key.slice(5));
+        }
+        if (key.startsWith('year-')) {
+            return yearView(Number(key.slice(5)));
+        }
         const mem = memoryOf(key);
         if (!mem) {
             location.hash = '#/photos';
@@ -3399,6 +3412,145 @@
             emptyIcon: 'photos',
             emptyTitle: T('No photos from then'),
         });
+    }
+
+    /** A trip: its photos day by day, with the place of each day. */
+    async function tripView(start) {
+        let t;
+        try {
+            t = await ocs('memories/trip/' + encodeURIComponent(start) + '?tz=' + encodeURIComponent(TZ));
+        } catch (e) {
+            main.append(emptyState('photos', T('This trip isn\'t there any more'), null));
+            return;
+        }
+        const notes = {};
+        for (const d of t.days || []) {
+            if (d.place) {
+                notes[d.day] = d.place;
+            }
+        }
+        const slides = (t.days || []).filter((d) => d.count).map((d) => ({ day: d }));
+        const play = button(T('Play as a story'), 'play', async () => {
+            const items = [];
+            for (const s of slides) {
+                try {
+                    const r = await ocs('photos?view=timeline&offset=0&limit=1&from=' + s.day.from + '&to=' + s.day.to);
+                    if (r.items && r.items[0]) {
+                        items.push({ item: r.items[0], kicker: t.place + ' · ' + T('Trip'), title: dayTitle(s.day.day), sub: s.day.place || '' });
+                    }
+                } catch (e) {
+                    // skip that day
+                }
+            }
+            storyPlayer(items);
+        });
+        await gridView('timeline', t.place, T('Trip') + ' · ' + rangeText(t.from, t.to) + ' · ' + N('%n photo', '%n photos', t.count), {
+            before: el('a', { class: 'nsa-back', href: '#/photos' }, icon('left', 16), T('Timeline')),
+            params: { from: t.from, to: t.to },
+            noTools: true,
+            actions: [play],
+            dayNote: (day) => notes[day] || '',
+            emptyIcon: 'photos',
+            emptyTitle: T('No photos from then'),
+        });
+    }
+
+    /** Year in places: the year's numbers, then a card for each place in the order it was first visited. */
+    async function yearView(year) {
+        let y;
+        try {
+            y = await ocs('memories/year/' + year + '?tz=' + encodeURIComponent(TZ));
+        } catch (e) {
+            main.append(emptyState('places', T('No places that year'), null));
+            return;
+        }
+        const placeSub = (p) => {
+            const when = p.allYear ? T('All year') : new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', month: 'long' }).format(new Date(Date.UTC(2000, p.month - 1, 15)));
+            return when + ' · ' + (p.first ? T('first visit') : N('%n photo', '%n photos', p.count));
+        };
+        const slides = (y.places || []).filter((p) => p.cover).map((p, i, all) => ({
+            item: p.cover, kicker: T('{year} in places', { year: y.year }) + ' · ' + T('{n} of {total}', { n: i + 1, total: all.length }),
+            title: p.name, sub: placeSub(p),
+        }));
+        const stat = (n, label) => el('div', { class: 'nsa-ystat' }, el('strong', { text: n.toLocaleString() }), el('span', { text: label }));
+        main.append(
+            el('a', { class: 'nsa-back', href: '#/photos' }, icon('left', 16), T('Timeline')),
+            header(T('{year} in places', { year: y.year }), T('Where your photos were taken this year'), slides.length ? [button(T('Play as a story'), 'play', () => storyPlayer(slides))] : null),
+            el('div', { class: 'nsa-ystats' },
+                stat(y.towns, N('town or city', 'towns and cities', y.towns)),
+                stat(y.countries, N('country', 'countries', y.countries)),
+                stat(y.trips, N('trip', 'trips', y.trips)),
+                stat(y.photos, N('photo', 'photos', y.photos))),
+            el('div', { class: 'nsa-cards nsa-cards--places' }, ...(y.places || []).map((p) => el('a', { class: 'nsa-card nsa-card--place', href: placeHref(p) },
+                el('div', { class: 'nsa-card__cover' }, p.cover ? el('img', { src: previewUrl(p.cover, 512, true), alt: '', loading: 'lazy' }) : icon('pin', 40),
+                    el('div', { class: 'nsa-card__overlay' }, el('strong', { text: p.name }), el('span', { text: placeSub(p) })))))),
+            (y.tripList || []).length ? el('section', { class: 'nsa-memories' }, el('h3', { class: 'nsa-memories__title', text: T('Trips') }),
+                el('div', { class: 'nsa-memories__row' }, ...y.tripList.filter((t) => t.cover).map(memoryCard))) : '');
+    }
+
+    /** Full-screen story: one photo at a time with a caption; tap or arrow keys to go on, Esc to close. */
+    function storyPlayer(slides) {
+        if (!slides.length) {
+            toast(T('Nothing to play'));
+            return;
+        }
+        let i = 0;
+        let timer = null;
+        const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const bars = slides.map(() => el('span', { class: 'nsa-story__bar' }, el('span')));
+        const img = el('img', { class: 'nsa-story__img', alt: '' });
+        const kicker = el('p', { class: 'nsa-story__kicker' });
+        const title = el('h2', { class: 'nsa-story__title' });
+        const sub = el('p', { class: 'nsa-story__sub' });
+        const close = () => {
+            clearTimeout(timer);
+            document.removeEventListener('keydown', onKey, true);
+            box.remove();
+        };
+        const show = (n) => {
+            if (n < 0) {
+                n = 0;
+            }
+            if (n >= slides.length) {
+                close();
+                return;
+            }
+            i = n;
+            const s = slides[i];
+            img.src = previewUrl(s.item, 1600, false);
+            kicker.textContent = s.kicker || '';
+            title.textContent = s.title || '';
+            sub.textContent = s.sub || '';
+            bars.forEach((b, k) => b.classList.toggle('is-done', k < i));
+            bars.forEach((b, k) => b.classList.toggle('is-now', k === i && !still));
+            clearTimeout(timer);
+            if (!still) {
+                timer = setTimeout(() => show(i + 1), 5000);
+            }
+        };
+        const onKey = (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                close();
+            } else if (e.key === 'ArrowRight' || e.key === ' ') {
+                e.preventDefault();
+                show(i + 1);
+            } else if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                show(i - 1);
+            }
+        };
+        const box = el('div', { class: 'nsa-story', role: 'dialog', 'aria-modal': 'true', 'aria-label': T('Story') },
+            el('div', { class: 'nsa-story__bars' }, ...bars),
+            img,
+            el('div', { class: 'nsa-story__text' }, kicker, title, sub),
+            el('button', { type: 'button', class: 'nsa-story__prev', 'aria-label': T('Previous'), onclick: () => show(i - 1) }),
+            el('button', { type: 'button', class: 'nsa-story__next', 'aria-label': T('Next'), onclick: () => show(i + 1) }),
+            el('button', { type: 'button', class: 'nsa-story__close', 'aria-label': T('Close'), onclick: close }, icon('close', 22)));
+        document.body.append(box);
+        document.addEventListener('keydown', onKey, true);
+        box.querySelector('.nsa-story__next').focus();
+        show(0);
     }
 
     // Country names in the user's language, from the two-letter code ("US" -> "United States").
@@ -3443,6 +3595,15 @@
         const sub = data.places.length
             ? (countries.length ? N('%n country', '%n countries', countries.length) + ' · ' : '') + N('%n place', '%n places', data.places.length)
             : null;
+        const years = el('section', { class: 'nsa-memories', hidden: true, 'aria-label': T('Year in places') },
+            el('h3', { class: 'nsa-memories__title', text: T('Year in places') }), el('div', { class: 'nsa-memories__row' }));
+        ocs('memories/years?tz=' + encodeURIComponent(TZ)).then((r) => {
+            const cards = (r.years || []).filter((y) => y.cover).map((y) => memoryCard(Object.assign({ kind: 'year', key: 'year-' + y.year }, y)));
+            if (cards.length) {
+                years.lastChild.append(...cards);
+                years.hidden = false;
+            }
+        }).catch(() => {});
         main.append(header(T('Places'), sub, [
             data.places.length > 8 ? filter : null,
             el('a', { class: 'nsa-btn', href: '#/map' }, icon('map', 18), el('span', { text: T('Map') })),
@@ -3451,7 +3612,7 @@
             main.append(emptyState('pin', T('No places yet'), T('Photos with a location show up here by country and by town or city. You can add a place to photos with "Change place".')));
             return;
         }
-        const groups = [];
+        const groups = [years];
         if (countries.length) {
             groups.push(el('h3', { class: 'nsa-section-title', text: T('Countries') }), el('div', { class: 'nsa-cards nsa-cards--places' }, countries.map(countryCard)));
             groups.push(el('h3', { class: 'nsa-section-title', text: T('Towns and cities') }));

@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.22.7-beta.1 - 2026-12-29
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+**Memories: trips and Year in places**
+- **Trips:** NextSync spots days when your photos were taken away from your usual town (more than
+  50 km) and groups them into a trip, like "Chicago · Trip · Jul 2–5, 2024". Recent trips and trips
+  from this week in past years show in the Memories row above the timeline. A trip's page shows its
+  photos day by day, with the place of each day.
+- **Year in places:** in December and January, a card for the year: how many towns, countries,
+  trips and photos, then a card for each place in the order you went there, marked "first visit"
+  where it was. Every year can be opened from the top of Places.
+- **Play as a story:** trips and years play full screen, one photo at a time (tap, arrow keys or
+  Esc).
+- Memories are worked out on the server from the place names NextSync already has, so the phone
+  apps can show the same ones. Nothing new leaves the server.
+
 ## 1.22.6-beta.2 - 2026-12-27
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

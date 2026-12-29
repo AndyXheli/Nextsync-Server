@@ -153,6 +153,10 @@ api alice GET tags
 api alice GET places
 api alice GET 'places/search?q=par'
 api alice GET 'settings/timeline'
+api alice GET 'memories?tz=America/Chicago'
+expect '.ocs.data.memories | type == "array"' 'memories: no list'
+api alice GET 'memories/years'
+call alice GET '/ocs/v2.php/apps/nextsync/api/v1/memories/trip/1999-01-01' 404
 api alice GET 'search?q=sea'
 api alice GET 'map/clusters?bounds=-90,90,-180,180&zoom=2'
 api alice GET map

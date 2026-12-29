@@ -72,6 +72,11 @@ return [
         ['name' => 'photos#tags', 'url' => '/api/v1/tags', 'verb' => 'GET'],
         ['name' => 'photos#places', 'url' => '/api/v1/places', 'verb' => 'GET'],
         ['name' => 'photos#placeSearch', 'url' => '/api/v1/places/search', 'verb' => 'GET'],
+        // Memories: On this day, months, trips, Year in places (worked out on the server for all apps)
+        ['name' => 'memories#current', 'url' => '/api/v1/memories', 'verb' => 'GET'],
+        ['name' => 'memories#years', 'url' => '/api/v1/memories/years', 'verb' => 'GET'],
+        ['name' => 'memories#trip', 'url' => '/api/v1/memories/trip/{start}', 'verb' => 'GET', 'requirements' => ['start' => '\\d{4}-\\d{2}-\\d{2}']],
+        ['name' => 'memories#year', 'url' => '/api/v1/memories/year/{year}', 'verb' => 'GET', 'requirements' => ['year' => '\\d{4}']],
         ['name' => 'photos#search', 'url' => '/api/v1/search', 'verb' => 'GET'],
         ['name' => 'photos#timelineFolders', 'url' => '/api/v1/settings/timeline', 'verb' => 'GET'],
         ['name' => 'photos#setTimelineFolders', 'url' => '/api/v1/settings/timeline', 'verb' => 'PUT'],

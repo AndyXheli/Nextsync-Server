@@ -3166,3 +3166,175 @@
     width: 100%;
     height: 100%;
 }
+
+/* ---------------------------------------------------------------- Year in places */
+
+.nsa-ystats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin: 0 0 22px;
+    max-width: 720px;
+}
+
+.nsa-ystat {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--color-background-dark);
+}
+
+.nsa-ystat strong {
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.1;
+}
+
+.nsa-ystat span {
+    font-size: 13px;
+    color: var(--color-text-maxcontrast);
+}
+
+@media (max-width: 600px) {
+    .nsa-ystats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* ---------------------------------------------------------------- story player (full screen) */
+
+.nsa-story {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    background: #000;
+    color: #fff;
+}
+
+.nsa-story__img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.nsa-story__bars {
+    position: absolute;
+    top: 12px;
+    left: 16px;
+    right: 64px;
+    z-index: 2;
+    display: flex;
+    gap: 4px;
+}
+
+.nsa-story__bar {
+    flex: 1;
+    height: 3px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.35);
+}
+
+.nsa-story__bar > span {
+    display: block;
+    width: 0;
+    height: 100%;
+    background: #fff;
+}
+
+.nsa-story__bar.is-done > span {
+    width: 100%;
+}
+
+.nsa-story__bar.is-now > span {
+    animation: nsa-story-fill 5s linear forwards;
+}
+
+@keyframes nsa-story-fill {
+    to { width: 100%; }
+}
+
+.nsa-story__text {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    padding: 80px 24px 32px;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.75));
+    pointer-events: none;
+}
+
+.nsa-story__kicker {
+    margin: 0;
+    font-size: 14px;
+    opacity: 0.85;
+}
+
+.nsa-story__title {
+    margin: 4px 0 2px;
+    font-size: 30px;
+    font-weight: 600;
+    color: #fff;
+}
+
+.nsa-story__sub {
+    margin: 0;
+    font-size: 16px;
+    opacity: 0.9;
+}
+
+.nsa-story__prev,
+.nsa-story__next {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 1;
+    width: 35%;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+}
+
+.nsa-story__prev {
+    left: 0;
+}
+
+.nsa-story__next {
+    right: 0;
+    width: 65%;
+}
+
+.nsa :is(.nsa-story__prev, .nsa-story__next):focus-visible,
+.nsa-story__prev:focus-visible,
+.nsa-story__next:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -4px;
+}
+
+.nsa-story__close {
+    position: absolute;
+    top: 4px;
+    right: 8px;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: #fff;
+    cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nsa-story__bar.is-now > span {
+        animation: none;
+    }
+}
