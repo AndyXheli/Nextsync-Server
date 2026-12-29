@@ -10,6 +10,9 @@ Beta: for testing. Back up first; Nextcloud can't go back to an older version.
   miles (100 km) from home. Two or more days away still count from about 30 miles (50 km).
 - **More trips:** the Memories row shows trips from around this time of year (within a month) in
   past years, filling the free places, and **All trips** next to "Memories" opens every trip by year.
+- **Faster memories:** the server keeps the worked-out memories for 10 minutes (starting afresh as
+  soon as photos or places change), and the web app keeps them while it's open, so Year in places
+  on Places and the Memories row show at once when you come back to them.
 
 ## 1.22.7-beta.2 - 2026-12-29
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.

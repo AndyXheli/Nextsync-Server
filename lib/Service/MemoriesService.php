@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace OCA\NextSync\Service;
 
 use OCP\AppFramework\Http;
+use OCP\ICache;
+use OCP\ICacheFactory;
 
 /**
  * Memories: "On this day", months from past years, trips and "Year in places". Worked out here
@@ -31,12 +33,18 @@ class MemoriesService {
     /** A place counts as "all year" when it has photos in this many months or more. */
     public const ALL_YEAR_MONTHS = 6;
 
+    /** How long the worked-out memories are kept (seconds); any new or removed photo starts afresh. */
+    public const CACHE_TTL = 600;
+
     /** @var array<string, array> */
     private array $memo = [];
+    private ?ICache $cache;
 
     public function __construct(
         private LibraryService $library,
+        ICacheFactory $cacheFactory,
     ) {
+        $this->cache = $cacheFactory->isLocalCacheAvailable() ? $cacheFactory->createLocal('nextsync-memories') : null;
     }
 
     /** At most this many cards in the memories row. */
@@ -193,17 +201,33 @@ class MemoriesService {
 
     // ---------------------------------------------------------------------------------------
 
+    /**
+     * The worked-out memories, kept in the server's memory cache for CACHE_TTL: working them out
+     * goes through the whole timeline. The key changes when photos are added or removed, or places
+     * change, so those show at once.
+     */
     private function analysis(string $uid, string $tz): array {
         $entries = $this->library->viewEntries($uid, 'timeline');
-        $key = $uid . "\t" . $tz . "\t" . count($entries) . "\t" . ($entries[0][0] ?? 0) . "\t" . ($entries[0][1] ?? 0);
-        if (!isset($this->memo[$key])) {
+        $places = $this->library->placeMap($uid);
+        $points = $this->library->mapPoints($uid);
+        $key = md5($uid . "\t" . $tz . "\t" . count($entries) . "\t" . ($entries[0][0] ?? 0) . "\t" . ($entries[0][1] ?? 0)
+            . "\t" . count($places) . "\t" . count($points));
+        if (isset($this->memo[$key])) {
+            return $this->memo[$key];
+        }
+        $a = $this->cache?->get($key);
+        if (!is_array($a)) {
             $coords = [];
-            foreach ($this->library->mapPoints($uid) as [$id, $lat, $lon]) {
+            foreach ($points as [$id, $lat, $lon]) {
                 $coords[$id] = [(float)$lat, (float)$lon];
             }
-            $this->memo[$key] = self::analyse($entries, $this->library->placeMap($uid), $coords, $this->library->zone($tz));
+            $a = self::analyse($entries, $places, $coords, $this->library->zone($tz));
+            unset($a['entries']);
+            $this->cache?->set($key, $a, self::CACHE_TTL);
         }
-        return $this->memo[$key];
+        // This month in past years counts from the timeline itself (newest first)
+        $a['entries'] = array_map(static fn ($e) => [(int)$e[0], (int)$e[1]], $entries);
+        return $this->memo[$key] = $a;
     }
 
     private function tripCard(array $t, string $uid): array {

@@ -3351,6 +3351,22 @@
         return null;
     }
 
+    /**
+     * Memories from the server, kept for 10 minutes in this tab so going back to the timeline or
+     * Places shows them at once instead of loading them again.
+     */
+    const memoriesCache = new Map();
+    function memoriesGet(path) {
+        const hit = memoriesCache.get(path);
+        if (hit && Date.now() - hit.at < 10 * 60 * 1000) {
+            return hit.p;
+        }
+        const p = ocs(path + (path.includes('?') ? '&' : '?') + 'tz=' + encodeURIComponent(TZ));
+        memoriesCache.set(path, { at: Date.now(), p });
+        p.catch(() => memoriesCache.delete(path));
+        return p;
+    }
+
     /** The words on a memory card or page header, from the server's memory (same rules as the phone apps). */
     function memoryText(m) {
         const ago = (n) => N('%n year ago', '%n years ago', n);
@@ -3392,12 +3408,12 @@
         const allTrips = el('a', { class: 'nsa-memories__more', href: '#/memories/trips', hidden: true, text: T('All trips') });
         const box = el('section', { class: 'nsa-memories', hidden: true, 'aria-label': T('Memories') },
             el('div', { class: 'nsa-memories__head' }, el('h3', { class: 'nsa-memories__title', text: T('Memories') }), allTrips), row);
-        ocs('memories/trips?tz=' + encodeURIComponent(TZ)).then((r) => {
+        memoriesGet('memories/trips').then((r) => {
             allTrips.hidden = !(r.trips || []).length;
         }).catch(() => {});
         (async () => {
             try {
-                const r = await ocs('memories?tz=' + encodeURIComponent(TZ));
+                const r = await memoriesGet('memories');
                 const cards = (r.memories || []).filter((m) => m.cover).map(memoryCard);
                 if (cards.length) {
                     row.append(...cards);
@@ -3441,7 +3457,7 @@
     async function tripsView() {
         let trips = [];
         try {
-            trips = (await ocs('memories/trips?tz=' + encodeURIComponent(TZ))).trips || [];
+            trips = (await memoriesGet('memories/trips')).trips || [];
         } catch (e) {
             // shown as empty
         }
@@ -3469,7 +3485,7 @@
     async function monthsView(key) {
         let card = null;
         try {
-            const r = await ocs('memories?tz=' + encodeURIComponent(TZ));
+            const r = await memoriesGet('memories');
             card = (r.memories || []).find((m) => m.key === key) || null;
         } catch (e) {
             // shown as empty below
@@ -3490,7 +3506,7 @@
     async function tripView(start) {
         let t;
         try {
-            t = await ocs('memories/trip/' + encodeURIComponent(start) + '?tz=' + encodeURIComponent(TZ));
+            t = await memoriesGet('memories/trip/' + encodeURIComponent(start));
         } catch (e) {
             main.append(emptyState('photos', T('This trip isn\'t there any more'), null));
             return;
@@ -3530,7 +3546,7 @@
     async function yearView(year) {
         let y;
         try {
-            y = await ocs('memories/year/' + year + '?tz=' + encodeURIComponent(TZ));
+            y = await memoriesGet('memories/year/' + year);
         } catch (e) {
             main.append(emptyState('places', T('No places that year'), null));
             return;
@@ -3668,7 +3684,7 @@
             : null;
         const years = el('section', { class: 'nsa-memories', hidden: true, 'aria-label': T('Year in places') },
             el('h3', { class: 'nsa-memories__title', text: T('Year in places') }), el('div', { class: 'nsa-memories__row' }));
-        ocs('memories/years?tz=' + encodeURIComponent(TZ)).then((r) => {
+        memoriesGet('memories/years').then((r) => {
             const cards = (r.years || []).filter((y) => y.cover).map((y) => memoryCard(Object.assign({ kind: 'year', key: 'year-' + y.year }, y)));
             if (cards.length) {
                 years.lastChild.append(...cards);
