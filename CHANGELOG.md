@@ -5,7 +5,7 @@ Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
 **Memories: trips and Year in places**
 - **Trips:** NextSync spots days when your photos were taken away from your usual town (more than
-  50 km) and groups them into a trip, like "Chicago · Trip · Jul 2–5, 2024". Recent trips and trips
+  about 30 miles / 50 km) and groups them into a trip, like "Chicago · Trip · Jul 2–5, 2024". Recent trips and trips
   from this week in past years show in the Memories row above the timeline. A trip's page shows its
   photos day by day, with the place of each day.
 - **Year in places:** in December and January, a card for the year: how many towns, countries,

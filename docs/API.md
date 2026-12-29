@@ -261,7 +261,7 @@ Every card also has `key` (`day-2025-12-29`, `trip-2024-07-02`, `year-2026`, `mo
 `from`/`to` (Unix seconds, inclusive), `count` and `cover` (a photo item, same fields as `photos`,
 or null).
 
-**A trip** is one or more days in a row with photos taken more than 50 km from the user's usual town
+**A trip** is one or more days in a row with photos taken more than 50 km (about 30 miles) from the user's usual town
 that year (the town with photos on the most days), with at least 5 photos, 3 of them with a place.
 A day without located photos doesn't end a trip unless the gap is longer than a day; a day back home
 does.
