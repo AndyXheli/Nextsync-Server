@@ -3362,16 +3362,28 @@
             case 'trip':
                 return { title: m.place, sub: m.yearsAgo ? T('Trip') + ' · ' + ago(m.yearsAgo) : T('Trip') + ' · ' + rangeText(m.from, m.to) };
             case 'year':
-                return { title: T('{year} in places', { year: m.year }), sub: N('%n town', '%n towns', m.towns) + ' · ' + N('%n country', '%n countries', m.countries) };
+                return { title: T('{year} in places', { year: m.year }), sub: N('%n town', '%n towns', m.towns) + ' · ' + N('%n country', '%n countries', m.countries), kicker: T('Your year') };
+            case 'months':
+                return { title: monthName(m.month), sub: (m.years || []).map((y) => y.year).join(' · ') };
         }
         return { title: '', sub: '' };
     }
 
+    /** "December" (the month alone, in the user's language). */
+    function monthName(month) {
+        return new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', month: 'long' }).format(new Date(Date.UTC(2000, month - 1, 15)));
+    }
+
+    /** A memory card. The featured one (first in the row) is wide; a months card shows a slice of each year. */
     function memoryCard(m) {
         const txt = memoryText(m);
-        return el('a', { class: 'nsa-memory' + (m.kind === 'trip' || m.kind === 'year' ? ' nsa-memory--' + m.kind : ''), href: '#/memories/' + m.key, title: txt.title + ' · ' + txt.sub },
-            m.cover ? el('img', { src: previewUrl(m.cover, 512, true), alt: '', loading: 'lazy' }) : null,
-            el('span', { class: 'nsa-memory__text' }, el('strong', { text: txt.title }), el('span', { text: txt.sub })));
+        const kicker = m.featured ? (txt.kicker || (m.kind === 'trip' && m.yearsAgo === 0 ? T('Recent trip') : '')) : '';
+        const pics = m.kind === 'months' && (m.years || []).length > 1
+            ? el('span', { class: 'nsa-memory__slices' }, ...m.years.filter((y) => y.cover).map((y) => el('img', { src: previewUrl(y.cover, 512, true), alt: '', loading: 'lazy' })))
+            : (m.cover ? el('img', { src: previewUrl(m.cover, m.featured ? 768 : 512, true), alt: '', loading: 'lazy' }) : null);
+        return el('a', { class: 'nsa-memory' + (m.featured ? ' nsa-memory--featured' : ''), href: '#/memories/' + m.key, title: txt.title + ' · ' + txt.sub },
+            pics,
+            el('span', { class: 'nsa-memory__text' }, kicker ? el('em', { text: kicker }) : null, el('strong', { text: txt.title }), el('span', { text: txt.sub })));
     }
 
     /** The row of memory cards above the timeline, from the server. Stays hidden when there are none. */
@@ -3400,6 +3412,9 @@
         if (key.startsWith('year-')) {
             return yearView(Number(key.slice(5)));
         }
+        if (key.startsWith('months-')) {
+            return monthsView(key);
+        }
         const mem = memoryOf(key);
         if (!mem) {
             location.hash = '#/photos';
@@ -3412,6 +3427,27 @@
             emptyIcon: 'photos',
             emptyTitle: T('No photos from then'),
         });
+    }
+
+    /** This month in past years: a card for each year, each opening that month. */
+    async function monthsView(key) {
+        let card = null;
+        try {
+            const r = await ocs('memories?tz=' + encodeURIComponent(TZ));
+            card = (r.memories || []).find((m) => m.key === key) || null;
+        } catch (e) {
+            // shown as empty below
+        }
+        const back = el('a', { class: 'nsa-back', href: '#/photos' }, icon('left', 16), T('Timeline'));
+        if (!card) {
+            main.append(back, emptyState('photos', T('No photos from then'), null));
+            return;
+        }
+        const ago = (n) => N('%n year ago', '%n years ago', n);
+        main.append(back, header(T('{month} through the years', { month: monthName(card.month) }), N('%n photo', '%n photos', card.count), null),
+            el('div', { class: 'nsa-memories__row nsa-memories__row--wrap' }, ...card.years.map((y) => memoryCard({
+                key: 'month-' + y.year + '-' + pad2(card.month), kind: 'month', year: y.year, month: card.month, yearsAgo: y.yearsAgo, cover: y.cover,
+            }))));
     }
 
     /** A trip: its photos day by day, with the place of each day. */

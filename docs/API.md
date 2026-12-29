@@ -248,18 +248,26 @@ On this day, past months, trips and Year in places, worked out on the server fro
 days start and end. Apps only draw them: the words ("On this day", "2 years ago", "Trip · Jul 2–5,
 2024", "2026 in places") are made by each app from the fields, in its own language.
 
-**`memories`** → `{tz, memories: [...]}`, the cards to show now, in order:
+**`memories`** → `{tz, memories: [...]}`, the memories row, at most 4 cards in this order:
 
-| `kind` | When | Extra fields |
-|---|---|---|
-| `day` | Photos on today's date a year ago | `year`, `yearsAgo` |
-| `trip` | Trips that ended in the last 30 days (`yearsAgo` 0), then trips from past years that started within 7 days of today's date (`yearsAgo` 1, 2…); at most 3 | `start`, `end` (`YYYY-MM-DD`), `place`, `country`, `places` (town names in visiting order), `countries` |
-| `year` | In December (this year) and January (last year) | `year`, `towns`, `countries`, `trips`, `photos` |
-| `month` | This month in each of the last 3 years, when it has photos | `year`, `month`, `yearsAgo` |
+1. **The featured card** (`featured: true`, drawn wide): Year in places in December and January,
+   else a trip that ended in the last 30 days, else On this day.
+2. **On this day** (if not featured).
+3. **Trips** (at most 2): recent ones, then ones from past years that started within 7 days of
+   today's date.
+4. **This month in past years**, as one card (always kept when there's room for nothing else).
 
-Every card also has `key` (`day-2025-12-29`, `trip-2024-07-02`, `year-2026`, `month-2024-12`),
-`from`/`to` (Unix seconds, inclusive), `count` and `cover` (a photo item, same fields as `photos`,
-or null).
+| `kind` | Extra fields |
+|---|---|
+| `day` | `year`, `yearsAgo` (photos on today's date a year ago) |
+| `trip` | `start`, `end` (`YYYY-MM-DD`), `place`, `country`, `places` (town names in visiting order), `countries`, `yearsAgo` (0 = recent) |
+| `year` | `year`, `towns`, `countries`, `trips`, `photos` |
+| `months` | `month` (1–12), `years: [{year, yearsAgo, from, to, count, cover}]` newest first (this month in each of the last 3 years that has photos) |
+
+Every card also has `key` (`day-2025-12-29`, `trip-2024-07-02`, `year-2026`, `months-12`),
+`featured`, `from`/`to` (Unix seconds, inclusive), `count` and `cover` (a photo item, same fields as
+`photos`, or null). A `months` card opens a page with one card per year; each of those opens that
+month (`view=timeline` with the year's `from`/`to`).
 
 **A trip** is one or more days in a row with photos taken more than 50 km (about 30 miles) from the user's usual town
 that year (the town with photos on the most days), with at least 5 photos, 3 of them with a place.

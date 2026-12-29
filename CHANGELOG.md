@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.22.7-beta.2 - 2026-12-29
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Memories row, tidier:** at most 4 cards, always in the same order. The most special memory
+  (Year in places in December and January, otherwise a recent trip, otherwise On this day) is shown
+  wide at the front.
+- **This month in past years** is now one card ("December · 2025 · 2024 · 2023") with a slice of
+  each year, instead of a card per year. It opens a page with a card for each year.
+
 ## 1.22.7-beta.1 - 2026-12-29
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

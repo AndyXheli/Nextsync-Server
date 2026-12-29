@@ -25,7 +25,7 @@ class MemoriesService {
     public const ANNIVERSARY_DAYS = 7;
     public const RECENT_DAYS = 30;
     /** At most this many trip cards in the memories row. */
-    public const TRIP_CARDS = 3;
+    public const TRIP_CARDS = 2;
     /** A place counts as "all year" when it has photos in this many months or more. */
     public const ALL_YEAR_MONTHS = 6;
 
@@ -37,26 +37,35 @@ class MemoriesService {
     ) {
     }
 
+    /** At most this many cards in the memories row. */
+    public const ROW_CARDS = 4;
+
     /**
-     * The memories to show now: [{key, kind, from, to, count, cover, ...}], newest-feeling first.
-     * kind day: {year, yearsAgo}; month: {year, month, yearsAgo}; trip: {start, end, place, country,
-     * places, countries, yearsAgo (0 = recent)}; year: {year, towns, countries, trips, photos}.
-     * cover: a photo item (same shape as photos?…). from/to: Unix seconds, inclusive.
+     * The memories row, in order: the featured memory first (Year in places in December and January,
+     * else a recent trip, else On this day; featured: true), then On this day, trips, and one card
+     * for this month in past years. At most ROW_CARDS.
+     *
+     * Every card: {key, kind, featured, from, to, count, cover}. kind day: {year, yearsAgo};
+     * trip: {start, end, place, country, places, countries, yearsAgo (0 = recent)};
+     * year: {year, towns, countries, trips, photos}; months: {month, years: [{year, yearsAgo, from,
+     * to, count, cover}]} newest first. cover: a photo item (same fields as the photo lists) or null.
      */
     public function current(string $uid, string $tz, ?int $now = null): array {
         $a = $this->analysis($uid, $tz);
         $zone = $this->library->zone($tz);
         $today = (new \DateTimeImmutable('@' . ($now ?? time())))->setTimezone($zone);
         [$y, $m, $d] = array_map('intval', explode('-', $today->format('Y-m-d')));
-        $out = [];
 
         // On this day, a year ago
+        $dayCard = null;
         $day = self::clampDay($y - 1, $m, $d);
         if (isset($a['days'][$day])) {
-            $out[] = $this->dayMemory($a, $day, $y);
+            $info = $a['days'][$day];
+            $dayCard = ['key' => 'day-' . $day, 'kind' => 'day', 'year' => $y - 1, 'yearsAgo' => 1,
+                'from' => $info['from'], 'to' => $info['to'], 'count' => $info['n'], 'cover' => $this->cover($info['first'], $uid)];
         }
 
-        // Trips: recent ones, then anniversaries from past years
+        // Trips: recent ones (newest first), then anniversaries from past years
         $trips = [];
         $todayOrd = self::ordinal($today->format('Y-m-d'));
         foreach (array_reverse($a['trips']) as $t) {
@@ -66,36 +75,49 @@ class MemoriesService {
                 continue;
             }
             $ty = (int)substr($t['start'], 0, 4);
-            if ($ty < $y) {
-                $then = self::ordinal(self::clampDay($ty, $m, $d));
-                if (abs(self::ordinal($t['start']) - $then) <= self::ANNIVERSARY_DAYS) {
-                    $trips[] = $t + ['yearsAgo' => $y - $ty];
-                }
+            if ($ty < $y && abs(self::ordinal($t['start']) - self::ordinal(self::clampDay($ty, $m, $d))) <= self::ANNIVERSARY_DAYS) {
+                $trips[] = $t + ['yearsAgo' => $y - $ty];
             }
         }
-        foreach (array_slice($trips, 0, self::TRIP_CARDS) as $t) {
-            $out[] = $this->tripCard($t, $uid);
-        }
+        $tripCards = array_map(fn ($t) => $this->tripCard($t, $uid), array_slice($trips, 0, self::TRIP_CARDS));
 
         // Year in places: this year in December, last year in January
+        $yearCard = null;
         $recap = $m === 12 ? $y : ($m === 1 ? $y - 1 : null);
         if ($recap !== null && isset($a['years'][$recap]) && $a['years'][$recap]['towns'] > 0) {
-            $out[] = $this->yearCard($a, $recap, $uid);
+            $yearCard = $this->yearCard($a, $recap, $uid);
         }
 
-        // This month in each of the last three years
+        // This month in each of the last three years: one card
+        $monthYears = [];
         for ($k = 1; $k <= 3; $k++) {
-            $range = self::monthRange($y - $k, $m, $zone);
-            $n = self::countIn($a['entries'], $range[0], $range[1]);
+            [$from, $to] = self::monthRange($y - $k, $m, $zone);
+            $n = self::countIn($a['entries'], $from, $to);
             if ($n > 0) {
-                $out[] = ['key' => sprintf('month-%04d-%02d', $y - $k, $m), 'kind' => 'month', 'year' => $y - $k, 'month' => $m, 'yearsAgo' => $k,
-                    'from' => $range[0], 'to' => $range[1], 'count' => $n, 'cover' => $this->cover(self::firstIn($a['entries'], $range[0], $range[1]), $uid)];
+                $monthYears[] = ['year' => $y - $k, 'yearsAgo' => $k, 'from' => $from, 'to' => $to, 'count' => $n,
+                    'cover' => $this->cover(self::firstIn($a['entries'], $from, $to), $uid)];
             }
         }
-        foreach ($out as &$o) {
-            if (($o['kind'] ?? '') === 'day') {
-                $o['cover'] = $this->cover($o['cover'], $uid);
-            }
+        $monthsCard = $monthYears ? ['key' => sprintf('months-%02d', $m), 'kind' => 'months', 'month' => $m, 'years' => $monthYears,
+            'from' => end($monthYears)['from'], 'to' => $monthYears[0]['to'], 'count' => array_sum(array_column($monthYears, 'count')),
+            'cover' => $monthYears[0]['cover']] : null;
+
+        // Featured: the year, else a recent trip, else On this day
+        $featured = $yearCard;
+        if ($featured === null && $tripCards && $tripCards[0]['yearsAgo'] === 0) {
+            $featured = array_shift($tripCards);
+        }
+        if ($featured === null && $dayCard !== null) {
+            $featured = $dayCard;
+            $dayCard = null;
+        }
+        $out = array_values(array_filter(array_merge([$featured, $dayCard], $tripCards, [$featured === $yearCard ? null : $yearCard, $monthsCard])));
+        $out = array_slice($out, 0, self::ROW_CARDS);
+        if ($monthsCard !== null && !in_array($monthsCard, $out, true) && count($out) === self::ROW_CARDS) {
+            $out[self::ROW_CARDS - 1] = $monthsCard;   // looking back at this month always has a place
+        }
+        foreach ($out as $i => &$card) {
+            $card['featured'] = $i === 0;
         }
         return $out;
     }
@@ -165,13 +187,6 @@ class MemoriesService {
             $this->memo[$key] = self::analyse($entries, $this->library->placeMap($uid), $coords, $this->library->zone($tz));
         }
         return $this->memo[$key];
-    }
-
-    private function dayMemory(array $a, string $day, int $thisYear): array {
-        $info = $a['days'][$day];
-        $y = (int)substr($day, 0, 4);
-        return ['key' => 'day-' . $day, 'kind' => 'day', 'year' => $y, 'yearsAgo' => $thisYear - $y,
-            'from' => $info['from'], 'to' => $info['to'], 'count' => $info['n'], 'cover' => $info['first']];
     }
 
     private function tripCard(array $t, string $uid): array {
