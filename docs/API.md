@@ -188,9 +188,8 @@ by date taken. Phones can use it too. All under `/ocs/v2.php/apps/nextsync/api/v
 (Live Photos), `located`, `unlocated`, `edited` (comma separated, all must match), and
 `from=`/`to=` (Unix seconds, inclusive).
 
-**Memories** in the web app are built from these: `view=timeline` with `from`/`to` covering one day
-(today's date a year ago) or one month (this month in each of the last 3 years), in the user's
-Nextcloud time zone. A memory with `total` 0 isn't shown. There's no separate endpoint.
+**Memories** have their own endpoints (below), so the web app and the phone apps show the same
+ones. To show a memory's photos, use `view=timeline` with its `from`/`to`.
 
 | Endpoint | What it does |
 |---|---|
@@ -240,6 +239,45 @@ files are never rewritten.
 
 **Your own originals:** `GET /index.php/apps/nextsync/file/{fileId}` (Range supported, `?download=1`
 to download). Previews: Nextcloud's `/index.php/core/preview?fileId=…`.
+
+## Memories
+
+On this day, past months, trips and Year in places, worked out on the server from the timeline
+(`view=timeline`) and the offline place list. All under `/ocs/v2.php/apps/nextsync/api/v1/`, all
+`GET`, all taking `tz=` (IANA time zone; empty = the user's Nextcloud time zone), which decides where
+days start and end. Apps only draw them: the words ("On this day", "2 years ago", "Trip · Jul 2–5,
+2024", "2026 in places") are made by each app from the fields, in its own language.
+
+**`memories`** → `{tz, memories: [...]}`, the cards to show now, in order:
+
+| `kind` | When | Extra fields |
+|---|---|---|
+| `day` | Photos on today's date a year ago | `year`, `yearsAgo` |
+| `trip` | Trips that ended in the last 30 days (`yearsAgo` 0), then trips from past years that started within 7 days of today's date (`yearsAgo` 1, 2…); at most 3 | `start`, `end` (`YYYY-MM-DD`), `place`, `country`, `places` (town names in visiting order), `countries` |
+| `year` | In December (this year) and January (last year) | `year`, `towns`, `countries`, `trips`, `photos` |
+| `month` | This month in each of the last 3 years, when it has photos | `year`, `month`, `yearsAgo` |
+
+Every card also has `key` (`day-2025-12-29`, `trip-2024-07-02`, `year-2026`, `month-2024-12`),
+`from`/`to` (Unix seconds, inclusive), `count` and `cover` (a photo item, same fields as `photos`,
+or null).
+
+**A trip** is one or more days in a row with photos taken more than 50 km (about 30 miles) from the user's usual town
+that year (the town with photos on the most days), with at least 5 photos, 3 of them with a place.
+A day without located photos doesn't end a trip unless the gap is longer than a day; a day back home
+does.
+
+**`memories/trip/{YYYY-MM-DD}`** (the trip's start) → the trip's card fields plus `days: [{day, from,
+to, count, place, country}]` (`place` null on a day without located photos). 404 if there's no
+such trip.
+
+**`memories/year/{YYYY}`** → `{year, from, to, towns, countries, trips, photos, places, tripList}`.
+`places: [{name, country, count, month, allYear, first, cover}]` in the order first visited that
+year; `month` (1–12) is the first month there, `allYear` is true with photos in 6 or more months,
+`first` is true when there were no photos there in earlier years. `tripList`: that year's trips as
+cards. 404 when the year has no photos.
+
+**`memories/years`** → `{years: [{year, towns, countries, photos, cover}]}`, years with located
+photos, newest first.
 
 ## Albums
 
