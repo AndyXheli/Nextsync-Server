@@ -362,6 +362,16 @@ class LibraryService {
      * two-letter code, '' if unknown). Built from the same offline town list as the feed; cached
      * with the index.
      */
+    /** The fingerprint of the user's photos (MediaIndexService::fingerprint), null with no files. */
+    public function photosFingerprint(string $userId): ?string {
+        $storage = $this->homeStorage($userId);
+        if ($storage === null) {
+            return null;
+        }
+        $this->mediaIndex->sync($userId, $storage);
+        return $this->mediaIndex->fingerprint($userId);
+    }
+
     public function placeMap(string $userId): array {
         $storage = $this->homeStorage($userId);
         if ($storage === null) {
