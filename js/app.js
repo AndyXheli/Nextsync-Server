@@ -3368,8 +3368,21 @@
     }
 
     /** The words on a memory card or page header, from the server's memory (same rules as the phone apps). */
-    function memoryText(m) {
+    function memoryText(m, ctx) {
         const ago = (n) => N('%n year ago', '%n years ago', n);
+        if (ctx === 'shelf') {
+            // On the Memories page each shelf names what it is, so cards only say which one
+            switch (m.kind) {
+                case 'day':
+                    return { title: String(m.year), sub: ago(m.yearsAgo) };
+                case 'month':
+                    return { title: String(m.year), sub: N('%n photo', '%n photos', m.count) };
+                case 'trip':
+                    return { title: m.place, sub: monthTitle(m.start.slice(0, 7) + '-15') };
+                case 'year':
+                    return { title: String(m.year), sub: N('%n town', '%n towns', m.towns) };
+            }
+        }
         switch (m.kind) {
             case 'day':
                 return { title: T('On this day'), sub: ago(m.yearsAgo) };
@@ -3391,8 +3404,8 @@
     }
 
     /** A memory card. The featured one (first in the row) is wide; a months card shows a slice of each year. */
-    function memoryCard(m) {
-        const txt = memoryText(m);
+    function memoryCard(m, ctx) {
+        const txt = memoryText(m, ctx);
         const kicker = m.featured ? (txt.kicker || (m.kind === 'trip' && m.yearsAgo === 0 ? T('Recent trip') : '')) : '';
         const pics = m.kind === 'months' && (m.years || []).length > 1
             ? el('span', { class: 'nsa-memory__slices' }, ...m.years.filter((y) => y.cover).map((y) => el('img', { src: previewUrl(y.cover, 512, true), alt: '', loading: 'lazy' })))
@@ -3405,12 +3418,9 @@
     /** The row of memory cards above the timeline, from the server. Stays hidden when there are none. */
     function memoriesRow() {
         const row = el('div', { class: 'nsa-memories__row' });
-        const allTrips = el('a', { class: 'nsa-memories__more', href: '#/memories/trips', hidden: true, text: T('All trips') });
         const box = el('section', { class: 'nsa-memories', hidden: true, 'aria-label': T('Memories') },
-            el('div', { class: 'nsa-memories__head' }, el('h3', { class: 'nsa-memories__title', text: T('Memories') }), allTrips), row);
-        memoriesGet('memories/trips').then((r) => {
-            allTrips.hidden = !(r.trips || []).length;
-        }).catch(() => {});
+            el('div', { class: 'nsa-memories__head' }, el('h3', { class: 'nsa-memories__title', text: T('Memories') }),
+                el('a', { class: 'nsa-memories__more', href: '#/memories' }, T('See all'), icon('right', 16))), row);
         (async () => {
             try {
                 const r = await memoriesGet('memories');
@@ -3437,7 +3447,8 @@
             return monthsView(key);
         }
         if (key === 'trips') {
-            return tripsView();
+            location.hash = '#/memories';
+            return;
         }
         const mem = memoryOf(key);
         if (!mem) {
@@ -3453,31 +3464,32 @@
         });
     }
 
-    /** Every trip, newest first, by year. */
-    async function tripsView() {
-        let trips = [];
+    /** The Memories page: the server's shelves, drawn in the order sent (same as the phone apps). */
+    async function memoriesPage() {
+        let shelves = [];
         try {
-            trips = (await memoriesGet('memories/trips')).trips || [];
+            shelves = (await memoriesGet('memories/page')).shelves || [];
         } catch (e) {
             // shown as empty
         }
-        main.append(el('a', { class: 'nsa-back', href: '#/photos' }, icon('left', 16), T('Timeline')),
-            header(T('Trips'), trips.length ? N('%n trip', '%n trips', trips.length) : null, null));
-        if (!trips.length) {
-            main.append(emptyState('pin', T('No trips yet'), T('Days when your photos were taken away from home show up here as trips.')));
+        main.append(el('a', { class: 'nsa-back', href: '#/photos' }, icon('left', 16), T('Timeline')), header(T('Memories'), null, null));
+        if (!shelves.length) {
+            main.append(emptyState('photos', T('No memories yet'), T('Trips, years and photos from this time in past years show up here.')));
             return;
         }
-        const years = [];
-        for (const t of trips) {
-            const y = t.start.slice(0, 4);
-            if (!years.length || years[years.length - 1].year !== y) {
-                years.push({ year: y, trips: [] });
-            }
-            years[years.length - 1].trips.push(t);
-        }
-        for (const y of years) {
-            main.append(el('section', { class: 'nsa-memories' }, el('h3', { class: 'nsa-memories__title', text: y.year }),
-                el('div', { class: 'nsa-memories__row nsa-memories__row--wrap' }, ...y.trips.map((t) => memoryCard(Object.assign({}, t, { yearsAgo: 0, featured: false }))))));
+        const dayName = (month, day) => new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', month: 'long', day: 'numeric' }).format(new Date(Date.UTC(2000, month - 1, day)));
+        const titles = {
+            highlights: () => [T('For you'), ''],
+            trips: (s) => [T('Trips'), N('%n trip', '%n trips', s.count)],
+            years: () => [T('Year in places'), ''],
+            onthisday: (s) => [T('On this day'), dayName(s.month, s.day)],
+            months: (s) => [T('{month} through the years', { month: monthName(s.month) }), ''],
+        };
+        for (const s of shelves) {
+            const [title, note] = (titles[s.id] || (() => [s.id, '']))(s);
+            main.append(el('section', { class: 'nsa-memories nsa-shelf' },
+                el('div', { class: 'nsa-memories__head' }, el('h3', { class: 'nsa-memories__title', text: title }), note ? el('span', { class: 'nsa-muted', text: note }) : null),
+                el('div', { class: 'nsa-memories__row' }, ...s.cards.map((m) => memoryCard(s.id === 'highlights' ? m : Object.assign({}, m, { featured: false }), s.id === 'highlights' ? null : 'shelf')))));
         }
     }
 
@@ -3533,7 +3545,7 @@
             storyPlayer(items);
         });
         await gridView('trip:' + t.start, t.place, T('Trip') + ' · ' + rangeText(t.from, t.to) + ' · ' + N('%n photo', '%n photos', t.count), {
-            before: el('a', { class: 'nsa-back', href: '#/memories/trips' }, icon('left', 16), T('All trips')),
+            before: el('a', { class: 'nsa-back', href: '#/memories' }, icon('left', 16), T('Memories')),
             noTools: true,
             actions: [play],
             dayNote: (day) => notes[day] || '',
@@ -3682,15 +3694,6 @@
         const sub = data.places.length
             ? (countries.length ? N('%n country', '%n countries', countries.length) + ' · ' : '') + N('%n place', '%n places', data.places.length)
             : null;
-        const years = el('section', { class: 'nsa-memories', hidden: true, 'aria-label': T('Year in places') },
-            el('h3', { class: 'nsa-memories__title', text: T('Year in places') }), el('div', { class: 'nsa-memories__row' }));
-        memoriesGet('memories/years').then((r) => {
-            const cards = (r.years || []).filter((y) => y.cover).map((y) => memoryCard(Object.assign({ kind: 'year', key: 'year-' + y.year }, y)));
-            if (cards.length) {
-                years.lastChild.append(...cards);
-                years.hidden = false;
-            }
-        }).catch(() => {});
         main.append(header(T('Places'), sub, [
             data.places.length > 8 ? filter : null,
             el('a', { class: 'nsa-btn', href: '#/map' }, icon('map', 18), el('span', { text: T('Map') })),
@@ -3699,7 +3702,7 @@
             main.append(emptyState('pin', T('No places yet'), T('Photos with a location show up here by country and by town or city. You can add a place to photos with "Change place".')));
             return;
         }
-        const groups = [years];
+        const groups = [];
         if (countries.length) {
             groups.push(el('h3', { class: 'nsa-section-title', text: T('Countries') }), el('div', { class: 'nsa-cards nsa-cards--places' }, countries.map(countryCard)));
             groups.push(el('h3', { class: 'nsa-section-title', text: T('Towns and cities') }));
@@ -4798,6 +4801,8 @@
                 await timelineView('timeline', T('Timeline'), 'photos', T('No photos yet'), T('Photos and videos in your Nextcloud folder show up here, newest first. Upload some, or back up your phone with the NextSync app.'));
             } else if (top === 'memories' && parts[1]) {
                 await memoryView(parts[1]);
+            } else if (top === 'memories') {
+                await memoriesPage();
             } else if (top === 'places' && parts[1] && /^@([A-Za-z]{2}|--)$/.test(parts[1]) && parts[2]) {
                 await placeView(parts.slice(2).join('/'), parts[1].slice(1).toUpperCase());
             } else if (top === 'places' && parts[1]) {

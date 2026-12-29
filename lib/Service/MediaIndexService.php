@@ -22,6 +22,8 @@ use Psr\Log\LoggerInterface;
  */
 class MediaIndexService {
     public const TABLE = 'nextsync_media';
+    /** Worked-out memories (MemoriesService); built from this table, so forgotten with it. */
+    public const MEMORIES = 'nextsync_memories';
     public const STATE = 'nextsync_media_state';
     /** Bump when what a row holds changes: every user's rows are rebuilt. */
     public const FORMAT = 1;
@@ -220,8 +222,27 @@ class MediaIndexService {
     }
 
     /** A user's rows and state (user deleted, or to force a rebuild). */
+    /**
+     * A short fingerprint of the user's photos: changes when a photo is added, removed, archived,
+     * re-dated or gets another place or position, and not otherwise. One indexed query.
+     */
+    public function fingerprint(string $userId): string {
+        $qb = $this->db->getQueryBuilder();
+        $f = $qb->func();
+        $qb->selectAlias($f->count('fileid'), 'n')->selectAlias($f->max('fileid'), 'maxid')
+            ->selectAlias($f->sum('fileid'), 'ids')->selectAlias($f->sum('taken'), 'taken')
+            ->selectAlias($f->sum('flags'), 'flags')->selectAlias($f->count('place'), 'placed')
+            ->selectAlias($f->count('lat'), 'located')->selectAlias($f->sum('lat'), 'lat')->selectAlias($f->sum('lon'), 'lon')
+            ->from(self::TABLE)->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
+        $result = $qb->executeQuery();
+        $row = $result->fetch(\PDO::FETCH_NUM) ?: [];
+        $result->closeCursor();
+        $row[] = (int)($this->placeList->info()['built'] ?? 0);
+        return md5(implode('|', array_map(static fn ($v) => (string)$v, $row)));
+    }
+
     public function forgetUser(string $userId): void {
-        foreach ([self::TABLE, self::STATE] as $t) {
+        foreach ([self::TABLE, self::STATE, self::MEMORIES] as $t) {
             $qb = $this->db->getQueryBuilder();
             $qb->delete($t)->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))->executeStatement();
         }

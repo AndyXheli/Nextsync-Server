@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace OCA\NextSync\Service;
 
 use OCP\AppFramework\Http;
-use OCP\ICache;
-use OCP\ICacheFactory;
+use OCP\IDBConnection;
 
 /**
  * Memories: "On this day", months from past years, trips and "Year in places". Worked out here
@@ -33,18 +32,19 @@ class MemoriesService {
     /** A place counts as "all year" when it has photos in this many months or more. */
     public const ALL_YEAR_MONTHS = 6;
 
-    /** How long the worked-out memories are kept (seconds); any new or removed photo starts afresh. */
-    public const CACHE_TTL = 600;
+    /**
+     * Version of the rules above. Raise it whenever how memories are worked out changes, so every
+     * user's stored memories are worked out again on their next visit.
+     */
+    public const RULES = 1;
 
     /** @var array<string, array> */
     private array $memo = [];
-    private ?ICache $cache;
 
     public function __construct(
         private LibraryService $library,
-        ICacheFactory $cacheFactory,
+        private IDBConnection $db,
     ) {
-        $this->cache = $cacheFactory->isLocalCacheAvailable() ? $cacheFactory->createLocal('nextsync-memories') : null;
     }
 
     /** At most this many cards in the memories row. */
@@ -102,10 +102,10 @@ class MemoriesService {
         $monthYears = [];
         for ($k = 1; $k <= 3; $k++) {
             [$from, $to] = self::monthRange($y - $k, $m, $zone);
-            $n = self::countIn($a['entries'], $from, $to);
+            [$n, $first] = self::monthIn($a['days'], $y - $k, $m);
             if ($n > 0) {
                 $monthYears[] = ['year' => $y - $k, 'yearsAgo' => $k, 'from' => $from, 'to' => $to, 'count' => $n,
-                    'cover' => $this->cover(self::firstIn($a['entries'], $from, $to), $uid)];
+                    'cover' => $this->cover($first, $uid)];
             }
         }
         $monthsCard = $monthYears ? ['key' => sprintf('months-%02d', $m), 'kind' => 'months', 'month' => $m, 'years' => $monthYears,
@@ -128,6 +128,63 @@ class MemoriesService {
         }
         foreach ($out as $i => &$card) {
             $card['featured'] = $i === 0;
+        }
+        return $out;
+    }
+
+    /**
+     * The Memories page: shelves in order, each {id, count, cards}, without empty ones.
+     * highlights: the memories row (same as current()); trips: every trip, newest first; years: Year
+     * in places for every year with places, newest first; onthisday: today's date in every past year
+     * with photos (kind day); months: this month in every past year with photos (kind month: {year,
+     * month, yearsAgo, from, to, count, cover}). Apps draw the shelves as sent.
+     */
+    public function page(string $uid, string $tz, ?int $now = null): array {
+        $a = $this->analysis($uid, $tz);
+        $zone = $this->library->zone($tz);
+        $today = (new \DateTimeImmutable('@' . ($now ?? time())))->setTimezone($zone);
+        [$y, $m, $d] = array_map('intval', explode('-', $today->format('Y-m-d')));
+        $years = array_keys($a['years']);
+        sort($years);
+
+        $onThisDay = [];
+        $months = [];
+        foreach (array_reverse($years) as $yy) {
+            if ($yy >= $y) {
+                continue;
+            }
+            $day = self::clampDay($yy, $m, $d);
+            if (isset($a['days'][$day])) {
+                $info = $a['days'][$day];
+                $onThisDay[] = ['key' => 'day-' . $day, 'kind' => 'day', 'year' => $yy, 'yearsAgo' => $y - $yy,
+                    'from' => $info['from'], 'to' => $info['to'], 'count' => $info['n'], 'cover' => $this->cover($info['first'], $uid)];
+            }
+            [$from, $to] = self::monthRange($yy, $m, $zone);
+            [$n, $first] = self::monthIn($a['days'], $yy, $m);
+            if ($n > 0) {
+                $months[] = ['key' => sprintf('month-%04d-%02d', $yy, $m), 'kind' => 'month', 'year' => $yy, 'month' => $m, 'yearsAgo' => $y - $yy,
+                    'from' => $from, 'to' => $to, 'count' => $n, 'cover' => $this->cover($first, $uid)];
+            }
+        }
+        $yearCards = [];
+        foreach (array_reverse($years) as $yy) {
+            if ($a['years'][$yy]['towns'] > 0) {
+                $yearCards[] = $this->yearCard($a, $yy, $uid);
+            }
+        }
+        $shelves = [
+            ['id' => 'highlights', 'cards' => $this->current($uid, $tz, $now)],
+            ['id' => 'trips', 'cards' => $this->trips($uid, $tz)],
+            ['id' => 'years', 'cards' => $yearCards],
+            ['id' => 'onthisday', 'month' => $m, 'day' => $d, 'cards' => $onThisDay],
+            ['id' => 'months', 'month' => $m, 'cards' => $months],
+        ];
+        $out = [];
+        foreach ($shelves as $s) {
+            $s['cards'] = array_values(array_filter($s['cards'], static fn ($c) => $c['cover'] !== null));
+            if ($s['cards']) {
+                $out[] = $s + ['count' => count($s['cards'])];
+            }
         }
         return $out;
     }
@@ -202,32 +259,64 @@ class MemoriesService {
     // ---------------------------------------------------------------------------------------
 
     /**
-     * The worked-out memories, kept in the server's memory cache for CACHE_TTL: working them out
-     * goes through the whole timeline. The key changes when photos are added or removed, or places
-     * change, so those show at once.
+     * The user's worked-out memories. Kept in nextsync_memories and only worked out again when
+     * their photos change (fingerprint), the time zone changes or the rules change.
      */
     private function analysis(string $uid, string $tz): array {
-        $entries = $this->library->viewEntries($uid, 'timeline');
-        $places = $this->library->placeMap($uid);
-        $points = $this->library->mapPoints($uid);
-        $key = md5($uid . "\t" . $tz . "\t" . count($entries) . "\t" . ($entries[0][0] ?? 0) . "\t" . ($entries[0][1] ?? 0)
-            . "\t" . count($places) . "\t" . count($points));
-        if (isset($this->memo[$key])) {
-            return $this->memo[$key];
+        $version = self::RULES . ':' . $tz . ':' . ($this->library->photosFingerprint($uid) ?? 'none');
+        if (isset($this->memo[$uid][$version])) {
+            return $this->memo[$uid][$version];
         }
-        $a = $this->cache?->get($key);
-        if (!is_array($a)) {
+        $a = $this->stored($uid, $version);
+        if ($a === null) {
             $coords = [];
-            foreach ($points as [$id, $lat, $lon]) {
+            foreach ($this->library->mapPoints($uid) as [$id, $lat, $lon]) {
                 $coords[$id] = [(float)$lat, (float)$lon];
             }
-            $a = self::analyse($entries, $places, $coords, $this->library->zone($tz));
-            unset($a['entries']);
-            $this->cache?->set($key, $a, self::CACHE_TTL);
+            $a = self::analyse($this->library->viewEntries($uid, 'timeline'), $this->library->placeMap($uid), $coords, $this->library->zone($tz));
+            $this->store($uid, $version, $a);
         }
-        // This month in past years counts from the timeline itself (newest first)
-        $a['entries'] = array_map(static fn ($e) => [(int)$e[0], (int)$e[1]], $entries);
-        return $this->memo[$key] = $a;
+        $this->memo = [$uid => [$version => $a]];
+        return $a;
+    }
+
+    private function stored(string $uid, string $version): ?array {
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('version', 'data')->from(MediaIndexService::MEMORIES)
+                ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($uid)));
+            $result = $qb->executeQuery();
+            $row = $result->fetch();
+            $result->closeCursor();
+        } catch (\Throwable $e) {
+            return null;
+        }
+        if (!is_array($row) || (string)$row['version'] !== $version) {
+            return null;
+        }
+        $a = json_decode((string)$row['data'], true);
+        return is_array($a) && isset($a['days'], $a['trips'], $a['years']) ? $a : null;
+    }
+
+    private function store(string $uid, string $version, array $a): void {
+        try {
+            $data = json_encode($a, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
+            $qb = $this->db->getQueryBuilder();
+            $qb->update(MediaIndexService::MEMORIES)
+                ->set('version', $qb->createNamedParameter($version))->set('data', $qb->createNamedParameter($data))
+                ->set('built_at', $qb->createNamedParameter(time()))
+                ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($uid)));
+            if ($qb->executeStatement() === 0) {
+                $qb = $this->db->getQueryBuilder();
+                $qb->insert(MediaIndexService::MEMORIES)->values([
+                    'user_id' => $qb->createNamedParameter($uid), 'version' => $qb->createNamedParameter($version),
+                    'data' => $qb->createNamedParameter($data), 'built_at' => $qb->createNamedParameter(time()),
+                ])->executeStatement();
+            }
+        } catch (\Throwable $e) {
+            // Another request stored them at the same moment, or the database refused: they're
+            // simply worked out again next time.
+        }
     }
 
     private function tripCard(array $t, string $uid): array {
@@ -504,15 +593,11 @@ class MemoriesService {
         }
         unset($yr);
 
-        $flat = [];
-        foreach (array_reverse($entries) as $e) {
-            $flat[] = [(int)$e[0], (int)$e[1]];
-        }
         foreach ($days as &$d) {
             $d = ['from' => $d['from'], 'to' => $d['to'], 'n' => $d['n'], 'first' => $d['first']];
         }
         unset($d);
-        return ['days' => $days, 'trips' => $trips, 'years' => $years, 'entries' => $flat];
+        return ['days' => $days, 'trips' => $trips, 'years' => $years];
     }
 
     /** Start and end (Unix seconds, inclusive) of a local day. */
@@ -536,23 +621,18 @@ class MemoriesService {
         return sprintf('%04d-%02d-%02d', $y, $m, min($d, (int)(new \DateTimeImmutable(sprintf('%04d-%02d-01', $y, $m)))->format('t')));
     }
 
-    private static function countIn(array $flat, int $from, int $to): int {
+    /** [photo count, first photo id] for a month, from the worked-out days (local dates). */
+    private static function monthIn(array $days, int $y, int $m): array {
+        $prefix = sprintf('%04d-%02d-', $y, $m);
         $n = 0;
-        foreach ($flat as [, $ts]) {
-            if ($ts >= $from && $ts <= $to) {
-                $n++;
+        $first = null;
+        foreach ($days as $day => $d) {
+            if (str_starts_with((string)$day, $prefix)) {
+                $n += (int)$d['n'];
+                $first ??= (int)$d['first'];
             }
         }
-        return $n;
-    }
-
-    private static function firstIn(array $flat, int $from, int $to): ?int {
-        foreach ($flat as [$id, $ts]) {
-            if ($ts >= $from && $ts <= $to) {
-                return $id;
-            }
-        }
-        return null;
+        return [$n, $first];
     }
 
     /** Distance in km between two [lat, lon] points. */

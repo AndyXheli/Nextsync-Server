@@ -292,7 +292,19 @@ cards. 404 when the year has no photos.
 **`memories/years`** → `{years: [{year, towns, countries, photos, cover}]}`, years with located
 photos, newest first.
 
-**`memories/trips`** → `{trips: [trip cards]}`, every trip, newest first (for an "All trips" page).
+**`memories/trips`** → `{trips: [trip cards]}`, every trip, newest first.
+
+Memories are worked out from the user's photos once and saved on the server (table
+`nextsync_memories`); they're worked out again only when the photos change, so these calls are
+cheap. Apps should still keep the last answer and show it at once, then refresh in the background.
+
+**`memories/page`** → `{shelves: [{id, count, cards, …}]}`, the whole Memories page (opened by
+**See all** next to the Memories row). Draw the shelves in the order sent and skip any id you don't
+know; empty shelves are left out. Ids: `highlights` (the Memories row's cards), `trips` (every trip,
+newest first), `years` (Year in places for each year, newest first), `onthisday` (with `month`,
+`day`: today's date in each past year with photos, kind `day`), `months` (with `month`: this month in
+each past year with photos, kind `month`: `{key, year, month, yearsAgo, from, to, count, cover}`,
+opened like a `day` card with `from`–`to`).
 
 ## Albums
 

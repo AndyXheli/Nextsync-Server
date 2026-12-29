@@ -40,6 +40,12 @@ class MemoriesController extends OCSController {
         });
     }
 
+    /** GET memories/page?tz= : {shelves: [{id, count, cards}]} the whole Memories page. */
+    #[NoAdminRequired]
+    public function page(string $tz = ''): DataResponse {
+        return $this->run(fn (string $uid) => ['shelves' => $this->memories->page($uid, $tz === '' ? $this->library->userZone($uid) : $tz)]);
+    }
+
     /** GET memories/years?tz= : {years: [{year, towns, countries, photos, cover}]} newest first. */
     #[NoAdminRequired]
     public function years(string $tz = ''): DataResponse {

@@ -157,6 +157,8 @@ api alice GET 'memories?tz=America/Chicago'
 expect '.ocs.data.memories | type == "array"' 'memories: no list'
 api alice GET 'memories/years'
 api alice GET 'memories/trips'
+api alice GET 'memories/page?tz=America/Chicago'
+expect '.ocs.data.shelves | type == "array"' 'memories page: no shelves'
 api alice GET 'photos?view=trip:1999-01-01'
 call alice GET '/ocs/v2.php/apps/nextsync/api/v1/memories/trip/1999-01-01' 404
 api alice GET 'search?q=sea'

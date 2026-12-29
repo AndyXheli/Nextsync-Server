@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.22.7-beta.4 - 2026-12-29
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Memories page:** **See all** next to the Memories row opens one page with everything: For you,
+  Trips, Year in places, On this day (today's date in every past year) and this month through the
+  years. The phone apps will show the same page.
+- **Lighter on the server:** memories are worked out once and saved, and only worked out again
+  when your photos change (added, deleted, moved in time or given a place). Opening the app just
+  reads them, and they're kept through server restarts. Deleting a user removes theirs.
+- **Tidier:** Year in places moved from Places to the Memories page, and the separate All trips link
+  is gone (trips are on the Memories page).
+
 ## 1.22.7-beta.3 - 2026-12-29
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
