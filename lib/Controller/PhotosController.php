@@ -10,6 +10,7 @@ use OCA\NextSync\Service\FavoritesService;
 use OCA\NextSync\Service\FeedException;
 use OCA\NextSync\Service\HashService;
 use OCA\NextSync\Service\LibraryService;
+use OCA\NextSync\Service\MemoriesService;
 use OCA\NextSync\Service\PeopleService;
 use OCA\NextSync\Service\PlaceFinder;
 use OCP\AppFramework\Http;
@@ -34,6 +35,7 @@ class PhotosController extends OCSController {
         private FavoritesService $favorites,
         private HashService $hashes,
         private PlaceFinder $placeFinder,
+        private MemoriesService $memories,
         private IUserSession $userSession,
         private LoggerInterface $logger,
     ) {
@@ -315,6 +317,10 @@ class PhotosController extends OCSController {
                 ? LibraryService::onlyIds($this->library->viewEntries($uid, 'timeline'), $this->library->countryFiles($uid, $arg))
                 : throw new FeedException('Bad view', Http::STATUS_BAD_REQUEST),
             'search' => $this->searchEntries($uid, $arg),
+            // trip:<YYYY-MM-DD> (its first day): only the trip's own photos, not the rest of those days
+            'trip' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $arg)
+                ? LibraryService::onlyIds($this->library->viewEntries($uid, 'timeline'), $this->memories->tripIds($uid, $this->library->userZone($uid), $arg) ?? [])
+                : throw new FeedException('Bad view', Http::STATUS_BAD_REQUEST),
             // Favorites, people and things show everything, whatever the timeline folders.
             'favorites' => LibraryService::onlyIds($this->library->viewEntries($uid, 'library'), array_keys($this->favorites->ids($uid))),
             'person' => LibraryService::onlyIds($this->library->index($uid), $this->people->personFiles($uid, (int)$arg)),

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace OCA\NextSync\Service;
 
 use OCP\AppFramework\Http;
+use OCP\ICache;
+use OCP\ICacheFactory;
 
 /**
  * Memories: "On this day", months from past years, trips and "Year in places". Worked out here
@@ -16,25 +18,33 @@ use OCP\AppFramework\Http;
  * doesn't end a trip unless the gap is longer than one day; a day back home does.
  */
 class MemoriesService {
-    /** How far from the usual town a day has to be to count as away (km). */
+    /** How far from the usual town a photo has to be to count as away (km; about 30 miles). */
     public const TRIP_KM = 50;
+    /** A trip of a single day has to reach this far (km; about 60 miles), so a visit nearby isn't a trip. */
+    public const DAY_TRIP_KM = 100;
     /** A trip needs this many photos and this many with a place. */
     public const TRIP_PHOTOS = 5;
     public const TRIP_LOCATED = 3;
     /** Past trips are shown around their anniversary (days either side), recent ones for this many days. */
-    public const ANNIVERSARY_DAYS = 7;
+    public const ANNIVERSARY_DAYS = 30;
     public const RECENT_DAYS = 30;
     /** At most this many trip cards in the memories row. */
-    public const TRIP_CARDS = 2;
+    public const TRIP_CARDS = 3;
     /** A place counts as "all year" when it has photos in this many months or more. */
     public const ALL_YEAR_MONTHS = 6;
 
+    /** How long the worked-out memories are kept (seconds); any new or removed photo starts afresh. */
+    public const CACHE_TTL = 600;
+
     /** @var array<string, array> */
     private array $memo = [];
+    private ?ICache $cache;
 
     public function __construct(
         private LibraryService $library,
+        ICacheFactory $cacheFactory,
     ) {
+        $this->cache = $cacheFactory->isLocalCacheAvailable() ? $cacheFactory->createLocal('nextsync-memories') : null;
     }
 
     /** At most this many cards in the memories row. */
@@ -122,6 +132,21 @@ class MemoriesService {
         return $out;
     }
 
+    /** The file ids of a trip's photos (taken away, plus ones without a place taken in between), or null. */
+    public function tripIds(string $uid, string $tz, string $start): ?array {
+        foreach ($this->analysis($uid, $tz)['trips'] as $t) {
+            if ($t['start'] === $start) {
+                return $t['ids'];
+            }
+        }
+        return null;
+    }
+
+    /** Every trip as a card, newest first. */
+    public function trips(string $uid, string $tz): array {
+        return array_map(fn ($t) => $this->tripCard($t + ['yearsAgo' => null], $uid), array_reverse($this->analysis($uid, $tz)['trips']));
+    }
+
     /** One trip by its start day (YYYY-MM-DD): the card fields plus days: [{day, from, to, count, place, country}]. */
     public function trip(string $uid, string $tz, string $start): array {
         $a = $this->analysis($uid, $tz);
@@ -176,17 +201,33 @@ class MemoriesService {
 
     // ---------------------------------------------------------------------------------------
 
+    /**
+     * The worked-out memories, kept in the server's memory cache for CACHE_TTL: working them out
+     * goes through the whole timeline. The key changes when photos are added or removed, or places
+     * change, so those show at once.
+     */
     private function analysis(string $uid, string $tz): array {
         $entries = $this->library->viewEntries($uid, 'timeline');
-        $key = $uid . "\t" . $tz . "\t" . count($entries) . "\t" . ($entries[0][0] ?? 0) . "\t" . ($entries[0][1] ?? 0);
-        if (!isset($this->memo[$key])) {
+        $places = $this->library->placeMap($uid);
+        $points = $this->library->mapPoints($uid);
+        $key = md5($uid . "\t" . $tz . "\t" . count($entries) . "\t" . ($entries[0][0] ?? 0) . "\t" . ($entries[0][1] ?? 0)
+            . "\t" . count($places) . "\t" . count($points));
+        if (isset($this->memo[$key])) {
+            return $this->memo[$key];
+        }
+        $a = $this->cache?->get($key);
+        if (!is_array($a)) {
             $coords = [];
-            foreach ($this->library->mapPoints($uid) as [$id, $lat, $lon]) {
+            foreach ($points as [$id, $lat, $lon]) {
                 $coords[$id] = [(float)$lat, (float)$lon];
             }
-            $this->memo[$key] = self::analyse($entries, $this->library->placeMap($uid), $coords, $this->library->zone($tz));
+            $a = self::analyse($entries, $places, $coords, $this->library->zone($tz));
+            unset($a['entries']);
+            $this->cache?->set($key, $a, self::CACHE_TTL);
         }
-        return $this->memo[$key];
+        // This month in past years counts from the timeline itself (newest first)
+        $a['entries'] = array_map(static fn ($e) => [(int)$e[0], (int)$e[1]], $entries);
+        return $this->memo[$key] = $a;
     }
 
     private function tripCard(array $t, string $uid): array {
@@ -225,25 +266,22 @@ class MemoriesService {
         $local = new \DateTime('@0');
         $local->setTimezone($zone);
 
-        // Days, oldest first
+        // Days, oldest first: their photos [id, ts, townKey|null, [lat, lon]|null]
         $days = [];
         foreach ($entries as $e) {
             [$id, $ts] = [(int)$e[0], (int)$e[1]];
             $local->setTimestamp($ts);
             $day = $local->format('Y-m-d');
-            $d = $days[$day] ?? ['n' => 0, 'first' => $id, 'towns' => [], 'lat' => 0.0, 'lon' => 0.0, 'ln' => 0, 'ids' => []];
+            $d = $days[$day] ?? ['n' => 0, 'first' => $id, 'towns' => [], 'ids' => [], 'photos' => []];
             $d['n']++;
+            $tk = null;
             if (isset($places[$id])) {
                 [$town, $cc] = $places[$id];
                 $tk = $town . "\t" . $cc;
                 $d['towns'][$tk] = ($d['towns'][$tk] ?? 0) + 1;
                 $d['ids'][$tk] ??= $id;
             }
-            if (isset($coords[$id])) {
-                $d['lat'] += $coords[$id][0];
-                $d['lon'] += $coords[$id][1];
-                $d['ln']++;
-            }
+            $d['photos'][] = [$id, $ts, $tk, $coords[$id] ?? null];
             $days[$day] = $d;
         }
         foreach ($days as $day => &$d) {
@@ -254,28 +292,32 @@ class MemoriesService {
             } else {
                 $d['town'] = null;
             }
-            $d['centre'] = $d['ln'] > 0 ? [$d['lat'] / $d['ln'], $d['lon'] / $d['ln']] : null;
         }
         unset($d);
 
         // The usual town of each year: the one with photos on the most days; its centre
-        $homes = [];
         $byYear = [];
         foreach ($days as $day => $d) {
             if ($d['town'] !== null) {
                 $byYear[(int)substr($day, 0, 4)][$d['town']] = ($byYear[(int)substr($day, 0, 4)][$d['town']] ?? 0) + 1;
             }
         }
+        $homes = [];
         foreach ($byYear as $y => $counts) {
             arsort($counts);
             $town = array_key_first($counts);
             $lat = $lon = 0.0;
             $n = 0;
             foreach ($days as $day => $d) {
-                if ((int)substr($day, 0, 4) === $y && $d['town'] === $town && $d['centre'] !== null) {
-                    $lat += $d['centre'][0];
-                    $lon += $d['centre'][1];
-                    $n++;
+                if ((int)substr($day, 0, 4) !== $y) {
+                    continue;
+                }
+                foreach ($d['photos'] as [, , $tk, $c]) {
+                    if ($tk === $town && $c !== null) {
+                        $lat += $c[0];
+                        $lon += $c[1];
+                        $n++;
+                    }
                 }
             }
             $homes[$y] = $n > 0 ? [$lat / $n, $lon / $n] : null;
@@ -284,8 +326,7 @@ class MemoriesService {
             if (isset($homes[$y])) {
                 return $homes[$y];
             }
-            // A year without its own: the nearest year that has one
-            $best = null;
+            $best = null;   // a year without its own: the nearest year that has one
             foreach ($homes as $hy => $h) {
                 if ($h !== null && ($best === null || abs($hy - $y) < abs($best - $y))) {
                     $best = $hy;
@@ -294,47 +335,98 @@ class MemoriesService {
             return $best === null ? null : $homes[$best];
         };
 
-        // Trips
-        $trips = [];
-        $cur = null;
-        $lastAway = null;
-        $close = static function (?array $t) use (&$trips, $days) {
-            if ($t === null) {
-                return;
-            }
-            $count = 0;
+        // Each day: its photos taken away from the usual town, and how far the furthest was.
+        // A trip's photos are those, plus photos without a place taken between the day's first and
+        // last photo away (so the photos at home before leaving aren't part of it).
+        $awayDays = [];
+        foreach ($days as $day => $d) {
+            $home = $homeFor((int)substr($day, 0, 4));
+            $away = [];
             $located = 0;
-            $towns = [];
-            $order = [];
-            $countries = [];
-            $list = [];
-            foreach ($days as $day => $d) {
-                if ($day < $t['start'] || $day > $t['end']) {
+            $far = 0.0;
+            foreach ($d['photos'] as [$id, $ts, $tk, $c]) {
+                if ($c === null) {
                     continue;
                 }
-                $count += $d['n'];
-                foreach ($d['towns'] as $tk => $n) {
-                    $located += $n;
+                $located++;
+                $km = $home === null ? 0.0 : self::km($home, $c);
+                if ($km > self::TRIP_KM) {
+                    $away[] = [$id, $ts, $tk];
+                    $far = max($far, $km);
+                }
+            }
+            if ($located === 0) {
+                $awayDays[$day] = null;          // no located photos: neither home nor away
+                continue;
+            }
+            if (!$away) {
+                $awayDays[$day] = false;         // home
+                continue;
+            }
+            $t0 = $away[0][1];
+            $t1 = end($away)[1];
+            $ids = [];
+            $towns = [];
+            foreach ($d['photos'] as [$id, $ts, $tk, $c]) {
+                if ($c === null ? ($ts >= $t0 && $ts <= $t1) : in_array($id, array_column($away, 0), true)) {
+                    $ids[] = [$id, $ts, $c === null ? null : $tk];
+                }
+            }
+            foreach ($away as [, , $tk]) {
+                if ($tk !== null) {
+                    $towns[$tk] = ($towns[$tk] ?? 0) + 1;
+                }
+            }
+            arsort($towns);
+            $awayDays[$day] = ['ids' => $ids, 'towns' => $towns, 'located' => count($away), 'far' => $far];
+        }
+
+        // Trips: days away in a row; a day with no located photos doesn't break one unless the
+        // gap is longer than a day, a day at home does
+        $trips = [];
+        $run = [];
+        $lastAway = null;
+        $close = static function (array $run) use (&$trips): void {
+            if (!$run) {
+                return;
+            }
+            $ids = [];
+            $towns = [];
+            $order = [];
+            $located = 0;
+            $far = 0.0;
+            $list = [];
+            foreach ($run as $day => $a) {
+                foreach ($a['ids'] as $p) {
+                    $ids[] = $p;
+                }
+                foreach ($a['towns'] as $tk => $n) {
                     $towns[$tk] = ($towns[$tk] ?? 0) + $n;
                     $order[$tk] ??= count($order);
                 }
-                [$tn, $tc] = $d['town'] === null ? [null, null] : explode("\t", $d['town']);
-                $list[] = ['day' => $day, 'from' => $d['from'], 'to' => $d['to'], 'count' => $d['n'], 'place' => $tn, 'country' => $tc === '' ? null : $tc];
+                $located += $a['located'];
+                $far = max($far, $a['far']);
+                [$tn, $tc] = $a['towns'] ? explode("\t", array_key_first($a['towns'])) : [null, ''];
+                $list[] = ['day' => $day, 'from' => $a['ids'][0][1], 'to' => end($a['ids'])[1], 'count' => count($a['ids']),
+                    'place' => $tn, 'country' => $tc === '' ? null : $tc];
             }
-            if ($count < self::TRIP_PHOTOS || $located < self::TRIP_LOCATED) {
+            if (count($ids) < self::TRIP_PHOTOS || $located < self::TRIP_LOCATED || !$towns
+                || (count($run) === 1 && $far <= self::DAY_TRIP_KM)) {
                 return;
             }
             arsort($towns);
             $main = array_key_first($towns);
             $cover = null;
-            foreach ($days as $day => $d) {
-                if ($day >= $t['start'] && $day <= $t['end'] && isset($d['ids'][$main])) {
-                    $cover = $d['ids'][$main];
+            foreach ($ids as [$id, , $tk]) {
+                if ($tk === $main) {
+                    $cover = $id;
                     break;
                 }
             }
+            $cover ??= $ids[0][0];
             asort($order);
             $names = [];
+            $countries = [];
             foreach (array_keys($order) as $tk) {
                 [$tn, $tc] = explode("\t", $tk);
                 $names[] = $tn;
@@ -343,35 +435,32 @@ class MemoriesService {
                 }
             }
             [$mn, $mc] = explode("\t", $main);
-            $trips[] = ['start' => $t['start'], 'end' => $t['end'], 'from' => $days[$t['start']]['from'], 'to' => $days[$t['end']]['to'],
+            $trips[] = ['start' => array_key_first($run), 'end' => array_key_last($run), 'from' => $ids[0][1], 'to' => end($ids)[1],
                 'place' => $mn, 'country' => $mc === '' ? null : $mc, 'places' => array_values(array_unique($names)), 'countries' => $countries,
-                'count' => $count, 'cover' => $cover, 'days' => $list];
+                'count' => count($ids), 'cover' => $cover, 'days' => $list, 'ids' => array_column($ids, 0)];
         };
-        foreach ($days as $day => $d) {
+        foreach ($awayDays as $day => $a) {
             $ord = self::ordinal($day);
-            if ($d['centre'] === null) {
-                if ($cur !== null && $ord - $lastAway > 2) {
-                    $close($cur);
-                    $cur = null;
+            if ($a === null) {
+                if ($run && $ord - $lastAway > 2) {
+                    $close($run);
+                    $run = [];
                 }
                 continue;
             }
-            $home = $homeFor((int)substr($day, 0, 4));
-            $away = $home !== null && self::km($home, $d['centre']) > self::TRIP_KM;
-            if (!$away) {
-                $close($cur);
-                $cur = null;
+            if ($a === false) {
+                $close($run);
+                $run = [];
                 continue;
             }
-            if ($cur !== null && $ord - $lastAway <= 2) {
-                $cur['end'] = $day;
-            } else {
-                $close($cur);
-                $cur = ['start' => $day, 'end' => $day];
+            if ($run && $ord - $lastAway > 2) {
+                $close($run);
+                $run = [];
             }
+            $run[$day] = $a;
             $lastAway = $ord;
         }
-        $close($cur);
+        $close($run);
 
         // Years
         $years = [];

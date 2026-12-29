@@ -3351,6 +3351,22 @@
         return null;
     }
 
+    /**
+     * Memories from the server, kept for 10 minutes in this tab so going back to the timeline or
+     * Places shows them at once instead of loading them again.
+     */
+    const memoriesCache = new Map();
+    function memoriesGet(path) {
+        const hit = memoriesCache.get(path);
+        if (hit && Date.now() - hit.at < 10 * 60 * 1000) {
+            return hit.p;
+        }
+        const p = ocs(path + (path.includes('?') ? '&' : '?') + 'tz=' + encodeURIComponent(TZ));
+        memoriesCache.set(path, { at: Date.now(), p });
+        p.catch(() => memoriesCache.delete(path));
+        return p;
+    }
+
     /** The words on a memory card or page header, from the server's memory (same rules as the phone apps). */
     function memoryText(m) {
         const ago = (n) => N('%n year ago', '%n years ago', n);
@@ -3389,10 +3405,15 @@
     /** The row of memory cards above the timeline, from the server. Stays hidden when there are none. */
     function memoriesRow() {
         const row = el('div', { class: 'nsa-memories__row' });
-        const box = el('section', { class: 'nsa-memories', hidden: true, 'aria-label': T('Memories') }, el('h3', { class: 'nsa-memories__title', text: T('Memories') }), row);
+        const allTrips = el('a', { class: 'nsa-memories__more', href: '#/memories/trips', hidden: true, text: T('All trips') });
+        const box = el('section', { class: 'nsa-memories', hidden: true, 'aria-label': T('Memories') },
+            el('div', { class: 'nsa-memories__head' }, el('h3', { class: 'nsa-memories__title', text: T('Memories') }), allTrips), row);
+        memoriesGet('memories/trips').then((r) => {
+            allTrips.hidden = !(r.trips || []).length;
+        }).catch(() => {});
         (async () => {
             try {
-                const r = await ocs('memories?tz=' + encodeURIComponent(TZ));
+                const r = await memoriesGet('memories');
                 const cards = (r.memories || []).filter((m) => m.cover).map(memoryCard);
                 if (cards.length) {
                     row.append(...cards);
@@ -3415,6 +3436,9 @@
         if (key.startsWith('months-')) {
             return monthsView(key);
         }
+        if (key === 'trips') {
+            return tripsView();
+        }
         const mem = memoryOf(key);
         if (!mem) {
             location.hash = '#/photos';
@@ -3429,11 +3453,39 @@
         });
     }
 
+    /** Every trip, newest first, by year. */
+    async function tripsView() {
+        let trips = [];
+        try {
+            trips = (await memoriesGet('memories/trips')).trips || [];
+        } catch (e) {
+            // shown as empty
+        }
+        main.append(el('a', { class: 'nsa-back', href: '#/photos' }, icon('left', 16), T('Timeline')),
+            header(T('Trips'), trips.length ? N('%n trip', '%n trips', trips.length) : null, null));
+        if (!trips.length) {
+            main.append(emptyState('pin', T('No trips yet'), T('Days when your photos were taken away from home show up here as trips.')));
+            return;
+        }
+        const years = [];
+        for (const t of trips) {
+            const y = t.start.slice(0, 4);
+            if (!years.length || years[years.length - 1].year !== y) {
+                years.push({ year: y, trips: [] });
+            }
+            years[years.length - 1].trips.push(t);
+        }
+        for (const y of years) {
+            main.append(el('section', { class: 'nsa-memories' }, el('h3', { class: 'nsa-memories__title', text: y.year }),
+                el('div', { class: 'nsa-memories__row nsa-memories__row--wrap' }, ...y.trips.map((t) => memoryCard(Object.assign({}, t, { yearsAgo: 0, featured: false }))))));
+        }
+    }
+
     /** This month in past years: a card for each year, each opening that month. */
     async function monthsView(key) {
         let card = null;
         try {
-            const r = await ocs('memories?tz=' + encodeURIComponent(TZ));
+            const r = await memoriesGet('memories');
             card = (r.memories || []).find((m) => m.key === key) || null;
         } catch (e) {
             // shown as empty below
@@ -3454,7 +3506,7 @@
     async function tripView(start) {
         let t;
         try {
-            t = await ocs('memories/trip/' + encodeURIComponent(start) + '?tz=' + encodeURIComponent(TZ));
+            t = await memoriesGet('memories/trip/' + encodeURIComponent(start));
         } catch (e) {
             main.append(emptyState('photos', T('This trip isn\'t there any more'), null));
             return;
@@ -3470,7 +3522,7 @@
             const items = [];
             for (const s of slides) {
                 try {
-                    const r = await ocs('photos?view=timeline&offset=0&limit=1&from=' + s.day.from + '&to=' + s.day.to);
+                    const r = await ocs('photos?view=' + encodeURIComponent('trip:' + t.start) + '&offset=0&limit=1&from=' + s.day.from + '&to=' + s.day.to);
                     if (r.items && r.items[0]) {
                         items.push({ item: r.items[0], kicker: t.place + ' · ' + T('Trip'), title: dayTitle(s.day.day), sub: s.day.place || '' });
                     }
@@ -3480,9 +3532,8 @@
             }
             storyPlayer(items);
         });
-        await gridView('timeline', t.place, T('Trip') + ' · ' + rangeText(t.from, t.to) + ' · ' + N('%n photo', '%n photos', t.count), {
-            before: el('a', { class: 'nsa-back', href: '#/photos' }, icon('left', 16), T('Timeline')),
-            params: { from: t.from, to: t.to },
+        await gridView('trip:' + t.start, t.place, T('Trip') + ' · ' + rangeText(t.from, t.to) + ' · ' + N('%n photo', '%n photos', t.count), {
+            before: el('a', { class: 'nsa-back', href: '#/memories/trips' }, icon('left', 16), T('All trips')),
             noTools: true,
             actions: [play],
             dayNote: (day) => notes[day] || '',
@@ -3495,7 +3546,7 @@
     async function yearView(year) {
         let y;
         try {
-            y = await ocs('memories/year/' + year + '?tz=' + encodeURIComponent(TZ));
+            y = await memoriesGet('memories/year/' + year);
         } catch (e) {
             main.append(emptyState('places', T('No places that year'), null));
             return;
@@ -3633,7 +3684,7 @@
             : null;
         const years = el('section', { class: 'nsa-memories', hidden: true, 'aria-label': T('Year in places') },
             el('h3', { class: 'nsa-memories__title', text: T('Year in places') }), el('div', { class: 'nsa-memories__row' }));
-        ocs('memories/years?tz=' + encodeURIComponent(TZ)).then((r) => {
+        memoriesGet('memories/years').then((r) => {
             const cards = (r.years || []).filter((y) => y.cover).map((y) => memoryCard(Object.assign({ kind: 'year', key: 'year-' + y.year }, y)));
             if (cards.length) {
                 years.lastChild.append(...cards);
