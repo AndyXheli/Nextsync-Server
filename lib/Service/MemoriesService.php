@@ -12,13 +12,16 @@ use OCP\IDBConnection;
  * from the timeline and the offline place list, so the web app and both phone apps show the same
  * memories; they only draw them. Nothing is looked up outside the server.
  *
- * A trip is one or more days in a row with photos taken more than TRIP_KM from the user's usual
- * town for that year (the town with photos on the most days). A day with no located photos
- * doesn't end a trip unless the gap is longer than one day; a day back home does.
+ * Familiar places of a year: towns with photos on FAMILIAR_DAYS days or more, and the town with
+ * photos on the most days. A trip is one or more days in a row with photos taken more than TRIP_KM
+ * from all of them. A trip ends after two days in a row back in a familiar place, or two days in a
+ * row without located photos; one such day doesn't end it.
  */
 class MemoriesService {
-    /** How far from the usual town a photo has to be to count as away (km; about 30 miles). */
+    /** How far from every familiar place a photo has to be to count as away (km; about 30 miles). */
     public const TRIP_KM = 50;
+    /** A town with photos on this many days of a year is a familiar place that year. */
+    public const FAMILIAR_DAYS = 10;
     /** A trip of a single day has to reach this far (km; about 60 miles), so a visit nearby isn't a trip. */
     public const DAY_TRIP_KM = 100;
     /** A trip needs this many photos and this many with a place. */
@@ -36,7 +39,7 @@ class MemoriesService {
      * Version of the rules above. Raise it whenever how memories are worked out changes, so every
      * user's stored memories are worked out again on their next visit.
      */
-    public const RULES = 1;
+    public const RULES = 2;
 
     /** @var array<string, array> */
     private array $memo = [];
@@ -390,52 +393,55 @@ class MemoriesService {
         }
         unset($d);
 
-        // The usual town of each year: the one with photos on the most days; its centre
-        $byYear = [];
+        // Familiar places of each year: towns with photos on FAMILIAR_DAYS days or more, and the
+        // town with photos on the most days; each by the centre of its photos that year
+        $dayCount = [];
         foreach ($days as $day => $d) {
-            if ($d['town'] !== null) {
-                $byYear[(int)substr($day, 0, 4)][$d['town']] = ($byYear[(int)substr($day, 0, 4)][$d['town']] ?? 0) + 1;
+            foreach ($d['towns'] as $tk => $n) {
+                $dayCount[(int)substr($day, 0, 4)][$tk] = ($dayCount[(int)substr($day, 0, 4)][$tk] ?? 0) + 1;
             }
         }
-        $homes = [];
-        foreach ($byYear as $y => $counts) {
+        $sums = [];
+        foreach ($days as $day => $d) {
+            $y = (int)substr($day, 0, 4);
+            foreach ($d['photos'] as [, , $tk, $c]) {
+                if ($tk !== null && $c !== null) {
+                    $sums[$y][$tk][0] = ($sums[$y][$tk][0] ?? 0.0) + $c[0];
+                    $sums[$y][$tk][1] = ($sums[$y][$tk][1] ?? 0.0) + $c[1];
+                    $sums[$y][$tk][2] = ($sums[$y][$tk][2] ?? 0) + 1;
+                }
+            }
+        }
+        $familiar = [];
+        foreach ($dayCount as $y => $counts) {
             arsort($counts);
-            $town = array_key_first($counts);
-            $lat = $lon = 0.0;
-            $n = 0;
-            foreach ($days as $day => $d) {
-                if ((int)substr($day, 0, 4) !== $y) {
-                    continue;
-                }
-                foreach ($d['photos'] as [, , $tk, $c]) {
-                    if ($tk === $town && $c !== null) {
-                        $lat += $c[0];
-                        $lon += $c[1];
-                        $n++;
-                    }
+            $top = array_key_first($counts);
+            foreach ($counts as $tk => $n) {
+                if (($n >= self::FAMILIAR_DAYS || $tk === $top) && isset($sums[$y][$tk])) {
+                    [$la, $lo, $k] = $sums[$y][$tk];
+                    $familiar[$y][] = [$la / $k, $lo / $k];
                 }
             }
-            $homes[$y] = $n > 0 ? [$lat / $n, $lon / $n] : null;
         }
-        $homeFor = static function (int $y) use ($homes): ?array {
-            if (isset($homes[$y])) {
-                return $homes[$y];
+        $familiarFor = static function (int $y) use ($familiar): array {
+            if (isset($familiar[$y])) {
+                return $familiar[$y];
             }
-            $best = null;   // a year without its own: the nearest year that has one
-            foreach ($homes as $hy => $h) {
-                if ($h !== null && ($best === null || abs($hy - $y) < abs($best - $y))) {
-                    $best = $hy;
+            $best = null;   // a year without its own: the nearest year that has some
+            foreach (array_keys($familiar) as $fy) {
+                if ($best === null || abs($fy - $y) < abs($best - $y)) {
+                    $best = $fy;
                 }
             }
-            return $best === null ? null : $homes[$best];
+            return $best === null ? [] : $familiar[$best];
         };
 
-        // Each day: its photos taken away from the usual town, and how far the furthest was.
+        // Each day: its photos taken away from every familiar place, and how far the furthest was.
         // A trip's photos are those, plus photos without a place taken between the day's first and
         // last photo away (so the photos at home before leaving aren't part of it).
         $awayDays = [];
         foreach ($days as $day => $d) {
-            $home = $homeFor((int)substr($day, 0, 4));
+            $known = $familiarFor((int)substr($day, 0, 4));
             $away = [];
             $located = 0;
             $far = 0.0;
@@ -444,18 +450,18 @@ class MemoriesService {
                     continue;
                 }
                 $located++;
-                $km = $home === null ? 0.0 : self::km($home, $c);
+                $km = $known ? min(array_map(static fn ($f) => self::km($f, $c), $known)) : 0.0;
                 if ($km > self::TRIP_KM) {
                     $away[] = [$id, $ts, $tk];
                     $far = max($far, $km);
                 }
             }
             if ($located === 0) {
-                $awayDays[$day] = null;          // no located photos: neither home nor away
+                $awayDays[$day] = null;          // no located photos: neither familiar nor away
                 continue;
             }
             if (!$away) {
-                $awayDays[$day] = false;         // home
+                $awayDays[$day] = false;         // in a familiar place
                 continue;
             }
             $t0 = $away[0][1];
@@ -476,8 +482,8 @@ class MemoriesService {
             $awayDays[$day] = ['ids' => $ids, 'towns' => $towns, 'located' => count($away), 'far' => $far];
         }
 
-        // Trips: days away in a row; a day with no located photos doesn't break one unless the
-        // gap is longer than a day, a day at home does
+        // Trips: days away in a row. A day in a familiar place or without located photos doesn't
+        // end one; two such days in a row do
         $trips = [];
         $run = [];
         $lastAway = null;
@@ -536,16 +542,7 @@ class MemoriesService {
         };
         foreach ($awayDays as $day => $a) {
             $ord = self::ordinal($day);
-            if ($a === null) {
-                if ($run && $ord - $lastAway > 2) {
-                    $close($run);
-                    $run = [];
-                }
-                continue;
-            }
-            if ($a === false) {
-                $close($run);
-                $run = [];
+            if (!is_array($a)) {
                 continue;
             }
             if ($run && $ord - $lastAway > 2) {
