@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\NextSync\Service;
 
 use OCP\Http\Client\IClientService;
+use OCP\IAppConfig;
 use OCP\IConfig;
 use OCP\ITempManager;
 
@@ -34,6 +35,9 @@ class PlaceListService {
 
     private const FILES = ['places.tsv', 'places-index.json', 'places-meta.json'];
 
+    /** Older than this, admins are told to update the list (or it updates itself if they chose that). */
+    public const STALE_DAYS = 180;
+
     private string $bundled;
     private string $dir;
     private ?string $active = null;
@@ -42,6 +46,7 @@ class PlaceListService {
         private IClientService $clients,
         private ITempManager $temp,
         IConfig $config,
+        private ?IAppConfig $appConfig = null,
     ) {
         $this->bundled = dirname(__DIR__, 2) . '/data';
         $this->dir = rtrim($config->getSystemValueString('datadirectory', \OC::$SERVERROOT . '/data'), '/')
@@ -59,9 +64,53 @@ class PlaceListService {
     }
 
     /** @return array{count:int, built:int, source:string, updated:bool} */
+    /**
+     * The list in use: count, built (Unix seconds), source, updated (downloaded on this server),
+     * ageDays, stale (older than STALE_DAYS), auto (updates itself), autoError (last failed
+     * automatic update, or '').
+     */
     public function info(): array {
         $dir = $this->activeDir();
-        return self::meta($dir) + ['updated' => $dir === $this->dir];
+        $meta = self::meta($dir);
+        $age = $meta['built'] > 0 ? intdiv(max(0, time() - (int)$meta['built']), 86400) : 0;
+        return $meta + [
+            'updated' => $dir === $this->dir,
+            'ageDays' => $age,
+            'stale' => $age > self::STALE_DAYS,
+            'auto' => $this->autoUpdate(),
+            'autoError' => (string)$this->appConfig?->getValueString('nextsync', 'places_auto_error', ''),
+        ];
+    }
+
+    /** Whether the admin chose to let the list update itself when it gets old (off by default). */
+    public function autoUpdate(): bool {
+        return $this->appConfig?->getValueString('nextsync', 'places_auto_update', '0') === '1';
+    }
+
+    public function setAutoUpdate(bool $on): void {
+        $this->appConfig?->setValueString('nextsync', 'places_auto_update', $on ? '1' : '0');
+        if (!$on) {
+            $this->appConfig?->deleteKey('nextsync', 'places_auto_error');
+        }
+    }
+
+    /**
+     * For the background job: update the list if the admin turned automatic updates on and it is
+     * older than STALE_DAYS. A failure is kept for the admin page and Overview warning.
+     * @return bool|null true updated, false failed, null nothing to do
+     */
+    public function updateIfStale(): ?bool {
+        if (!$this->autoUpdate() || !$this->info()['stale']) {
+            return null;
+        }
+        try {
+            $this->update();
+            $this->appConfig?->deleteKey('nextsync', 'places_auto_error');
+            return true;
+        } catch (\Throwable $e) {
+            $this->appConfig?->setValueString('nextsync', 'places_auto_error', $e->getMessage());
+            return false;
+        }
     }
 
     private static function meta(string $dir): array {
@@ -91,7 +140,9 @@ class PlaceListService {
             throw new \RuntimeException('Download failed: ' . $e->getMessage());
         }
         try {
-            return $this->build($tmp);
+            $this->build($tmp);
+            $this->appConfig?->deleteKey('nextsync', 'places_auto_error');
+            return $this->info();
         } finally {
             @unlink($tmp);
         }

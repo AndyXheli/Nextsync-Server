@@ -113,6 +113,12 @@ class AdminController extends Controller {
         return new DataResponse(['placeList' => $this->placeList->info()]);
     }
 
+    /** Turn automatic place list updates on or off. */
+    public function placesAuto(bool $on = false): DataResponse {
+        $this->placeList->setAutoUpdate($on);
+        return new DataResponse(['placeList' => $this->placeList->info()]);
+    }
+
     /** One batch of work: a running full check first, otherwise new and changed files. */
     public function run(): DataResponse {
         if ($this->fullCheck->state()['active']) {

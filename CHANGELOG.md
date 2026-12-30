@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.22.7-beta.6 - 2026-12-30
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Place list age warning:** when the place list is more than 6 months old, admins see a warning in
+  **Administration → Overview** and on the NextSync admin page, with a link to update it.
+- **Automatic place list updates (optional, off by default):** a new checkbox on the admin page lets
+  the server download the latest GeoNames list by itself once the list is 6 months old. If it
+  fails, the warning says why.
+
 ## 1.22.7-beta.5 - 2026-12-30
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
