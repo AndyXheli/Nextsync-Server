@@ -3384,6 +3384,21 @@
                     return { title: String(m.year), sub: N('%n town', '%n towns', m.towns) };
             }
         }
+        if (ctx === 'row') {
+            // The small cards above the timeline: the title says it all (as in the phone apps)
+            switch (m.kind) {
+                case 'day':
+                    return { title: T('On this day'), sub: ago(m.yearsAgo) + ' · ' + m.year };
+                case 'months':
+                    return { title: T('{month} through the years', { month: monthName(m.month) }), sub: '' };
+                case 'trip':
+                    return { title: m.place, sub: '' };
+                case 'year':
+                    return { title: T('{year} in places', { year: m.year }), sub: '' };
+                case 'month':
+                    return { title: monthTitle(m.year + '-' + pad2(m.month) + '-15'), sub: '' };
+            }
+        }
         switch (m.kind) {
             case 'day':
                 return { title: T('On this day'), sub: ago(m.yearsAgo) };
@@ -3404,16 +3419,18 @@
         return new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', month: 'long' }).format(new Date(Date.UTC(2000, month - 1, 15)));
     }
 
-    /** A memory card. The featured one (first in the row) is wide; a months card shows a slice of each year. */
+    /** A memory card: one cover photo, every card the same size (as in the phone apps). */
     function memoryCard(m, ctx) {
         const txt = memoryText(m, ctx);
-        const kicker = m.featured ? (txt.kicker || (m.kind === 'trip' && m.yearsAgo === 0 ? T('Recent trip') : '')) : '';
-        const pics = m.kind === 'months' && (m.years || []).length > 1
-            ? el('span', { class: 'nsa-memory__slices' }, ...m.years.filter((y) => y.cover).map((y) => el('img', { src: previewUrl(y.cover, 512, true), alt: '', loading: 'lazy' })))
-            : (m.cover ? el('img', { src: previewUrl(m.cover, m.featured ? 768 : 512, true), alt: '', loading: 'lazy' }) : null);
-        return el('a', { class: 'nsa-memory' + (m.featured ? ' nsa-memory--featured' : ''), href: '#/memories/' + m.key, title: txt.title + ' · ' + txt.sub },
-            pics,
-            el('span', { class: 'nsa-memory__text' }, kicker ? el('em', { text: kicker }) : null, el('strong', { text: txt.title }), el('span', { text: txt.sub })));
+        const cover = memoryCover(m);
+        return el('a', { class: 'nsa-memory', href: '#/memories/' + m.key, title: txt.sub ? txt.title + ' · ' + txt.sub : txt.title },
+            cover ? el('img', { src: previewUrl(cover, 512, true), alt: '', loading: 'lazy' }) : null,
+            el('span', { class: 'nsa-memory__text' }, el('strong', { text: txt.title }), txt.sub ? el('span', { text: txt.sub }) : null));
+    }
+
+    /** A card's cover; a months card without one uses its newest year's. */
+    function memoryCover(m) {
+        return m.cover || ((m.years || []).find((y) => y.cover) || {}).cover || null;
     }
 
     /** The row of memory cards above the timeline, from the server. Stays hidden when there are none. */
@@ -3424,8 +3441,13 @@
                 el('a', { class: 'nsa-memories__more', href: '#/memories' }, T('See all'), icon('right', 16))), row);
         (async () => {
             try {
-                const r = await memoriesGet('memories');
-                const cards = (r.memories || []).filter((m) => m.cover).map(memoryCard);
+                // On this day first, then the server's picks (as in the phone apps)
+                const [r, page] = await Promise.all([memoriesGet('memories'), memoriesGet('memories/page').catch(() => ({}))]);
+                const today = ((page.shelves || []).find((s) => s.id === 'onthisday') || {}).cards || [];
+                const seen = new Set();
+                const cards = today.concat(r.memories || [])
+                    .filter((m) => memoryCover(m) && !seen.has(m.key) && seen.add(m.key))
+                    .map((m) => memoryCard(m, 'row'));
                 if (cards.length) {
                     row.append(...cards);
                     box.hidden = false;
@@ -3490,7 +3512,7 @@
             const [title, note] = (titles[s.id] || (() => [s.id, '']))(s);
             main.append(el('section', { class: 'nsa-memories nsa-shelf' },
                 el('div', { class: 'nsa-memories__head' }, el('h3', { class: 'nsa-memories__title', text: title }), note ? el('span', { class: 'nsa-muted', text: note }) : null),
-                el('div', { class: 'nsa-memories__row' }, ...s.cards.map((m) => memoryCard(s.id === 'highlights' ? m : Object.assign({}, m, { featured: false }), s.id === 'highlights' ? null : 'shelf')))));
+                el('div', { class: 'nsa-memories__row' }, ...s.cards.map((m) => memoryCard(m, s.id === 'highlights' ? null : 'shelf')))));
         }
     }
 
