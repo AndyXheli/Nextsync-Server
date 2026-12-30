@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.22.7-beta.10 - 2026-12-30
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Trips no longer split by photos from home:** a single day of photos taken at home (for example
+  ones someone at home sent you) between two days in the same faraway place no longer cuts a trip in
+  two. Those home photos stay out of the trip. Memories are worked out again once after updating.
+
 ## 1.22.7-beta.9 - 2026-12-30
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

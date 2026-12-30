@@ -275,7 +275,9 @@ month (`view=timeline` with the year's `from`/`to`).
 user's usual town that year (the town with photos on the most days). A trip of a single day has to
 reach more than 100 km (about 60 miles), so a visit nearby isn't a trip. A trip needs at least 5
 photos, 3 of them with a place. A day without located photos doesn't end a trip unless the gap is
-longer than a day; a day back home does. **A trip's photos** are the ones taken away, plus photos
+longer than a day; a day back home does, except a single day of home photos (for example ones
+someone at home sent) between two days in the same place more than 100 km away, which stays part of
+the trip (its home photos are not). **A trip's photos** are the ones taken away, plus photos
 without a place taken between a day's first and last photo away, so photos at home before leaving
 aren't part of it. Show them with `view=trip:<start>` (e.g. `trip:2024-07-02`) on `photos/days` and
 `photos`; a day's `from`/`to` narrows it to that day.

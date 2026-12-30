@@ -21,6 +21,12 @@ class MemoriesService {
     public const TRIP_KM = 50;
     /** A trip of a single day has to reach this far (km; about 60 miles), so a visit nearby isn't a trip. */
     public const DAY_TRIP_KM = 100;
+    /**
+     * A single day "at home" (e.g. photos someone at home sent that day) doesn't end a trip when the
+     * days either side are away in the same area (centres within this many km) and further from
+     * home than DAY_TRIP_KM: nobody goes home and back overnight.
+     */
+    public const SAME_AREA_KM = 100;
     /** A trip needs this many photos and this many with a place. */
     public const TRIP_PHOTOS = 5;
     public const TRIP_LOCATED = 3;
@@ -36,7 +42,7 @@ class MemoriesService {
      * Version of the rules above. Raise it whenever how memories are worked out changes, so every
      * user's stored memories are worked out again on their next visit.
      */
-    public const RULES = 1;
+    public const RULES = 2;
 
     /** @var array<string, array> */
     private array $memo = [];
@@ -446,7 +452,7 @@ class MemoriesService {
                 $located++;
                 $km = $home === null ? 0.0 : self::km($home, $c);
                 if ($km > self::TRIP_KM) {
-                    $away[] = [$id, $ts, $tk];
+                    $away[] = [$id, $ts, $tk, $c];
                     $far = max($far, $km);
                 }
             }
@@ -473,14 +479,18 @@ class MemoriesService {
                 }
             }
             arsort($towns);
-            $awayDays[$day] = ['ids' => $ids, 'towns' => $towns, 'located' => count($away), 'far' => $far];
+            $centre = [array_sum(array_map(static fn ($p) => $p[3][0], $away)) / count($away),
+                array_sum(array_map(static fn ($p) => $p[3][1], $away)) / count($away)];
+            $awayDays[$day] = ['ids' => $ids, 'towns' => $towns, 'located' => count($away), 'far' => $far, 'centre' => $centre];
         }
 
         // Trips: days away in a row; a day with no located photos doesn't break one unless the
-        // gap is longer than a day, a day at home does
+        // gap is longer than a day; a day at home does, unless it's one day between two far days
+        // in the same area (SAME_AREA_KM)
         $trips = [];
         $run = [];
         $lastAway = null;
+        $homeDay = null;
         $close = static function (array $run) use (&$trips): void {
             if (!$run) {
                 return;
@@ -540,13 +550,29 @@ class MemoriesService {
                 if ($run && $ord - $lastAway > 2) {
                     $close($run);
                     $run = [];
+                    $homeDay = null;
                 }
                 continue;
             }
             if ($a === false) {
+                if ($run && $homeDay === null && $ord - $lastAway === 1) {
+                    $homeDay = $ord;            // maybe only a day of photos from home; decided by the next day
+                    continue;
+                }
                 $close($run);
                 $run = [];
+                $homeDay = null;
                 continue;
+            }
+            if ($run && $homeDay !== null) {
+                $prev = end($run);
+                $bridge = $ord - $homeDay === 1 && $prev['far'] > self::DAY_TRIP_KM && $a['far'] > self::DAY_TRIP_KM
+                    && self::km($prev['centre'], $a['centre']) <= self::SAME_AREA_KM;
+                if (!$bridge) {
+                    $close($run);
+                    $run = [];
+                }
+                $homeDay = null;
             }
             if ($run && $ord - $lastAway > 2) {
                 $close($run);
