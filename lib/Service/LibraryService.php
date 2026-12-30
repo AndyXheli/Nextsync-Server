@@ -35,6 +35,15 @@ class LibraryService {
     public const F_LIVE = 4;
     public const F_LOCATED = 8;
     public const F_EDITED = 16;
+    public const F_SCREENSHOT = 32;
+
+    /**
+     * A screenshot: marked as one in its details (iPhone), or named or filed as one (Android
+     * "Screenshot_…", Mac "Screenshot 2026-…", Windows "Screenshots" folder).
+     */
+    public static function isScreenshot(string $name, string $path, bool $marked): bool {
+        return $marked || (bool)preg_match('~^screen ?shots?(?:[ _.(-]|\d)~i', $name) || stripos($path, '/screenshots/') !== false;
+    }
     /** Bump when what the index holds changes, so cached copies are rebuilt. */
 
     private const IDX = 0;
@@ -330,7 +339,7 @@ class LibraryService {
 
     /**
      * Narrow entries by filter words (comma separated): photos, videos, live, located,
-     * unlocated, edited; and by date (from/to, Unix seconds, inclusive; 0 = open).
+     * unlocated, edited, screenshots; and by date (from/to, Unix seconds, inclusive; 0 = open).
      * @throws FeedException
      */
     public static function filter(array $entries, string $filter, int $from = 0, int $to = 0): array {
@@ -344,6 +353,7 @@ class LibraryService {
                 case 'located': $want |= self::F_LOCATED; break;
                 case 'unlocated': $not |= self::F_LOCATED; break;
                 case 'edited': $want |= self::F_EDITED; break;
+                case 'screenshots': $want |= self::F_SCREENSHOT; break;
                 case '': break;
                 default: throw new FeedException('Unknown filter: ' . $word, Http::STATUS_BAD_REQUEST);
             }
@@ -596,6 +606,7 @@ class LibraryService {
                 'archived' => (int)($r['archived'] ?? 0) === 1,
                 'favorite' => $own && isset($stars[$id]),
                 'edited' => $r['e_fileid'] !== null && ($r['e_taken'] !== null || $r['e_lat'] !== null || (int)$r['no_location'] === 1),
+                'screenshot' => self::isScreenshot((string)$r['name'], (string)$r['path'], (int)($r['exif_screenshot'] ?? 0) === 1),
             ];
         }
         return $out;
@@ -608,7 +619,7 @@ class LibraryService {
             $qb = $this->db->getQueryBuilder();
             $qb->select('f.fileid', 'f.path', 'f.name', 'f.size', 'f.mtime', 'f.etag', 'f.parent', 'm.mimetype', 's.id')
                 ->selectAlias('h.exif_taken', 'exif_taken')->selectAlias('h.exif_lat', 'exif_lat')->selectAlias('h.exif_lon', 'exif_lon')
-                ->selectAlias('h.width', 'width')->selectAlias('h.height', 'height')->selectAlias('h.blurhash', 'blurhash')
+                ->selectAlias('h.width', 'width')->selectAlias('h.height', 'height')->selectAlias('h.blurhash', 'blurhash')->selectAlias('h.exif_screenshot', 'exif_screenshot')
                 ->selectAlias('e.fileid', 'e_fileid')->selectAlias('e.taken', 'e_taken')->selectAlias('e.lat', 'e_lat')
                 ->selectAlias('e.lon', 'e_lon')->selectAlias('e.no_location', 'no_location')->selectAlias('e.archived', 'archived')
                 ->from('filecache', 'f')

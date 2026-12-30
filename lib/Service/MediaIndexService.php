@@ -26,7 +26,8 @@ class MediaIndexService {
     public const MEMORIES = 'nextsync_memories';
     public const STATE = 'nextsync_media_state';
     /** Bump when what a row holds changes: every user's rows are rebuilt. */
-    public const FORMAT = 1;
+    /** Raise when how rows are worked out changes: every user's index is rebuilt once. 2: screenshots. */
+    public const FORMAT = 2;
     /** More changes than this since the last sync: rebuild in the background instead. */
     private const MAX_CHANGES = 20000;
     /** How often to look for files that arrived without a change (files:scan), in seconds. */
@@ -433,7 +434,7 @@ class MediaIndexService {
      */
     private function buildRows(int $storage, ?array $parents): array {
         $qb = $this->db->getQueryBuilder();
-        $qb->select('f.fileid', 'f.parent', 'f.name', 'f.mtime', 'm.mimetype', 'h.exif_taken', 'h.exif_lat', 'h.exif_lon', 'e.taken', 'e.archived', 'e.lat', 'e.lon', 'e.no_location')
+        $qb->select('f.fileid', 'f.parent', 'f.name', 'f.path', 'f.mtime', 'm.mimetype', 'h.exif_taken', 'h.exif_lat', 'h.exif_lon', 'h.exif_screenshot', 'e.taken', 'e.archived', 'e.lat', 'e.lon', 'e.no_location')
             ->selectAlias('e.fileid', 'e_fileid')
             ->from('filecache', 'f')
             ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
@@ -472,7 +473,8 @@ class MediaIndexService {
             $located = !$noLoc && ($r['lat'] !== null || $r['exif_lat'] !== null);
             $edited = $r['e_fileid'] !== null && ($r['taken'] !== null || $r['lat'] !== null || $noLoc);
             $flags = ($video ? LibraryService::F_VIDEO : 0) | ((int)($r['archived'] ?? 0) === 1 ? LibraryService::F_ARCHIVED : 0)
-                | ($located ? LibraryService::F_LOCATED : 0) | ($edited ? LibraryService::F_EDITED : 0);
+                | ($located ? LibraryService::F_LOCATED : 0) | ($edited ? LibraryService::F_EDITED : 0)
+                | (!$video && LibraryService::isScreenshot((string)$r['name'], (string)$r['path'], (int)($r['exif_screenshot'] ?? 0) === 1) ? LibraryService::F_SCREENSHOT : 0);
             [$place, $country] = $lat !== null ? $this->placeOf($lat, $lon) : [null, null];
             $rows[$id] = ['fileid' => $id, 'parent' => (int)$r['parent'], 'taken' => $taken, 'flags' => $flags, 'lat' => $lat, 'lon' => $lon, 'place' => $place, 'country' => $country];
             $gk = $r['parent'] . '|' . LivePhotoService::stem((string)$r['name']);

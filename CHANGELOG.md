@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.22.7-beta.7 - 2026-12-30
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Screenshots filter:** a new **Screenshots** chip next to Live Photos. iPhone screenshots are
+  found from the "Screenshot" mark iOS puts in their details; Android, Mac and Windows screenshots
+  from their name (`Screenshot…`) or a `Screenshots` folder.
+- After updating, existing PNG images get a one-time quick check in the background (only the start
+  of each file is read), and each library is re-indexed once.
+
 ## 1.22.7-beta.6 - 2026-12-30
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
