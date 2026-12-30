@@ -15,9 +15,9 @@ class ExifReader {
     /** How much of the start of the file to keep for EXIF. JPEG EXIF is in the first 64 KB; HEIC usually early too. */
     public const HEAD_BYTES = 2 * 1024 * 1024;
 
-    /** @return array{lat:?float, lon:?float, taken:?int, width:?int, height:?int} */
+    /** @return array{lat:?float, lon:?float, taken:?int, width:?int, height:?int, screenshot:bool} */
     public static function fromHead(string $head): array {
-        $none = ['lat' => null, 'lon' => null, 'taken' => null, 'width' => null, 'height' => null];
+        $none = ['lat' => null, 'lon' => null, 'taken' => null, 'width' => null, 'height' => null, 'screenshot' => self::screenshotMark($head, null)];
         if ($head === '') {
             return $none;
         }
@@ -45,7 +45,20 @@ class ExifReader {
             [$w, $h] = [$h, $w];
         }
         [$lat, $lon] = self::gps($data);
-        return ['lat' => $lat, 'lon' => $lon, 'taken' => self::taken($data), 'width' => $w, 'height' => $h];
+        return ['lat' => $lat, 'lon' => $lon, 'taken' => self::taken($data), 'width' => $w, 'height' => $h, 'screenshot' => self::screenshotMark($head, $data)];
+    }
+
+    /**
+     * iPhone (and iPad) screenshots say "Screenshot" in the EXIF comment, also kept in the XMP
+     * part as exif:UserComment. Only those two places count, not the word anywhere in the file.
+     */
+    public static function screenshotMark(string $head, ?array $data): bool {
+        $comment = (string)($data['UserComment'] ?? $data['COMPUTED']['UserComment'] ?? $data['EXIF']['UserComment'] ?? '');
+        if ($comment !== '' && stripos($comment, 'Screenshot') !== false) {
+            return true;
+        }
+        return (bool)preg_match('~UserComment[^>]*>\s*(?:<rdf:Alt>\s*<rdf:li[^>]*>\s*)?Screenshot\b~i', substr($head, 0, 512 * 1024))
+            || (bool)preg_match('~exif:UserComment="Screenshot"~i', substr($head, 0, 512 * 1024));
     }
 
     /**

@@ -2772,6 +2772,7 @@
         ['photos', T('Photos')],
         ['videos', T('Videos')],
         ['live', T('Live Photos')],
+        ['screenshots', T('Screenshots')],
         ['located', T('With a place')],
         ['unlocated', T('No place')],
         ['edited', T('Changed')],

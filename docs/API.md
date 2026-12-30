@@ -186,7 +186,7 @@ by date taken. Phones can use it too. All under `/ocs/v2.php/apps/nextsync/api/v
 | `search:<text>` | File or folder name contains the text, or the place or country, a named person, a tag or one of your albums matches it. |
 
 **Filters** (on `photos/days` and `photos`): `filter=` one or more of `photos`, `videos`, `live`
-(Live Photos), `located`, `unlocated`, `edited` (comma separated, all must match), and
+(Live Photos), `located`, `unlocated`, `edited`, `screenshots` (comma separated, all must match), and
 `from=`/`to=` (Unix seconds, inclusive).
 
 **Memories** have their own endpoints (below), so the web app and the phone apps show the same
@@ -221,7 +221,8 @@ ones. To show a memory's photos, use `view=timeline` with its `from`/`to`.
 
 **Items** have the same fields as the media feed (without `sha1`), plus `name`, `owner`,
 `dateSource` (`edited`, `file` or `modified` when the file has no date and its last-change time is
-used), `archived`, `edited` and `favorite` (starred by you; always `false` for other people's
+used), `archived`, `edited`, `screenshot` (marked as one in its details, as iPhone does, or
+named `Screenshot…` / in a `Screenshots` folder) and `favorite` (starred by you; always `false` for other people's
 photos). `path` is `null` for other people's photos (shared albums).
 
 **Changing date and place** (`POST photos/edit`): only your own files, up to 5,000 at once.
