@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.22.7-beta.8 - 2026-12-30
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Memories row matches the phone apps:** the cards above the timeline are all the same size,
+  three across on a phone (six on a wide screen), instead of one wide card.
+
 ## 1.22.7-beta.7 - 2026-12-30
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

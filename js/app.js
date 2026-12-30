@@ -3418,7 +3418,7 @@
 
     /** The row of memory cards above the timeline, from the server. Stays hidden when there are none. */
     function memoriesRow() {
-        const row = el('div', { class: 'nsa-memories__row' });
+        const row = el('div', { class: 'nsa-memories__row nsa-memories__row--fit' });
         const box = el('section', { class: 'nsa-memories', hidden: true, 'aria-label': T('Memories') },
             el('div', { class: 'nsa-memories__head' }, el('h3', { class: 'nsa-memories__title', text: T('Memories') }),
                 el('a', { class: 'nsa-memories__more', href: '#/memories' }, T('See all'), icon('right', 16))), row);
