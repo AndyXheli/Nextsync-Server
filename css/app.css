@@ -3374,6 +3374,32 @@
     min-height: 0;
 }
 
+/* Timeline row: same size cards, three across (six on wide screens), like the phone apps */
+.nsa-memories {
+    container-type: inline-size;
+}
+
+.nsa-memories__row--fit {
+    gap: 8px;
+    scroll-snap-type: x mandatory;
+}
+
+.nsa-memories__row--fit > .nsa-memory {
+    flex: 0 0 calc((100% - 16px) / 3);
+    aspect-ratio: 3 / 4;
+    min-height: 0;
+}
+
+.nsa-memories__row--fit .nsa-memory--featured .nsa-memory__text strong {
+    font-size: inherit;
+}
+
+@container (min-width: 700px) {
+    .nsa-memories__row--fit > .nsa-memory {
+        flex-basis: calc((100% - 40px) / 6);
+    }
+}
+
 .nsa-memories__row--wrap {
     flex-wrap: wrap;
     overflow: visible;
