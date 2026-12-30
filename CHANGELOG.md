@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.22.7-beta.9 - 2026-12-30
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **On this day** in the Memories row now shows the most recent past year with photos on today's
+  date (for example "4 years ago"), not only last year, the same as the iPhone app.
+- **Trips are worked out from familiar places instead of one hometown:** any town with photos on 10
+  or more days that year (plus your most-photographed town) is familiar, and a trip is time spent
+  far from all of them. A second home or a weekend place no longer shows up as trips, and a day of
+  photos from home (for example ones someone sent you) no longer splits a trip in two. Memories are
+  worked out again once after updating.
+
 ## 1.22.7-beta.8 - 2026-12-30
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

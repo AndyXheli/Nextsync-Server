@@ -261,7 +261,7 @@ days start and end. Apps only draw them: the words ("On this day", "2 years ago"
 
 | `kind` | Extra fields |
 |---|---|
-| `day` | `year`, `yearsAgo` (photos on today's date a year ago) |
+| `day` | `year`, `yearsAgo` (photos on today's date in the most recent past year that has some) |
 | `trip` | `start`, `end` (`YYYY-MM-DD`), `place`, `country`, `places` (town names in visiting order), `countries`, `yearsAgo` (0 = recent) |
 | `year` | `year`, `towns`, `countries`, `trips`, `photos` |
 | `months` | `month` (1–12), `years: [{year, yearsAgo, from, to, count, cover}]` newest first (this month in each of the last 3 years that has photos) |
@@ -271,11 +271,12 @@ Every card also has `key` (`day-2025-12-29`, `trip-2024-07-02`, `year-2026`, `mo
 `photos`, or null). A `months` card opens a page with one card per year; each of those opens that
 month (`view=timeline` with the year's `from`/`to`).
 
-**A trip** is one or more days in a row with photos taken more than 50 km (about 30 miles) from the
-user's usual town that year (the town with photos on the most days). A trip of a single day has to
+**Familiar places** of a year are the towns with photos on 10 or more days that year, plus the
+town with photos on the most days. **A trip** is one or more days in a row with photos taken more
+than 50 km (about 30 miles) from all of them. A trip of a single day has to
 reach more than 100 km (about 60 miles), so a visit nearby isn't a trip. A trip needs at least 5
-photos, 3 of them with a place. A day without located photos doesn't end a trip unless the gap is
-longer than a day; a day back home does. **A trip's photos** are the ones taken away, plus photos
+photos, 3 of them with a place. One day in a familiar place or without located photos doesn't end
+a trip; two such days in a row do. **A trip's photos** are the ones taken away, plus photos
 without a place taken between a day's first and last photo away, so photos at home before leaving
 aren't part of it. Show them with `view=trip:<start>` (e.g. `trip:2024-07-02`) on `photos/days` and
 `photos`; a day's `from`/`to` narrows it to that day.
