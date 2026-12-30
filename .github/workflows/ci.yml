@@ -24,7 +24,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       new: ${{ steps.version.outputs.new }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: shivammathur/setup-php@v2
@@ -62,7 +62,7 @@ jobs:
           test -f "build/nextsync-$v.zip" && test -f "build/nextsync-$v.tar.gz"
           echo "zip=build/nextsync-$v.zip" >> "$GITHUB_OUTPUT"
           echo "tgz=build/nextsync-$v.tar.gz" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: nextsync-${{ steps.version.outputs.version }}
           path: |
@@ -116,7 +116,7 @@ jobs:
         php: ['8.2', '8.3', '8.4', '8.5']
     name: PHP ${{ matrix.php }} syntax
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
@@ -131,7 +131,7 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - id: plan
         run: |
           min=$(sed -n 's:.*<nextcloud min-version="\([0-9]*\)".*:\1:p' appinfo/info.xml)
@@ -153,7 +153,7 @@ jobs:
     name: Nextcloud ${{ matrix.nc }} (${{ matrix.db }}, PHP ${{ matrix.php }})
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}

@@ -27,7 +27,7 @@ jobs:
         run: |
           echo "::error::Run this on a branch made from beta, then open a pull request."
           exit 1
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Download GeoNames cities1000
         run: curl -fsSL --retry 3 -o /tmp/cities1000.zip https://download.geonames.org/export/dump/cities1000.zip
       - name: Build the place list
