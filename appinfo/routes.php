@@ -23,6 +23,7 @@ return [
         ['name' => 'admin#stopFullCheck', 'url' => '/admin/full-check/stop', 'verb' => 'POST'],
         ['name' => 'admin#refreshLocation', 'url' => '/admin/location', 'verb' => 'POST'],
         ['name' => 'admin#updatePlaces', 'url' => '/admin/places', 'verb' => 'POST'],
+        ['name' => 'admin#placesAuto', 'url' => '/admin/places/auto', 'verb' => 'POST'],
         ['name' => 'admin#setup', 'url' => '/admin/setup', 'verb' => 'GET'],
         ['name' => 'admin#saveVideo', 'url' => '/admin/video', 'verb' => 'POST'],
         ['name' => 'admin#clearVideo', 'url' => '/admin/video/clear', 'verb' => 'POST'],

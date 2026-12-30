@@ -496,7 +496,33 @@
             $('#ns-places-info').textContent = p.count
                 ? t('Place list: {n} towns, from {d}.', { n: num(p.count), d: new Date(p.built * 1000).toLocaleDateString() })
                 : ''
+            const stale = $('#ns-places-stale')
+            const warn = p.auto && p.autoError
+                ? t('Automatic update failed: {e}. Use Update place list.', { e: p.autoError })
+                : (p.stale ? t('The place list is {m} months old. Update it to get the latest town names.', { m: Math.floor(p.ageDays / 30) }) : '')
+            stale.hidden = !warn
+            stale.textContent = warn
+            $('#ns-places-auto').checked = !!p.auto
         }
+        $('#ns-places-auto').addEventListener('change', async (e) => {
+            const box = e.target
+            box.disabled = true
+            try {
+                const res = await fetch(url('places/auto'), {
+                    method: 'POST',
+                    headers: { requesttoken: OC.requestToken, Accept: 'application/json', 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ on: box.checked }),
+                })
+                const body = await res.json().catch(() => ({}))
+                if (!res.ok || !body.placeList) throw new Error(t('the server answered HTTP {s}', { s: res.status }))
+                renderPlaceList(body.placeList)
+            } catch (err) {
+                box.checked = !box.checked
+                if (window.OC && OC.Notification) OC.Notification.showTemporary(t('Could not save: {e}', { e: err.message }), { type: 'error' })
+            } finally {
+                box.disabled = false
+            }
+        })
 
         function fail(err) {
             running = false

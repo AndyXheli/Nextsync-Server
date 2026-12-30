@@ -48,6 +48,7 @@ class Application extends App implements IBootstrap {
         $context->registerEventListener(NodeAddedToFavorite::class, FavoriteListener::class);
         $context->registerEventListener(NodeRemovedFromFavorite::class, FavoriteListener::class);
         $context->registerCapability(Capabilities::class);
+        $context->registerSetupCheck(\OCA\NextSync\SetupCheck\PlaceListAge::class);
     }
 
     public function boot(IBootContext $context): void {

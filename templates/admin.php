@@ -236,6 +236,8 @@
                             <p class="ns-credit ns-muted"><?php p($l->t('Place names: GeoNames (geonames.org), CC BY 4.0.')); ?> <span id="ns-places-info"></span></p>
                         </div>
                         <button type="button" id="ns-places-update" class="button"><?php p($l->t('Update place list')); ?></button>
+                        <p id="ns-places-stale" class="ns-places-msg" data-kind="warn" role="status" hidden></p>
+                        <label class="ns-radio ns-places-auto"><input type="checkbox" id="ns-places-auto"> <span><strong><?php p($l->t('Update the place list automatically')); ?></strong><br><small class="ns-muted"><?php p($l->t('When the list is more than 6 months old, the server downloads the latest one from GeoNames by itself (once a day check, in the background).')); ?></small></span></label>
                         <p id="ns-places-msg" class="ns-places-msg" role="status" aria-live="polite" hidden></p>
                     </div>
                 </form>
