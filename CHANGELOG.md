@@ -1,7 +1,7 @@
 # Changelog
 
-## Unreleased
-Not built yet: goes into the next beta.
+## 1.22.7-beta.10 - 2026-12-30
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
 - **On this day comes first** in the Memories row, before Year in places and trips, like the
   iPhone app.
