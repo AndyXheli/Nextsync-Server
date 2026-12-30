@@ -261,7 +261,7 @@ days start and end. Apps only draw them: the words ("On this day", "2 years ago"
 
 | `kind` | Extra fields |
 |---|---|
-| `day` | `year`, `yearsAgo` (photos on today's date a year ago) |
+| `day` | `year`, `yearsAgo` (photos on today's date in the most recent past year that has some) |
 | `trip` | `start`, `end` (`YYYY-MM-DD`), `place`, `country`, `places` (town names in visiting order), `countries`, `yearsAgo` (0 = recent) |
 | `year` | `year`, `towns`, `countries`, `trips`, `photos` |
 | `months` | `month` (1–12), `years: [{year, yearsAgo, from, to, count, cover}]` newest first (this month in each of the last 3 years that has photos) |

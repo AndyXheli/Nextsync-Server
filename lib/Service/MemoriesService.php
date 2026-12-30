@@ -66,13 +66,19 @@ class MemoriesService {
         $today = (new \DateTimeImmutable('@' . ($now ?? time())))->setTimezone($zone);
         [$y, $m, $d] = array_map('intval', explode('-', $today->format('Y-m-d')));
 
-        // On this day, a year ago
+        // On this day: the most recent past year with photos on today's date
         $dayCard = null;
-        $day = self::clampDay($y - 1, $m, $d);
-        if (isset($a['days'][$day])) {
+        $years = array_keys($a['years']);
+        rsort($years);
+        foreach ($years as $yy) {
+            $day = self::clampDay((int)$yy, $m, $d);
+            if ($yy >= $y || !isset($a['days'][$day])) {
+                continue;
+            }
             $info = $a['days'][$day];
-            $dayCard = ['key' => 'day-' . $day, 'kind' => 'day', 'year' => $y - 1, 'yearsAgo' => 1,
+            $dayCard = ['key' => 'day-' . $day, 'kind' => 'day', 'year' => (int)$yy, 'yearsAgo' => $y - (int)$yy,
                 'from' => $info['from'], 'to' => $info['to'], 'count' => $info['n'], 'cover' => $this->cover($info['first'], $uid)];
+            break;
         }
 
         // Trips: recent ones (newest first), then anniversaries from past years
