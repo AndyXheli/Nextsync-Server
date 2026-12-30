@@ -143,8 +143,9 @@ expect '.ocs.data.found | length == 1' 'check: an unknown SHA-1 was reported as 
 api alice GET media
 expect ".ocs.data.items | length == $media" "media feed: expected $media items"
 api alice GET 'photos/days'
-api alice GET 'photos/days?filter=screenshots'
 expect ".ocs.data.total == $media" "days: expected $media photos and videos"
+api alice GET 'photos/days?filter=screenshots'
+expect '.ocs.data.total == 0' 'days: test photos are not screenshots'
 api alice GET photos
 api alice GET duplicates
 expect '.ocs.data.groups | length == 1' 'duplicates: expected one group (the photo and its copy)'
