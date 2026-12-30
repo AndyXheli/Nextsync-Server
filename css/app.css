@@ -3339,6 +3339,19 @@
     }
 }
 
+/* "December through the years": a slice of each year */
+.nsa-memory__slices {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-auto-rows: 1fr;
+    gap: 2px;
+}
+
+.nsa-memory__slices img {
+    min-height: 0;
+}
+
 .nsa-memories__row--wrap {
     flex-wrap: wrap;
     overflow: visible;

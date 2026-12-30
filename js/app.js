@@ -3419,12 +3419,17 @@
         return new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', month: 'long' }).format(new Date(Date.UTC(2000, month - 1, 15)));
     }
 
-    /** A memory card: one cover photo, every card the same size (as in the phone apps). */
+    /** A memory card, every card the same size (as in the phone apps). */
     function memoryCard(m, ctx) {
         const txt = memoryText(m, ctx);
         const cover = memoryCover(m);
+        // "December through the years": a slice of each year, top to bottom (as in the phone apps)
+        const slices = m.kind === 'months' ? (m.years || []).filter((y) => y.cover).slice(0, 3) : [];
+        const pics = slices.length > 1
+            ? el('span', { class: 'nsa-memory__slices' }, ...slices.map((y) => el('img', { src: previewUrl(y.cover, 512, true), alt: '', loading: 'lazy' })))
+            : (cover ? el('img', { src: previewUrl(cover, 512, true), alt: '', loading: 'lazy' }) : null);
         return el('a', { class: 'nsa-memory', href: '#/memories/' + m.key, title: txt.sub ? txt.title + ' · ' + txt.sub : txt.title },
-            cover ? el('img', { src: previewUrl(cover, 512, true), alt: '', loading: 'lazy' }) : null,
+            pics,
             el('span', { class: 'nsa-memory__text' }, el('strong', { text: txt.title }), txt.sub ? el('span', { text: txt.sub }) : null));
     }
 
