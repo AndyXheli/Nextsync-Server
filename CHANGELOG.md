@@ -1,7 +1,7 @@
 # Changelog
 
-## 1.22.7-beta.9 - 2026-12-30
-Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+## Unreleased
+Not built yet: goes into the next beta.
 
 - **On this day** in the Memories row now shows the most recent past year with photos on today's
   date (for example "4 years ago"), not only last year, the same as the iPhone app.
