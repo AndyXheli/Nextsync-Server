@@ -15,7 +15,7 @@ following, each under its own licence.
 
 | Data | Used for | Licence |
 |---|---|---|
-| [GeoNames](https://www.geonames.org) towns and cities (via [cities.json](https://github.com/lutangar/cities.json)) | Naming where photos were taken, offline (`data/places.tsv`, `data/places-index.json`) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: trimmed to name, country, coordinates and population, and indexed for search. Credited on the Places page and the admin page. |
+| [GeoNames](https://www.geonames.org) towns and cities ([cities1000](https://download.geonames.org/export/dump/)) | Naming where photos were taken, offline (`data/places.tsv`, `data/places-index.json`) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: trimmed to name, country and coordinates, parts of cities and former places left out, and indexed for search. Credited on the Places page and the admin page. |
 | [Natural Earth](https://www.naturalearthdata.com) 1:110m land | The outline map (`js/world.js`) | Public domain. Credited on the map. |
 
 ## Online services (only when the admin turns them on)
