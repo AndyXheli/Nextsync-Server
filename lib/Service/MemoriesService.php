@@ -54,9 +54,9 @@ class MemoriesService {
     public const ROW_CARDS = 4;
 
     /**
-     * The memories row, in order: the featured memory first (Year in places in December and January,
-     * else a recent trip, else On this day; featured: true), then On this day, trips, and one card
-     * for this month in past years. At most ROW_CARDS.
+     * The memories row, in order: On this day first, then the featured memory (Year in places in
+     * December and January, else a recent trip; featured: true, or On this day when there's
+     * neither), trips, and one card for this month in past years. At most ROW_CARDS.
      *
      * Every card: {key, kind, featured, from, to, count, cover}. kind day: {year, yearsAgo};
      * trip: {start, end, place, country, places, countries, yearsAgo (0 = recent)};
@@ -121,23 +121,21 @@ class MemoriesService {
             'from' => end($monthYears)['from'], 'to' => $monthYears[0]['to'], 'count' => array_sum(array_column($monthYears, 'count')),
             'cover' => $monthYears[0]['cover']] : null;
 
-        // Featured: the year, else a recent trip, else On this day
+        // On this day first; featured: the year, else a recent trip, else On this day
         $featured = $yearCard;
         if ($featured === null && $tripCards && $tripCards[0]['yearsAgo'] === 0) {
             $featured = array_shift($tripCards);
         }
-        if ($featured === null && $dayCard !== null) {
-            $featured = $dayCard;
-            $dayCard = null;
-        }
-        $out = array_values(array_filter(array_merge([$featured, $dayCard], $tripCards, [$featured === $yearCard ? null : $yearCard, $monthsCard])));
+        $featuredKey = ($featured ?? $dayCard)['key'] ?? null;
+        $out = array_values(array_filter(array_merge([$dayCard, $featured], $tripCards, [$featured === $yearCard ? null : $yearCard, $monthsCard])));
         $out = array_slice($out, 0, self::ROW_CARDS);
         if ($monthsCard !== null && !in_array($monthsCard, $out, true) && count($out) === self::ROW_CARDS) {
             $out[self::ROW_CARDS - 1] = $monthsCard;   // looking back at this month always has a place
         }
-        foreach ($out as $i => &$card) {
-            $card['featured'] = $i === 0;
+        foreach ($out as &$card) {
+            $card['featured'] = $card['key'] === $featuredKey;
         }
+        unset($card);
         return $out;
     }
 

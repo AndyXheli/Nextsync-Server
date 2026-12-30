@@ -252,9 +252,9 @@ days start and end. Apps only draw them: the words ("On this day", "2 years ago"
 
 **`memories`** → `{tz, memories: [...]}`, the memories row, at most 4 cards in this order:
 
-1. **The featured card** (`featured: true`, drawn wide): Year in places in December and January,
-   else a trip that ended in the last 30 days, else On this day.
-2. **On this day** (if not featured).
+1. **On this day**: today's date in the most recent past year with photos.
+2. **The featured card** (`featured: true`): Year in places in December and January, else a trip
+   that ended in the last 30 days. With neither, On this day is the featured card.
 3. **Trips** (filling the free places): recent ones, then ones from past years that started within
    30 days of today's date.
 4. **This month in past years**, as one card (always kept when there's room for nothing else).
