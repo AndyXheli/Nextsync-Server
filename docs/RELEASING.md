@@ -60,7 +60,9 @@
 Try changes on the `beta` branch before they reach `main`.
 
 1. Branch from `beta` and open pull requests into `beta` (not `main`).
-2. Give each beta a pre-release version in `appinfo/info.xml`, with a matching CHANGELOG entry:
+2. Changes don't change the version: each pull request adds its notes under `## Unreleased` at
+   the top of the CHANGELOG, so merging it builds nothing. To build a beta, open one pull request
+   that sets the next pre-release version in `appinfo/info.xml` and renames `## Unreleased` to it:
    `1.19.0-beta.1`, `1.19.0-beta.2`, then `1.19.0-rc.1` when it's nearly done. CI refuses a plain
    version on `beta`.
 3. Each merge into `beta` with a new version publishes a GitHub **Pre-release**
