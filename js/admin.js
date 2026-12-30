@@ -614,7 +614,7 @@
             btn.classList.add('ns-working')
             tick()
             const clock = setInterval(tick, 1000)
-            say(t('Downloading the GeoNames town list (about 17 MB) and rebuilding it on the server. This usually takes under a minute.'), 'busy')
+            say(t('Downloading the GeoNames town list (about 10 MB) and rebuilding it on the server. This usually takes under a minute.'), 'busy')
             const toast = (text, ok) => {
                 if (window.OC && OC.Notification && OC.Notification.showTemporary) OC.Notification.showTemporary(text, { type: ok ? 'success' : 'error' })
             }

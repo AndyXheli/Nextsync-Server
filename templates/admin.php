@@ -232,7 +232,7 @@
                     <div class="ns-townlist">
                         <div>
                             <strong><?php p($l->t('Town list')); ?></strong>
-                            <p class="ns-muted"><?php p($l->t('Place names are looked up on this server. Updating downloads the latest public town list from GeoNames (about 17 MB); nothing about your users or their photos is sent.')); ?></p>
+                            <p class="ns-muted"><?php p($l->t('Place names are looked up on this server. Updating downloads the latest public town list from GeoNames (about 10 MB); nothing about your users or their photos is sent.')); ?></p>
                             <p class="ns-credit ns-muted"><?php p($l->t('Place names: GeoNames (geonames.org), CC BY 4.0.')); ?> <span id="ns-places-info"></span></p>
                         </div>
                         <button type="button" id="ns-places-update" class="button"><?php p($l->t('Update place list')); ?></button>

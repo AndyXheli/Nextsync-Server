@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.22.7-beta.5 - 2026-12-30
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Places are named after the town or city:** photos in big cities were sometimes named after a
+  nearby neighborhood (for example "Chinatown" for a photo elsewhere in San Francisco). The place
+  list now leaves out neighborhoods, so they show the city. Existing photos are renamed on their
+  own, and memories (trips, Year in places) follow.
+- **Update place list** on the admin page now downloads the list straight from GeoNames, with the
+  same rule.
+
 ## 1.22.7-beta.4 - 2026-12-29
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
