@@ -119,7 +119,7 @@ class PlaceListService {
             throw new \RuntimeException('Could not open the downloaded list.');
         }
         // One place per line, tab separated: 1 name, 4 latitude, 5 longitude, 7 feature code,
-        // 8 country code.
+        // 8 country code, 14 population.
         $cells = [];
         $count = 0;
         while (($line = fgets($in)) !== false) {
@@ -134,7 +134,7 @@ class PlaceListService {
             $lat = (float)$c[4];
             $lon = (float)$c[5];
             $key = (int)floor($lat) . ',' . (int)floor($lon);
-            $cells[$key] = ($cells[$key] ?? '') . sprintf("%.4f\t%.4f\t%s\t%s\n", $lat, $lon, $name, $c[8]);
+            $cells[$key] = ($cells[$key] ?? '') . sprintf("%.4f\t%.4f\t%s\t%s\t%d\n", $lat, $lon, $name, $c[8], (int)($c[14] ?? 0));
             $count++;
         }
         fclose($in);

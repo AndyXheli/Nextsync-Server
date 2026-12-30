@@ -6,7 +6,8 @@ usage: scripts/build-places.py cities1000.zip   (or the unzipped cities1000.txt)
 Parts of a city (neighborhoods, feature code PPLX) and places that no longer exist are left out,
 so a photo is named after its town or city. lib/Service/PlaceListService.php builds the same files
 with the same rules (admin page "Update place list"); change both together.
-places.tsv rows are grouped by 1-degree map square; the index maps "lat,lon" squares to
+places.tsv rows: lat, lon, name, country, population (bigger places reach further when naming a
+photo, see lib/Service/PlaceFinder.php). Rows are grouped by 1-degree map square; the index maps "lat,lon" squares to
 [byte offset, byte length], so a lookup only reads the squares around a point.
 """
 import io, json, math, os, sys, time, zipfile
@@ -42,7 +43,8 @@ for line in lines(sys.argv[1]):
     if not name:
         continue
     key = f"{math.floor(lat)},{math.floor(lon)}"
-    cells.setdefault(key, []).append(f"{lat:.4f}\t{lon:.4f}\t{name}\t{c[8]}\n")
+    pop = int(c[14]) if len(c) > 14 and c[14].isdigit() else 0
+    cells.setdefault(key, []).append(f"{lat:.4f}\t{lon:.4f}\t{name}\t{c[8]}\t{pop}\n")
 
 count = sum(len(v) for v in cells.values())
 if count < 50000:
