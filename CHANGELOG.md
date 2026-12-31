@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **4K videos ready before you play them (optional, off by default):** a new checkbox on the admin page
+  lets the server make the smaller copies of 4K videos in the background, the newest first, one at a
+  time. It stands still while a video someone is watching is converted, and stays within the space you
+  set for copies.
+- **Better colours for HDR videos:** white is nearly white instead of grey, and skin tones are no
+  longer too dark. Older copies of HDR videos are remade by themselves.
+- **Faster conversion** of 60 fps videos.
+
 ## 1.22.7-beta.11 - 2026-12-31
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

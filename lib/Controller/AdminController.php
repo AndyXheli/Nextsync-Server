@@ -64,14 +64,14 @@ class AdminController extends Controller {
         return new DataResponse($this->setup->info($test));
     }
 
-    /** Video conversion settings: on/off, space for the copies, ffmpeg's path ('' = automatic). */
-    public function saveVideo(bool $enabled = true, int $cacheGb = 20, string $ffmpeg = ''): DataResponse {
+    /** Video conversion settings: on/off, space for the copies, ffmpeg's path ('' = automatic), 4K videos ahead of time. */
+    public function saveVideo(bool $enabled = true, int $cacheGb = 20, string $ffmpeg = '', ?bool $prepare = null): DataResponse {
         try {
             $this->videos->setFfmpegPath($ffmpeg);
         } catch (\InvalidArgumentException $e) {
             return new DataResponse(['error' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
         }
-        $this->videos->configure($enabled, $cacheGb);
+        $this->videos->configure($enabled, $cacheGb, $prepare);
         return new DataResponse($this->setup->info());
     }
 

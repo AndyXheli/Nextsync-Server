@@ -97,6 +97,7 @@ or endorsed by Nextcloud GmbH.
         <job>OCA\NextSync\BackgroundJob\BackfillJob</job>
         <job>OCA\NextSync\BackgroundJob\PruneChangesJob</job>
         <job>OCA\NextSync\BackgroundJob\VideoCacheJob</job>
+        <job>OCA\NextSync\BackgroundJob\VideoPrepareJob</job>
         <job>OCA\NextSync\BackgroundJob\SmartAlbumJob</job>
         <job>OCA\NextSync\BackgroundJob\PlaceListJob</job>
     </background-jobs>
