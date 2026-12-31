@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Video conversion is off by default and marked experimental.** Videos play as the original files
+  unless an admin turns conversion on (Administration → NextSync → Video playback, or
+  `occ config:app:set nextsync video_transcode --value=yes`). Converting 4K or HDR video can take
+  longer than playing the original. Servers where an admin already turned it on keep it on.
+
 ## 1.22.7-beta.10 - 2026-12-30
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

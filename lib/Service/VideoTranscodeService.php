@@ -16,7 +16,8 @@ use Psr\Log\LoggerInterface;
  * start playing after the first few seconds are ready. The copies are kept and reused, and trimmed
  * to a size budget (oldest-watched first).
  *
- * Needs ffmpeg on the server. Turn off with `occ config:app:set nextsync video_transcode --value=no`.
+ * Experimental and off by default. Needs ffmpeg on the server. Turn on with
+ * `occ config:app:set nextsync video_transcode --value=yes` (or on the admin page).
  * ffmpeg's path can be set with `occ config:system:set nextsync.ffmpeg --value=/path/to/ffmpeg`,
  * or on the admin page.
  */
@@ -39,7 +40,7 @@ class VideoTranscodeService {
     }
 
     public function enabled(): bool {
-        return $this->appConfig->getValueString('nextsync', 'video_transcode', 'yes') !== 'no';
+        return $this->appConfig->getValueString('nextsync', 'video_transcode', 'no') === 'yes';
     }
 
     public function budgetGb(): int {
@@ -141,7 +142,7 @@ class VideoTranscodeService {
 
     /** Whether the server can transcode (ffmpeg found, exec allowed, not turned off). */
     public function available(): bool {
-        if ($this->appConfig->getValueString('nextsync', 'video_transcode', 'yes') === 'no') {
+        if (!$this->enabled()) {
             return false;
         }
         if (!function_exists('exec') || !function_exists('proc_open')) {

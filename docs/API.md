@@ -26,8 +26,8 @@ included.
 - `live-photo-tagging` (1.15.0+): the server tags Live Photo pairs in Nextcloud itself (files
   metadata `files-live-photo` on both files, value = the other file's id), new uploads included.
   Clients don't need to PROPPATCH `nc:metadata-files-live-photo` themselves.
-- `video-transcode` (1.17.0+): 1 when the server can stream smaller copies of videos (ffmpeg found
-  and not turned off), see [Video streams](#video-streams); 0 otherwise.
+- `video-transcode` (1.17.0+): 1 when the server can stream smaller copies of videos (turned on by an admin,
+  off by default since 1.22.7; ffmpeg found), see [Video streams](#video-streams); 0 otherwise.
 - `library`, `albums` (1.19.0+): the [Library](#library) and [Albums](#albums) endpoints exist,
   and feed items carry the user's corrected `taken`/`lat`/`lon` and `archived`.
 - `feed.version == 1`: the media feed is available. Clients ignore higher versions they don't know.
