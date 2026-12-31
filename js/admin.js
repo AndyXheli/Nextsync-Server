@@ -831,7 +831,8 @@
             } else {
                 vid('ok', t('Video conversion is ready'),
                     t('ffmpeg {v} at {p}', { v: v.version || '', p: v.ffmpeg }) + ' · ' + t('{n} stored, {s} of {gb} GB', { n: num(v.copies), s: bytes(v.bytes), gb: num(v.budgetGb) })
-                    + (v.running ? ' · ' + t('{n} converting now', { n: v.running }) : ''))
+                    + (v.running ? ' · ' + t('{n} converting now', { n: v.running }) : '')
+                    + (v.preparing ? ' · ' + t('getting a 4K video ready') : ''))
             }
 
             // ---- Uploads (phone backups)
@@ -942,6 +943,7 @@
             // ---- video form and usage
             if (!$('#ns-video-form').dataset.dirty) {
                 $('#ns-video-on').checked = !!v.enabled
+                $('#ns-video-prepare').checked = !!v.prepare
                 $('#ns-video-gb').value = v.budgetGb
                 $('#ns-video-path').value = v.path || ''
                 $('#ns-video-path').placeholder = v.ffmpeg && !v.path ? t('Found: {p}', { p: v.ffmpeg }) : t('Found automatically')
@@ -1012,7 +1014,7 @@
                 const res = await fetch(url('video'), {
                     method: 'POST',
                     headers: { requesttoken: OC.requestToken, Accept: 'application/json', 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ enabled: $('#ns-video-on').checked, cacheGb: parseInt($('#ns-video-gb').value, 10) || 20, ffmpeg: $('#ns-video-path').value.trim() }),
+                    body: JSON.stringify({ enabled: $('#ns-video-on').checked, prepare: $('#ns-video-prepare').checked, cacheGb: parseInt($('#ns-video-gb').value, 10) || 20, ffmpeg: $('#ns-video-path').value.trim() }),
                 })
                 const body = await res.json().catch(() => ({}))
                 if (!res.ok) throw new Error(body.error || ('HTTP ' + res.status))
