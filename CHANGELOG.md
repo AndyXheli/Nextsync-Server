@@ -1,6 +1,7 @@
 # Changelog
 
-## Unreleased
+## 1.22.7-beta.12 - 2026-12-31
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
 - **4K videos ready before you play them (optional, off by default):** a new checkbox on the admin page
   lets the server make the smaller copies of 4K videos in the background, the newest first, one at a
