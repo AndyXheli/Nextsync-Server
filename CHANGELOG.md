@@ -1,6 +1,7 @@
 # Changelog
 
-## Unreleased
+## 1.22.7-beta.11 - 2026-12-31
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
 - **Video conversion is off by default and marked experimental.** Videos play as the original files
   unless an admin turns conversion on (Administration → NextSync → Video playback, or
