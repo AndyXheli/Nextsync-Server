@@ -823,7 +823,7 @@
             const v = x.video
             const vid = group(t('Video playback'), t('Smaller streams made with ffmpeg when a video is played. Settings are on the right.'))
             if (!v.enabled) {
-                vid('off', t('Video conversion is off'), t('Videos play as the original files.'))
+                vid('off', t('Video conversion is off'), t('Videos play as the original files. Conversion is experimental; turn it on on the right.'))
             } else if (!v.exec) {
                 vid('warn', t('Video conversion can\'t run'), t('PHP isn\'t allowed to start programs (exec and proc_open are disabled in php.ini).'))
             } else if (!v.ffmpeg) {
