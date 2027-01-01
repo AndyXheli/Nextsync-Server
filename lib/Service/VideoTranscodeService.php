@@ -336,11 +336,47 @@ class VideoTranscodeService {
      * Makes copies of 4K videos before anyone plays them, the newest first and one at a time, for up to $seconds
      * (0: starts one and leaves). It stands still while a video someone is watching is converted.
      */
-    public function prepare(int $seconds): void {
-        if (!$this->preparing() || !$this->available()) {
-            $this->stopPreparing();
+    public function prepare(int $seconds, bool $always = false): void {
+        if ((!$always && !$this->preparing()) || !$this->available()) {
+            if (!$always) {
+                $this->stopPreparing();
+            }
             return;
         }
+        // One at a time: the background job and `occ nextsync:videos` (or two of them) share the work.
+        @mkdir($this->root(), 0770, true);
+        $lock = @fopen($this->root() . '/prepare.lock', 'c');
+        if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
+            return;
+        }
+        try {
+            $this->prepareFor($seconds);
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    /** How many copies are made (and current). For `occ nextsync:videos`. */
+    public function copyCount(): int {
+        return count(array_filter($this->copyDirs(), fn (string $d) => $this->finished($d)));
+    }
+
+    /** Whether another process holds the lock (`occ nextsync:videos` says so instead of waiting). */
+    public function preparingElsewhere(): bool {
+        $lock = @fopen($this->root() . '/prepare.lock', 'c');
+        if ($lock === false) {
+            return false;
+        }
+        $busy = !flock($lock, LOCK_EX | LOCK_NB);
+        if (!$busy) {
+            flock($lock, LOCK_UN);
+        }
+        fclose($lock);
+        return $busy;
+    }
+
+    private function prepareFor(int $seconds): void {
         $until = time() + $seconds;
         $dir = $this->root() . '/' . self::PREPARING;
         while (true) {
@@ -355,7 +391,15 @@ class VideoTranscodeService {
             if (is_dir($dir) && !$this->putInPlace($dir)) {
                 return;
             }
-            if ($this->runningCount() > 0 || !$this->prepareNext($dir)) {
+            if ($this->runningCount() > 0) {
+                // Someone is watching a video being converted: wait for it, then go on.
+                if (time() >= $until) {
+                    return;
+                }
+                sleep(5);
+                continue;
+            }
+            if (!$this->prepareNext($dir)) {
                 return;
             }
         }

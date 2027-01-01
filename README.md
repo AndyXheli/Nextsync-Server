@@ -172,6 +172,7 @@ sudo -u www-data php occ files:scan --all --generate-metadata
 | `occ nextsync:delta` | Fingerprints new and changed files, and cleans up deleted ones. The same work as the background job, all at once. |
 | `occ nextsync:full` | Reads every photo and video again and corrects any wrong fingerprint. Continues the admin page's **Check everything** if one is running. |
 | `occ nextsync:status` | How many files are done, waiting and unreadable. |
+| `occ nextsync:videos [--minutes=N]` | Makes the smaller copies of 4K videos now, one after another (needs video conversion on). Run it once to do them all, then from cron like the preview generator to keep up: `*/10 * * * * php -f /var/www/nextcloud/occ nextsync:videos`. A run that finds another one still going stops at once. |
 | `occ nextsync:status --failed` | Which files couldn't be read, where they are on disk, and why. |
 | `occ nextsync:status --location` | Why some photos have no location, with a sample you can check by hand. |
 

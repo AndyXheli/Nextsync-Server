@@ -106,6 +106,7 @@ or endorsed by Nextcloud GmbH.
         <command>OCA\NextSync\Command\FullCommand</command>
         <command>OCA\NextSync\Command\StatusCommand</command>
         <command>OCA\NextSync\Command\LibraryCommand</command>
+        <command>OCA\NextSync\Command\VideosCommand</command>
     </commands>
     <navigations>
         <navigation>

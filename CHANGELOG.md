@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+Not built yet: goes into the next beta.
+
+- **New `occ nextsync:videos`:** makes the smaller copies of 4K videos one after another, without
+  the background job's 5-minute gaps. Run it once to do them all, then from cron like the preview
+  generator (`*/10 * * * * php -f /var/www/nextcloud/occ nextsync:videos`) to keep up. Only one
+  runs at a time, and it waits while someone is watching a video being converted.
+
 ## 1.22.7-beta.12 - 2026-12-31
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
