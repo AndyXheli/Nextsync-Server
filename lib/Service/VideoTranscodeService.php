@@ -31,8 +31,11 @@ class VideoTranscodeService {
     /** Default space for the copies; `occ config:app:set nextsync video_cache_gb --value=40`. */
     private const DEFAULT_BUDGET_GB = 20;
     private const SEGMENT = '/^s\d{5}\.ts$/';
-    /** Goes up when copies come out differently; 2: right colours for HDR. Older copies of HDR videos are remade. */
-    private const COPY_VERSION = 2;
+    /**
+     * Goes up when copies come out differently; older copies of HDR videos are remade.
+     * 2: right colours for HDR. 3: HDR no longer washed out (iPhone HLG video).
+     */
+    private const COPY_VERSION = 3;
 
     private ?string $ffmpeg = null;
     private bool $ffmpegChecked = false;
@@ -388,12 +391,13 @@ class VideoTranscodeService {
             $scale = 'fps=30,' . $scale;
         }
         // HDR originals (iPhone/Android HDR video): turn the colours into normal (SDR) ones, so the 8-bit
-        // copy isn't labelled HDR. White is 203 nits, as phones record it, and stays nearly white; only what's brighter
-        // is pressed together. Needs ffmpeg's zscale and tonemap filters; without them the copy is made as before.
+        // copy isn't labelled HDR. Hable keeps the contrast, so iPhone (HLG) video isn't washed out; chosen
+        // by comparing frames of a real iPhone video. Needs ffmpeg's zscale and tonemap filters; without
+        // them the copy is made as before.
         $colors = [];
         if ($probe['hdr'] && $this->hasFilters($ffmpeg, ['zscale', 'tonemap'])) {
-            $scale .= ',zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709'
-                . ',tonemap=tonemap=mobius:param=0.7:desat=0:peak=4.93,zscale=t=bt709:m=bt709:r=tv';
+            $scale .= ',zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709'
+                . ',tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv';
             $colors = ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709'];
         }
         $scale .= ',format=yuv420p';

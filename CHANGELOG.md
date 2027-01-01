@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+Not built yet: goes into the next beta.
+
+- **HDR videos no longer look washed out:** converted copies of iPhone HDR videos keep their contrast
+  and colour. Copies already made of HDR videos are remade by themselves the next time they're played.
+
 ## 1.22.7-beta.13 - 2027-01-01
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
