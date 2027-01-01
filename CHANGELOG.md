@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Each card in the Memories row has its own cover photo.** On 1 January, On this day, last year's
+  Year in places and the month card could all show the same photo (the first one of the year).
+
 ## 1.22.7-beta.12 - 2026-12-31
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
