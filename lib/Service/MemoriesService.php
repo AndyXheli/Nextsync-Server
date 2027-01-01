@@ -83,6 +83,9 @@ class MemoriesService {
                 'from' => $info['from'], 'to' => $info['to'], 'count' => $info['n'], 'cover' => $this->cover($info['first'], $uid)];
             break;
         }
+        // No two cards in the row share a cover photo (on 1 January, On this day, the year and the
+        // month would otherwise all start with the same first photo of the year).
+        $used = $dayCard ? [(int)$a['days'][self::clampDay((int)$dayCard['year'], $m, $d)]['first'] => true] : [];
 
         // Trips: recent ones (newest first), then anniversaries from past years
         $trips = [];
@@ -98,23 +101,26 @@ class MemoriesService {
                 $trips[] = $t + ['yearsAgo' => $y - $ty];
             }
         }
-        $tripCards = array_map(fn ($t) => $this->tripCard($t, $uid), array_slice($trips, 0, self::TRIP_CARDS));
+        $tripCards = [];
+        foreach (array_slice($trips, 0, self::TRIP_CARDS) as $t) {
+            $tripCards[] = $this->tripCard($t, $uid, $used);
+        }
 
         // Year in places: this year in December, last year in January
         $yearCard = null;
         $recap = $m === 12 ? $y : ($m === 1 ? $y - 1 : null);
         if ($recap !== null && isset($a['years'][$recap]) && $a['years'][$recap]['towns'] > 0) {
-            $yearCard = $this->yearCard($a, $recap, $uid);
+            $yearCard = $this->yearCard($a, $recap, $uid, $used);
         }
 
         // This month in each of the last three years: one card
         $monthYears = [];
         for ($k = 1; $k <= 3; $k++) {
             [$from, $to] = self::monthRange($y - $k, $m, $zone);
-            [$n, $first] = self::monthIn($a['days'], $y - $k, $m);
+            [$n, $firsts] = self::monthIn($a['days'], $y - $k, $m);
             if ($n > 0) {
                 $monthYears[] = ['year' => $y - $k, 'yearsAgo' => $k, 'from' => $from, 'to' => $to, 'count' => $n,
-                    'cover' => $this->cover($first, $uid)];
+                    'cover' => $this->cover(self::pick($firsts, $used), $uid)];
             }
         }
         $monthsCard = $monthYears ? ['key' => sprintf('months-%02d', $m), 'kind' => 'months', 'month' => $m, 'years' => $monthYears,
@@ -167,7 +173,8 @@ class MemoriesService {
                     'from' => $info['from'], 'to' => $info['to'], 'count' => $info['n'], 'cover' => $this->cover($info['first'], $uid)];
             }
             [$from, $to] = self::monthRange($yy, $m, $zone);
-            [$n, $first] = self::monthIn($a['days'], $yy, $m);
+            [$n, $firsts] = self::monthIn($a['days'], $yy, $m);
+            $first = $firsts[0] ?? null;
             if ($n > 0) {
                 $months[] = ['key' => sprintf('month-%04d-%02d', $yy, $m), 'kind' => 'month', 'year' => $yy, 'month' => $m, 'yearsAgo' => $y - $yy,
                     'from' => $from, 'to' => $to, 'count' => $n, 'cover' => $this->cover($first, $uid)];
@@ -326,18 +333,36 @@ class MemoriesService {
         }
     }
 
-    private function tripCard(array $t, string $uid): array {
+    private function tripCard(array $t, string $uid, ?array &$used = null): array {
+        $cover = $used === null ? $t['cover'] : self::pick(array_merge([$t['cover']], $t['ids'] ?? []), $used);
         return ['key' => 'trip-' . $t['start'], 'kind' => 'trip', 'start' => $t['start'], 'end' => $t['end'],
             'place' => $t['place'], 'country' => $t['country'], 'places' => $t['places'], 'countries' => $t['countries'],
             'yearsAgo' => $t['yearsAgo'] ?? null, 'from' => $t['from'], 'to' => $t['to'], 'count' => $t['count'],
-            'cover' => $this->cover($t['cover'], $uid)];
+            'cover' => $this->cover($cover, $uid)];
     }
 
-    private function yearCard(array $a, int $year, string $uid): array {
+    private function yearCard(array $a, int $year, string $uid, ?array &$used = null): array {
         $info = $a['years'][$year];
+        $cover = $info['cover'];
+        if ($used !== null) {
+            // Each place's photo, most photographed first; then the first photo of each day that year.
+            $cover = self::pick(array_merge($info['covers'] ?? [$info['cover']], self::monthIn($a['days'], $year, 0)[1]), $used);
+        }
         return ['key' => 'year-' . $year, 'kind' => 'year', 'year' => $year, 'from' => $info['from'], 'to' => $info['to'],
             'towns' => $info['towns'], 'countries' => $info['countries'], 'trips' => $info['trips'], 'photos' => $info['photos'],
-            'count' => $info['photos'], 'cover' => $this->cover($info['cover'], $uid)];
+            'count' => $info['photos'], 'cover' => $this->cover($cover, $uid)];
+    }
+
+    /** The first id not used yet (marked used), or the first one when all are taken. */
+    private static function pick(array $ids, array &$used): mixed {
+        $ids = array_values(array_filter($ids, static fn ($id) => $id !== null));
+        foreach ($ids as $id) {
+            if (!isset($used[(int)$id])) {
+                $used[(int)$id] = true;
+                return $id;
+            }
+        }
+        return $ids[0] ?? null;
     }
 
     /** A photo item for a file id (same fields as the photo lists), or null. */
@@ -590,6 +615,9 @@ class MemoriesService {
             }
             $yr['countries'] = count($cc);
             $yr['cover'] = $best['cover'] ?? null;
+            $byCount = $yr['places'];
+            usort($byCount, static fn ($p, $q) => $q['count'] <=> $p['count']);
+            $yr['covers'] = array_slice(array_column($byCount, 'cover'), 0, 8);
             $yr['trips'] = count(array_filter($trips, static fn ($t) => (int)substr($t['start'], 0, 4) === $y));
         }
         unset($yr);
@@ -623,17 +651,18 @@ class MemoriesService {
     }
 
     /** [photo count, first photo id] for a month, from the worked-out days (local dates). */
+    /** Photos in a month ($m 0: the whole year) and the first photo of each day with photos. */
     private static function monthIn(array $days, int $y, int $m): array {
-        $prefix = sprintf('%04d-%02d-', $y, $m);
+        $prefix = $m === 0 ? sprintf('%04d-', $y) : sprintf('%04d-%02d-', $y, $m);
         $n = 0;
-        $first = null;
+        $firsts = [];
         foreach ($days as $day => $d) {
             if (str_starts_with((string)$day, $prefix)) {
                 $n += (int)$d['n'];
-                $first ??= (int)$d['first'];
+                $firsts[] = (int)$d['first'];
             }
         }
-        return [$n, $first];
+        return [$n, $firsts];
     }
 
     /** Distance in km between two [lat, lon] points. */

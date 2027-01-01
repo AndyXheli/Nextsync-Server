@@ -1,10 +1,12 @@
 # Changelog
 
-## Unreleased
-Not built yet: goes into the next beta.
+## 1.22.7-beta.14 - 2027-01-01
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 
 - **HDR videos no longer look washed out:** converted copies of iPhone HDR videos keep their contrast
   and colour. Copies already made of HDR videos are remade by themselves the next time they're played.
+- **Each card in the Memories row has its own cover photo.** On 1 January, On this day, last year's
+  Year in places and the month card could all show the same photo (the first one of the year).
 
 ## 1.22.7-beta.13 - 2027-01-01
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
