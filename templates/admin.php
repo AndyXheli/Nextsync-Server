@@ -202,11 +202,6 @@
                         <input type="checkbox" id="ns-video-on">
                         <span><?php p($l->t('Convert videos for smooth playback (experimental)')); ?></span>
                     </label>
-                    <label class="ns-switch">
-                        <input type="checkbox" id="ns-video-prepare">
-                        <span><?php p($l->t('Get 4K videos ready in the background')); ?></span>
-                    </label>
-                    <p class="ns-muted"><?php p($l->t('4K videos then start right away the first time too. Keeps the processor busy for a while: the first round can take days on a big library.')); ?></p>
                     <label class="ns-field">
                         <span><?php p($l->t('Space for converted copies (GB)')); ?></span>
                         <input type="number" id="ns-video-gb" min="1" max="10000" step="1">
