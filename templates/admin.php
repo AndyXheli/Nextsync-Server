@@ -195,11 +195,12 @@
             <div class="ns-setup-side">
                 <div class="ns-groups" id="ns-groups-side"></div>
                 <form class="ns-card" id="ns-video-form">
-                    <h4><?php p($l->t('Video playback')); ?></h4>
+                    <h4><?php p($l->t('Video playback')); ?> <span class="ns-muted">· <?php p($l->t('Experimental')); ?></span></h4>
                     <p class="ns-muted"><?php p($l->t('When a video is played in the web app or the phone apps, ffmpeg makes a smaller stream (H.264, up to 1080p) so it starts quickly and doesn\'t stutter. Copies are kept for the next play and trimmed to the space below, least recently watched first.')); ?></p>
+                    <p class="ns-muted"><?php p($l->t('Experimental, off by default. Converting 4K or HDR video uses a lot of CPU and can take longer than playing the original. When it\'s off, videos play as the original files.')); ?></p>
                     <label class="ns-switch">
                         <input type="checkbox" id="ns-video-on">
-                        <span><?php p($l->t('Convert videos for smooth playback')); ?></span>
+                        <span><?php p($l->t('Convert videos for smooth playback (experimental)')); ?></span>
                     </label>
                     <label class="ns-field">
                         <span><?php p($l->t('Space for converted copies (GB)')); ?></span>
@@ -232,10 +233,12 @@
                     <div class="ns-townlist">
                         <div>
                             <strong><?php p($l->t('Town list')); ?></strong>
-                            <p class="ns-muted"><?php p($l->t('Place names are looked up on this server. Updating downloads the latest public town list from GeoNames (about 17 MB); nothing about your users or their photos is sent.')); ?></p>
+                            <p class="ns-muted"><?php p($l->t('Place names are looked up on this server. Updating downloads the latest public town list from GeoNames (about 10 MB); nothing about your users or their photos is sent.')); ?></p>
                             <p class="ns-credit ns-muted"><?php p($l->t('Place names: GeoNames (geonames.org), CC BY 4.0.')); ?> <span id="ns-places-info"></span></p>
                         </div>
                         <button type="button" id="ns-places-update" class="button"><?php p($l->t('Update place list')); ?></button>
+                        <p id="ns-places-stale" class="ns-places-msg" data-kind="warn" role="status" hidden></p>
+                        <label class="ns-radio ns-places-auto"><input type="checkbox" id="ns-places-auto"> <span><strong><?php p($l->t('Update the place list automatically')); ?></strong><br><small class="ns-muted"><?php p($l->t('When the list is more than 6 months old, the server downloads the latest one from GeoNames by itself (once a day check, in the background).')); ?></small></span></label>
                         <p id="ns-places-msg" class="ns-places-msg" role="status" aria-live="polite" hidden></p>
                     </div>
                 </form>

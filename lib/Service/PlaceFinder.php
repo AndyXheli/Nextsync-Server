@@ -17,9 +17,17 @@ use Psr\Log\LoggerInterface;
 class PlaceFinder {
     /** Further than this from any town: no place name (open sea, wilderness). */
     private const MAX_KM = 50.0;
+    /**
+     * Bigger places reach further: a place counts as this much closer, growing with the square root
+     * of its population and capped at REACH_MAX_KM (Manhattan, 1.6 million: 2.5 km; a town of
+     * 15,000: 0.25 km). So the city wins downtown and across a river from a small town, while a
+     * town still wins near its own center. Lists without a population column fall back to nearest.
+     */
+    private const REACH_PER_SQRT = 0.002;
+    private const REACH_MAX_KM = 3.0;
 
     private ?array $index = null;
-    /** @var array<string, list<array{0:float,1:float,2:string,3:string}>> */
+    /** @var array<string, list<array{0:float,1:float,2:string,3:string,4:int}>> */
     private array $cells = [];
     /** @var resource|null */
     private $file = null;
@@ -61,7 +69,7 @@ class PlaceFinder {
     /** @return array{0:string,1:string}|null */
     private function nearest(float $lat, float $lon): ?array {
         $best = null;
-        $bestKm = self::MAX_KM;
+        $bestScore = 0.0;
         $cy = (int)floor($lat);
         $cx = (int)floor($lon);
         // The point's square and its neighbours (a square is at most ~111 km across).
@@ -69,10 +77,14 @@ class PlaceFinder {
             for ($dx = -1; $dx <= 1; $dx++) {
                 $x = $cx + $dx;
                 $x = $x < -180 ? $x + 360 : ($x >= 180 ? $x - 360 : $x);
-                foreach ($this->cell(($cy + $dy) . ',' . $x) as [$plat, $plon, $name, $country]) {
+                foreach ($this->cell(($cy + $dy) . ',' . $x) as [$plat, $plon, $name, $country, $pop]) {
                     $km = self::km($lat, $lon, $plat, $plon);
-                    if ($km < $bestKm) {
-                        $bestKm = $km;
+                    if ($km > self::MAX_KM) {
+                        continue;
+                    }
+                    $score = $km - min(self::REACH_MAX_KM, self::REACH_PER_SQRT * sqrt($pop));
+                    if ($best === null || $score < $bestScore) {
+                        $bestScore = $score;
                         $best = [$name, $country];
                     }
                 }
@@ -105,7 +117,7 @@ class PlaceFinder {
                 foreach (explode("\n", rtrim((string)fread($this->file, (int)$length), "\n")) as $line) {
                     $p = explode("\t", $line);
                     if (count($p) >= 3) {
-                        $rows[] = [(float)$p[0], (float)$p[1], $p[2], strtoupper(trim($p[3] ?? ''))];
+                        $rows[] = [(float)$p[0], (float)$p[1], $p[2], strtoupper(trim($p[3] ?? '')), max(0, (int)($p[4] ?? 0))];
                     }
                 }
             }

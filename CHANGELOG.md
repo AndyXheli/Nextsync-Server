@@ -1,5 +1,180 @@
 # Changelog
 
+## 1.22.7 - 2027-01-01
+
+**Memories**
+- **Trips:** days when your photos were taken far from the places you're often at (home, work,
+  family: any town with photos on 10 or more days that year) become a trip, like "Chicago · Trip ·
+  Jul 2–5, 2024". A single day away has to be more than about 60 miles (100 km). A trip shows only
+  the photos taken away, day by day with the place of each day.
+- **Year in places:** how many towns, countries, trips and photos in a year, with a card for each
+  place in the order you went there.
+- **On this day** (the most recent past year with photos on today's date) and **this month through
+  the years**.
+- **Memories row** above the timeline: On this day first, then the year or a recent trip, trips and
+  this month; same-size cards, each with its own cover photo. **See all** opens the Memories page
+  with every trip, year, On this day and month.
+- **Play as a story:** trips and years play full screen, one photo at a time.
+- Memories are worked out on the server, once, and saved; they're only worked out again when your
+  photos change. The phone apps can show the same memories. Nothing leaves the server.
+
+**Screenshots filter**
+- A new **Screenshots** chip: iPhone screenshots from the mark iOS puts in them; Android, Mac and
+  Windows screenshots from their name or a `Screenshots` folder.
+
+**Places**
+- Photos are named after the **town or city**, not a nearby neighborhood (for example San Francisco
+  instead of Chinatown); bigger places win near their centre. Existing photos are renamed on their own.
+- **Update place list** downloads the list straight from GeoNames. Admins are warned (Administration
+  → Overview and the NextSync admin page) when it's more than 6 months old, and can let it update
+  itself (off by default).
+
+**Video**
+- **Video conversion is off by default and marked experimental:** videos play as the original files.
+  When an admin turns it on, a video is converted the first time it's played and the copy is kept.
+  Servers where it was already on keep it on.
+- **HDR videos no longer look washed out** in converted copies; older HDR copies are remade the next
+  time they're played. 60 fps videos convert faster.
+
+After updating, each library is re-indexed once, existing PNG images get a one-time quick check for
+screenshots, and memories are worked out once.
+
+## 1.22.7-beta.14 - 2027-01-01
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **HDR videos no longer look washed out:** converted copies of iPhone HDR videos keep their contrast
+  and colour. Copies already made of HDR videos are remade by themselves the next time they're played.
+- **Each card in the Memories row has its own cover photo.** On 1 January, On this day, last year's
+  Year in places and the month card could all show the same photo (the first one of the year).
+
+## 1.22.7-beta.13 - 2027-01-01
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Simpler video conversion:** the option to get 4K videos ready in the background is gone. When
+  conversion is on, a video is converted the first time it's played and the copy is kept for next
+  time; nothing runs in the background. Copies already made are kept and used.
+
+## 1.22.7-beta.12 - 2026-12-31
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **4K videos ready before you play them (optional, off by default):** a new checkbox on the admin page
+  lets the server make the smaller copies of 4K videos in the background, the newest first, one at a
+  time. It stands still while a video someone is watching is converted, and stays within the space you
+  set for copies.
+- **Better colours for HDR videos:** white is nearly white instead of grey, and skin tones are no
+  longer too dark. Older copies of HDR videos are remade by themselves.
+- **Faster conversion** of 60 fps videos.
+
+## 1.22.7-beta.11 - 2026-12-31
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Video conversion is off by default and marked experimental.** Videos play as the original files
+  unless an admin turns conversion on (Administration → NextSync → Video playback, or
+  `occ config:app:set nextsync video_transcode --value=yes`). Converting 4K or HDR video can take
+  longer than playing the original. Servers where an admin already turned it on keep it on.
+
+## 1.22.7-beta.10 - 2026-12-30
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **On this day comes first** in the Memories row, before Year in places and trips, like the
+  iPhone app.
+
+## 1.22.7-beta.9 - 2026-12-30
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **On this day** in the Memories row now shows the most recent past year with photos on today's
+  date (for example "4 years ago"), not only last year, the same as the iPhone app.
+- **Trips are worked out from familiar places instead of one hometown:** any town with photos on 10
+  or more days that year (plus your most-photographed town) is familiar, and a trip is time spent
+  far from all of them. A second home or a weekend place no longer shows up as trips, and a day of
+  photos from home (for example ones someone sent you) no longer splits a trip in two. Memories are
+  worked out again once after updating.
+
+## 1.22.7-beta.8 - 2026-12-30
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Memories row matches the phone apps:** the cards above the timeline are all the same size,
+  three across on a phone (six on a wide screen), instead of one wide card.
+
+## 1.22.7-beta.7 - 2026-12-30
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Screenshots filter:** a new **Screenshots** chip next to Live Photos. iPhone screenshots are
+  found from the "Screenshot" mark iOS puts in their details; Android, Mac and Windows screenshots
+  from their name (`Screenshot…`) or a `Screenshots` folder.
+- After updating, existing PNG images get a one-time quick check in the background (only the start
+  of each file is read), and each library is re-indexed once.
+
+## 1.22.7-beta.6 - 2026-12-30
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Place list age warning:** when the place list is more than 6 months old, admins see a warning in
+  **Administration → Overview** and on the NextSync admin page, with a link to update it.
+- **Automatic place list updates (optional, off by default):** a new checkbox on the admin page lets
+  the server download the latest GeoNames list by itself once the list is 6 months old. If it
+  fails, the warning says why.
+
+## 1.22.7-beta.5 - 2026-12-30
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Places are named after the town or city:** photos in big cities were sometimes named after a
+  nearby neighborhood (for example "Chinatown" for a photo elsewhere in San Francisco). The place
+  list now leaves out neighborhoods, so they show the city. Existing photos are renamed on their
+  own, and memories (trips, Year in places) follow.
+- **Update place list** on the admin page now downloads the list straight from GeoNames, with the
+  same rule.
+
+## 1.22.7-beta.4 - 2026-12-29
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Memories page:** **See all** next to the Memories row opens one page with everything: For you,
+  Trips, Year in places, On this day (today's date in every past year) and this month through the
+  years. The phone apps will show the same page.
+- **Lighter on the server:** memories are worked out once and saved, and only worked out again
+  when your photos change (added, deleted, moved in time or given a place). Opening the app just
+  reads them, and they're kept through server restarts. Deleting a user removes theirs.
+- **Tidier:** Year in places moved from Places to the Memories page, and the separate All trips link
+  is gone (trips are on the Memories page).
+
+## 1.22.7-beta.3 - 2026-12-29
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Trips show only the trip's photos:** a trip's page no longer includes photos taken at home on
+  the same days (for example before leaving). It shows the photos taken away, plus photos without a
+  place taken in between.
+- **A one-day visit nearby isn't a trip any more:** a single day away has to be more than about 60
+  miles (100 km) from home. Two or more days away still count from about 30 miles (50 km).
+- **More trips:** the Memories row shows trips from around this time of year (within a month) in
+  past years, filling the free places, and **All trips** next to "Memories" opens every trip by year.
+- **Faster memories:** the server keeps the worked-out memories for 10 minutes (starting afresh as
+  soon as photos or places change), and the web app keeps them while it's open, so Year in places
+  on Places and the Memories row show at once when you come back to them.
+
+## 1.22.7-beta.2 - 2026-12-29
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+- **Memories row, tidier:** at most 4 cards, always in the same order. The most special memory
+  (Year in places in December and January, otherwise a recent trip, otherwise On this day) is shown
+  wide at the front.
+- **This month in past years** is now one card ("December · 2025 · 2024 · 2023") with a slice of
+  each year, instead of a card per year. It opens a page with a card for each year.
+
+## 1.22.7-beta.1 - 2026-12-29
+Beta: for testing. Back up first; Nextcloud can't go back to an older version.
+
+**Memories: trips and Year in places**
+- **Trips:** NextSync spots days when your photos were taken away from your usual town (more than
+  about 30 miles / 50 km) and groups them into a trip, like "Chicago · Trip · Jul 2–5, 2024". Recent trips and trips
+  from this week in past years show in the Memories row above the timeline. A trip's page shows its
+  photos day by day, with the place of each day.
+- **Year in places:** in December and January, a card for the year: how many towns, countries,
+  trips and photos, then a card for each place in the order you went there, marked "first visit"
+  where it was. Every year can be opened from the top of Places.
+- **Play as a story:** trips and years play full screen, one photo at a time (tap, arrow keys or
+  Esc).
+- Memories are worked out on the server from the place names NextSync already has, so the phone
+  apps can show the same ones. Nothing new leaves the server.
+
 ## 1.22.6 - 2026-12-27
 
 - **Video playback:** the smaller stream for big phone videos (4K, 60/120 fps, HDR) is made much

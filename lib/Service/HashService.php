@@ -53,6 +53,9 @@ class HashService {
     }
 
     private static function metaDiffers(array $a, array $b): bool {
+        if (!empty($a['screenshot']) !== !empty($b['screenshot'])) {
+            return true;
+        }
         foreach (['lat', 'lon', 'taken', 'width', 'height'] as $k) {
             $x = $a[$k] ?? null;
             $y = $b[$k] ?? null;
@@ -578,7 +581,7 @@ class HashService {
 
     private function row(int $fileId): ?array {
         $qb = $this->db->getQueryBuilder();
-        $qb->select('sha1', 'mtime', 'size', 'user_id', 'verified', 'exif_lat', 'exif_lon', 'exif_taken', 'exif_state', 'width', 'height')->from(self::TABLE)
+        $qb->select('sha1', 'mtime', 'size', 'user_id', 'verified', 'exif_lat', 'exif_lon', 'exif_taken', 'exif_state', 'width', 'height', 'exif_screenshot')->from(self::TABLE)
             ->where($qb->expr()->eq('fileid', $qb->createNamedParameter($fileId, IQueryBuilder::PARAM_INT)));
         $result = $qb->executeQuery();
         $row = $result->fetch();
@@ -595,6 +598,7 @@ class HashService {
             'taken' => $row['exif_taken'] === null ? null : (int)$row['exif_taken'],
             'width' => $row['width'] === null ? null : (int)$row['width'],
             'height' => $row['height'] === null ? null : (int)$row['height'],
+            'screenshot' => (int)($row['exif_screenshot'] ?? 0) === 1,
         ];
         $row['exif_state'] = (int)($row['exif_state'] ?? 0);
         return $row;
@@ -605,7 +609,7 @@ class HashService {
      */
     private function store(int $fileId, string $sha1, int $mtime, int $size, string $userId, bool $verified = true, ?array $exif = null, ?string $failReason = null): void {
         $previous = $this->row($fileId);
-        $none = ['lat' => null, 'lon' => null, 'taken' => null, 'width' => null, 'height' => null];
+        $none = ['lat' => null, 'lon' => null, 'taken' => null, 'width' => null, 'height' => null, 'screenshot' => false];
         if ($exif !== null) {
             $exif += $none;
             $exifState = 1;
@@ -637,6 +641,7 @@ class HashService {
                 'exif_state' => $qb->createNamedParameter($exifState, IQueryBuilder::PARAM_INT),
                 'width' => $qb->createNamedParameter($exif['width'], $exif['width'] === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT),
                 'height' => $qb->createNamedParameter($exif['height'], $exif['height'] === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT),
+                'exif_screenshot' => $qb->createNamedParameter(empty($exif['screenshot']) ? 0 : 1, IQueryBuilder::PARAM_INT),
                 'fail_reason' => $qb->createNamedParameter($sha1 === '' ? $failReason : null),
             ])->executeStatement();
             $this->db->commit();

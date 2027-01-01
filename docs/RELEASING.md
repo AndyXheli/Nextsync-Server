@@ -60,7 +60,9 @@
 Try changes on the `beta` branch before they reach `main`.
 
 1. Branch from `beta` and open pull requests into `beta` (not `main`).
-2. Give each beta a pre-release version in `appinfo/info.xml`, with a matching CHANGELOG entry:
+2. Changes don't change the version: each pull request adds its notes under `## Unreleased` at
+   the top of the CHANGELOG, so merging it builds nothing. To build a beta, open one pull request
+   that sets the next pre-release version in `appinfo/info.xml` and renames `## Unreleased` to it:
    `1.19.0-beta.1`, `1.19.0-beta.2`, then `1.19.0-rc.1` when it's nearly done. CI refuses a plain
    version on `beta`.
 3. Each merge into `beta` with a new version publishes a GitHub **Pre-release**
@@ -79,11 +81,14 @@ already published, so every upload needs a new version number.
 
 ## Place list
 
-`data/places.tsv` and `data/places-index.json` ship with the app. To rebuild them from a fresh
-GeoNames-based `cities.json`:
+`data/places.tsv` and `data/places-index.json` ship with the app, built from GeoNames
+`cities1000.zip` without parts of cities (neighborhoods). To refresh them: make a branch from beta,
+run **Actions → Place list → Run workflow** on it (it downloads GeoNames, rebuilds and commits the
+files), then open a pull request into beta. By hand:
 
 ```bash
-python3 scripts/build-places.py cities.json
+curl -fsSLO https://download.geonames.org/export/dump/cities1000.zip
+python3 scripts/build-places.py cities1000.zip
 ```
 
 Admins can also refresh the list on a running server with **Update place list** on the admin page;

@@ -429,6 +429,8 @@
 #nextsync-admin .ns-townlist > div { flex: 1 1 200px; min-width: 0; }
 #nextsync-admin .ns-townlist p { margin: 4px 0 0; font-size: 13px; }
 #nextsync-admin .ns-townlist .ns-places-msg { flex-basis: 100%; margin: 0; padding: 8px 10px; border-radius: 6px; font-size: 13px; background: var(--color-background-dark); }
+#nextsync-admin .ns-townlist .ns-places-msg[data-kind="warn"] { background: var(--color-warning, #a37200); color: #fff; }
+#nextsync-admin .ns-townlist .ns-places-auto { flex-basis: 100%; }
 
 /* Phone apps card (Overview): QR codes, black on white so phones read them in dark mode too */
 #nextsync-admin .ns-apps-card { margin: 0 0 20px; }

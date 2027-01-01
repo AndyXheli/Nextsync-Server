@@ -28,7 +28,7 @@ downloading or listing everything.
 - **Map:** a full-page map of where photos were taken, with the photos in view a click away.
 - **People and Things:** from Nextcloud's Recognize app, if installed. Name, merge and fix people.
 - **Folders**, and **changing the date or place** of one photo or many (files aren't rewritten).
-- **Smooth video playback:** smaller streams made with ffmpeg on the server.
+- **Smaller video streams (experimental, off by default):** made with ffmpeg on the server.
 
 **For the phone apps**
 
@@ -67,7 +67,7 @@ downloading or listing everything.
 
 For the web app (all optional; the admin page's **Web app and server** section checks each one):
 
-- **ffmpeg** for smooth video playback (`sudo apt install ffmpeg`)
+- **ffmpeg** for smaller video streams, if you turn them on (`sudo apt install ffmpeg`)
 - Nextcloud previews for **HEIC** (iPhone photos) and **videos**: add `OC\Preview\HEIC` and
   `OC\Preview\Movie` to `enabledPreviewProviders` in `config.php`
 - A memory cache (**APCu**, `memcache.local`) so big libraries load quickly

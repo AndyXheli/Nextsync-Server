@@ -496,7 +496,33 @@
             $('#ns-places-info').textContent = p.count
                 ? t('Place list: {n} towns, from {d}.', { n: num(p.count), d: new Date(p.built * 1000).toLocaleDateString() })
                 : ''
+            const stale = $('#ns-places-stale')
+            const warn = p.auto && p.autoError
+                ? t('Automatic update failed: {e}. Use Update place list.', { e: p.autoError })
+                : (p.stale ? t('The place list is {m} months old. Update it to get the latest town names.', { m: Math.floor(p.ageDays / 30) }) : '')
+            stale.hidden = !warn
+            stale.textContent = warn
+            $('#ns-places-auto').checked = !!p.auto
         }
+        $('#ns-places-auto').addEventListener('change', async (e) => {
+            const box = e.target
+            box.disabled = true
+            try {
+                const res = await fetch(url('places/auto'), {
+                    method: 'POST',
+                    headers: { requesttoken: OC.requestToken, Accept: 'application/json', 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ on: box.checked }),
+                })
+                const body = await res.json().catch(() => ({}))
+                if (!res.ok || !body.placeList) throw new Error(t('the server answered HTTP {s}', { s: res.status }))
+                renderPlaceList(body.placeList)
+            } catch (err) {
+                box.checked = !box.checked
+                if (window.OC && OC.Notification) OC.Notification.showTemporary(t('Could not save: {e}', { e: err.message }), { type: 'error' })
+            } finally {
+                box.disabled = false
+            }
+        })
 
         function fail(err) {
             running = false
@@ -614,7 +640,7 @@
             btn.classList.add('ns-working')
             tick()
             const clock = setInterval(tick, 1000)
-            say(t('Downloading the GeoNames town list (about 17 MB) and rebuilding it on the server. This usually takes under a minute.'), 'busy')
+            say(t('Downloading the GeoNames town list (about 10 MB) and rebuilding it on the server. This usually takes under a minute.'), 'busy')
             const toast = (text, ok) => {
                 if (window.OC && OC.Notification && OC.Notification.showTemporary) OC.Notification.showTemporary(text, { type: ok ? 'success' : 'error' })
             }
@@ -797,7 +823,7 @@
             const v = x.video
             const vid = group(t('Video playback'), t('Smaller streams made with ffmpeg when a video is played. Settings are on the right.'))
             if (!v.enabled) {
-                vid('off', t('Video conversion is off'), t('Videos play as the original files.'))
+                vid('off', t('Video conversion is off'), t('Videos play as the original files. Conversion is experimental; turn it on on the right.'))
             } else if (!v.exec) {
                 vid('warn', t('Video conversion can\'t run'), t('PHP isn\'t allowed to start programs (exec and proc_open are disabled in php.ini).'))
             } else if (!v.ffmpeg) {

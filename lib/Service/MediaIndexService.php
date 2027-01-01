@@ -22,9 +22,12 @@ use Psr\Log\LoggerInterface;
  */
 class MediaIndexService {
     public const TABLE = 'nextsync_media';
+    /** Worked-out memories (MemoriesService); built from this table, so forgotten with it. */
+    public const MEMORIES = 'nextsync_memories';
     public const STATE = 'nextsync_media_state';
     /** Bump when what a row holds changes: every user's rows are rebuilt. */
-    public const FORMAT = 1;
+    /** Raise when how rows are worked out changes: every user's index is rebuilt once. 2: screenshots. */
+    public const FORMAT = 2;
     /** More changes than this since the last sync: rebuild in the background instead. */
     private const MAX_CHANGES = 20000;
     /** How often to look for files that arrived without a change (files:scan), in seconds. */
@@ -220,8 +223,27 @@ class MediaIndexService {
     }
 
     /** A user's rows and state (user deleted, or to force a rebuild). */
+    /**
+     * A short fingerprint of the user's photos: changes when a photo is added, removed, archived,
+     * re-dated or gets another place or position, and not otherwise. One indexed query.
+     */
+    public function fingerprint(string $userId): string {
+        $qb = $this->db->getQueryBuilder();
+        $f = $qb->func();
+        $qb->selectAlias($f->count('fileid'), 'n')->selectAlias($f->max('fileid'), 'maxid')
+            ->selectAlias($f->sum('fileid'), 'ids')->selectAlias($f->sum('taken'), 'taken')
+            ->selectAlias($f->sum('flags'), 'flags')->selectAlias($f->count('place'), 'placed')
+            ->selectAlias($f->count('lat'), 'located')->selectAlias($f->sum('lat'), 'lat')->selectAlias($f->sum('lon'), 'lon')
+            ->from(self::TABLE)->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
+        $result = $qb->executeQuery();
+        $row = $result->fetch(\PDO::FETCH_NUM) ?: [];
+        $result->closeCursor();
+        $row[] = (int)($this->placeList->info()['built'] ?? 0);
+        return md5(implode('|', array_map(static fn ($v) => (string)$v, $row)));
+    }
+
     public function forgetUser(string $userId): void {
-        foreach ([self::TABLE, self::STATE] as $t) {
+        foreach ([self::TABLE, self::STATE, self::MEMORIES] as $t) {
             $qb = $this->db->getQueryBuilder();
             $qb->delete($t)->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))->executeStatement();
         }
@@ -412,7 +434,7 @@ class MediaIndexService {
      */
     private function buildRows(int $storage, ?array $parents): array {
         $qb = $this->db->getQueryBuilder();
-        $qb->select('f.fileid', 'f.parent', 'f.name', 'f.mtime', 'm.mimetype', 'h.exif_taken', 'h.exif_lat', 'h.exif_lon', 'e.taken', 'e.archived', 'e.lat', 'e.lon', 'e.no_location')
+        $qb->select('f.fileid', 'f.parent', 'f.name', 'f.path', 'f.mtime', 'm.mimetype', 'h.exif_taken', 'h.exif_lat', 'h.exif_lon', 'h.exif_screenshot', 'e.taken', 'e.archived', 'e.lat', 'e.lon', 'e.no_location')
             ->selectAlias('e.fileid', 'e_fileid')
             ->from('filecache', 'f')
             ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
@@ -451,7 +473,8 @@ class MediaIndexService {
             $located = !$noLoc && ($r['lat'] !== null || $r['exif_lat'] !== null);
             $edited = $r['e_fileid'] !== null && ($r['taken'] !== null || $r['lat'] !== null || $noLoc);
             $flags = ($video ? LibraryService::F_VIDEO : 0) | ((int)($r['archived'] ?? 0) === 1 ? LibraryService::F_ARCHIVED : 0)
-                | ($located ? LibraryService::F_LOCATED : 0) | ($edited ? LibraryService::F_EDITED : 0);
+                | ($located ? LibraryService::F_LOCATED : 0) | ($edited ? LibraryService::F_EDITED : 0)
+                | (!$video && LibraryService::isScreenshot((string)$r['name'], (string)$r['path'], (int)($r['exif_screenshot'] ?? 0) === 1) ? LibraryService::F_SCREENSHOT : 0);
             [$place, $country] = $lat !== null ? $this->placeOf($lat, $lon) : [null, null];
             $rows[$id] = ['fileid' => $id, 'parent' => (int)$r['parent'], 'taken' => $taken, 'flags' => $flags, 'lat' => $lat, 'lon' => $lon, 'place' => $place, 'country' => $country];
             $gk = $r['parent'] . '|' . LivePhotoService::stem((string)$r['name']);

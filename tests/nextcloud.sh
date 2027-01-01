@@ -34,6 +34,8 @@ else
     occ maintenance:install --database sqlite --admin-user admin --admin-pass "$pass" --data-dir "$data"
 fi
 occ config:system:set trusted_domains 1 --value=127.0.0.1
+# No App Store: otherwise "occ upgrade" swaps in the store's newest NextSync instead of the build under test.
+occ config:system:set appstoreenabled --value=false --type=boolean
 occ background:cron
 occ status
 
@@ -41,9 +43,16 @@ section "Newest published NextSync"
 version=$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' "$repo/appinfo/info.xml")
 prev=''
 if [ -n "${GH_TOKEN:-}" ] && [ -n "${REPO:-}" ]; then
-    # The newest release that isn't this version, so the upgrade step really upgrades.
-    asset=$(gh api "repos/$REPO/releases?per_page=20" --jq "[.[] | select(.tag_name != \"v$version\") | .assets[]
-        | select(.name | endswith(\".tar.gz\"))][0].browser_download_url // empty")
+    # The newest release older than this build, so the upgrade step really upgrades (just after a release,
+    # beta's version can still be below the released one: 1.22.6-beta.2 sorts before 1.22.6).
+    asset=$(gh api "repos/$REPO/releases?per_page=30" --jq '.[] | [.tag_name, ([.assets[] | select(.name | endswith(".tar.gz")) | .browser_download_url][0] // "")] | @tsv' \
+        | while IFS=$'\t' read -r tag url; do
+            [ -n "$url" ] || continue
+            if php -r 'exit(version_compare($argv[1], $argv[2], "<") ? 0 : 1);' "${tag#v}" "$version"; then
+                echo "$url"
+                break
+            fi
+        done)
     if [ -n "$asset" ]; then
         curl -fsSL --retry 3 "$asset" | tar -xz -C "$nc/apps"
         # --force: the published version may not list this Nextcloud yet (a new major being tested).
@@ -135,6 +144,8 @@ api alice GET media
 expect ".ocs.data.items | length == $media" "media feed: expected $media items"
 api alice GET 'photos/days'
 expect ".ocs.data.total == $media" "days: expected $media photos and videos"
+api alice GET 'photos/days?filter=screenshots'
+expect '.ocs.data.total == 0' 'days: test photos are not screenshots'
 api alice GET photos
 api alice GET duplicates
 expect '.ocs.data.groups | length == 1' 'duplicates: expected one group (the photo and its copy)'
@@ -144,6 +155,14 @@ api alice GET tags
 api alice GET places
 api alice GET 'places/search?q=par'
 api alice GET 'settings/timeline'
+api alice GET 'memories?tz=America/Chicago'
+expect '.ocs.data.memories | type == "array"' 'memories: no list'
+api alice GET 'memories/years'
+api alice GET 'memories/trips'
+api alice GET 'memories/page?tz=America/Chicago'
+expect '.ocs.data.shelves | type == "array"' 'memories page: no shelves'
+api alice GET 'photos?view=trip:1999-01-01'
+call alice GET '/ocs/v2.php/apps/nextsync/api/v1/memories/trip/1999-01-01' 404
 api alice GET 'search?q=sea'
 api alice GET 'map/clusters?bounds=-90,90,-180,180&zoom=2'
 api alice GET map

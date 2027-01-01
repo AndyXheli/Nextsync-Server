@@ -1,0 +1,51 @@
+name: Place list
+
+# Builds data/places.tsv and data/places-index.json from GeoNames cities1000 with
+# scripts/build-places.py, and commits them to the branch it runs on. Runs when the build script
+# changes on a branch, or by hand (Actions → Place list → Run workflow) on a new branch made from
+# beta to refresh the list. Never commits to beta or main: open a pull request from the branch.
+# Commits made by Actions don't start CI on their own, so this starts the CI and PHPStan runs itself.
+
+on:
+  push:
+    branches-ignore: [beta, main]
+    paths:
+      - scripts/build-places.py
+      - .github/workflows/place-list.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Stop on beta or main
+        if: github.ref_name == 'beta' || github.ref_name == 'main'
+        run: |
+          echo "::error::Run this on a branch made from beta, then open a pull request."
+          exit 1
+      - uses: actions/checkout@v5
+      - name: Download GeoNames cities1000
+        run: curl -fsSL --retry 3 -o /tmp/cities1000.zip https://download.geonames.org/export/dump/cities1000.zip
+      - name: Build the place list
+        run: python3 scripts/build-places.py /tmp/cities1000.zip
+      - name: Commit and start the checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- data/places.tsv data/places-index.json; then
+            echo "The place list is unchanged."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data/places.tsv data/places-index.json data/places-meta.json
+          git commit -q -m "Place list: rebuilt from GeoNames cities1000 ($(jq .count data/places-meta.json) places)"
+          git push -q origin "HEAD:$BRANCH"
+          gh workflow run ci.yml --ref "$BRANCH"
+          gh workflow run phpstan.yml --ref "$BRANCH"

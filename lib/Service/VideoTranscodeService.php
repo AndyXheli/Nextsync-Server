@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\NextSync\Service;
 
+use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\Files\File;
 use OCP\Files\IRootFolder;
 use OCP\IAppConfig;
@@ -16,7 +17,11 @@ use Psr\Log\LoggerInterface;
  * start playing after the first few seconds are ready. The copies are kept and reused, and trimmed
  * to a size budget (oldest-watched first).
  *
- * Needs ffmpeg on the server. Turn off with `occ config:app:set nextsync video_transcode --value=no`.
+ * A server without a fast processor or GPU converts a 4K video slower than it plays, so the first time it's
+ * watched it can stop now and then; later plays use the finished copy.
+ *
+ * Experimental and off by default. Needs ffmpeg on the server. Turn on with
+ * `occ config:app:set nextsync video_transcode --value=yes` (or on the admin page).
  * ffmpeg's path can be set with `occ config:system:set nextsync.ffmpeg --value=/path/to/ffmpeg`,
  * or on the admin page.
  */
@@ -26,6 +31,11 @@ class VideoTranscodeService {
     /** Default space for the copies; `occ config:app:set nextsync video_cache_gb --value=40`. */
     private const DEFAULT_BUDGET_GB = 20;
     private const SEGMENT = '/^s\d{5}\.ts$/';
+    /**
+     * Goes up when copies come out differently; older copies of HDR videos are remade.
+     * 2: right colours for HDR. 3: HDR no longer washed out (iPhone HLG video).
+     */
+    private const COPY_VERSION = 3;
 
     private ?string $ffmpeg = null;
     private bool $ffmpegChecked = false;
@@ -39,7 +49,7 @@ class VideoTranscodeService {
     }
 
     public function enabled(): bool {
-        return $this->appConfig->getValueString('nextsync', 'video_transcode', 'yes') !== 'no';
+        return $this->appConfig->getValueString('nextsync', 'video_transcode', 'no') === 'yes';
     }
 
     public function budgetGb(): int {
@@ -88,11 +98,19 @@ class VideoTranscodeService {
         return $m[1];
     }
 
-    /** Whether the video is HDR (PQ or HLG), from ffmpeg's description of the file. */
-    private function isHdr(string $ffmpeg, string $source): bool {
+    /** @return array{hdr:bool, fps:float} from ffmpeg's description of the file. HDR: PQ or HLG. */
+    private function probe(string $ffmpeg, string $source): array {
         $out = [];
         @exec(escapeshellarg($ffmpeg) . ' -hide_banner -i ' . escapeshellarg($source) . ' 2>&1', $out);
-        return (bool)preg_match('/smpte2084|arib-std-b67/', implode("\n", $out));
+        foreach ($out as $line) {
+            if (str_contains($line, 'Video:')) {
+                return [
+                    'hdr' => str_contains($line, 'smpte2084') || str_contains($line, 'arib-std-b67'),
+                    'fps' => preg_match('/([\d.]+) fps/', $line, $m) ? (float)$m[1] : 0.0,
+                ];
+            }
+        }
+        return ['hdr' => false, 'fps' => 0.0];
     }
 
     /** @var array<string,bool> */
@@ -141,7 +159,7 @@ class VideoTranscodeService {
 
     /** Whether the server can transcode (ffmpeg found, exec allowed, not turned off). */
     public function available(): bool {
-        if ($this->appConfig->getValueString('nextsync', 'video_transcode', 'yes') === 'no') {
+        if (!$this->enabled()) {
             return false;
         }
         if (!function_exists('exec') || !function_exists('proc_open')) {
@@ -198,6 +216,10 @@ class VideoTranscodeService {
     public function playlist(File $file, int $waitSeconds = 12): ?string {
         $dir = $this->dirFor($file);
         $playlist = $dir . '/index.m3u8';
+        // Made with the old colours: remade now.
+        if ($this->finished($dir) && $this->outdated($file, $dir)) {
+            $this->remove($dir);
+        }
         if (!$this->finished($dir) && !$this->running($dir)) {
             if (is_file($dir . '/failed')) {
                 return null;
@@ -248,7 +270,7 @@ class VideoTranscodeService {
         $budget = $this->budgetGb() * 1024 * 1024 * 1024;
         $dirs = [];
         $total = 0;
-        foreach (glob($root . '/*', GLOB_ONLYDIR) ?: [] as $dir) {
+        foreach ($this->copyDirs() as $dir) {
             if ($this->running($dir)) {
                 continue;
             }
@@ -279,7 +301,7 @@ class VideoTranscodeService {
     public function stats(): array {
         $copies = 0;
         $bytes = 0;
-        foreach (glob($this->root() . '/*', GLOB_ONLYDIR) ?: [] as $dir) {
+        foreach ($this->copyDirs() as $dir) {
             $copies++;
             foreach (glob($dir . '/*') ?: [] as $f) {
                 $bytes += (int)@filesize($f);
@@ -292,7 +314,7 @@ class VideoTranscodeService {
         ];
     }
 
-    // MARK: - Internals
+    // MARK: - Ahead of time
 
     private function root(): string {
         return rtrim($this->config->getSystemValueString('datadirectory', \OC::$SERVERROOT . '/data'), '/')
@@ -314,20 +336,29 @@ class VideoTranscodeService {
         if ($pid <= 0) {
             return false;
         }
+        // After a restart another program can have the number: then it isn't ours, and mustn't be stopped either.
+        $command = @file_get_contents('/proc/' . $pid . '/cmdline');
+        if (is_string($command)) {
+            // Empty: it has ended, but nothing has cleaned it up yet (usual in containers).
+            return str_contains($command, $dir . '/');
+        }
         if (function_exists('posix_kill')) {
             return @posix_kill($pid, 0);
         }
         return is_dir('/proc/' . $pid);
     }
 
+    /** @return string[] the folders with a copy (made, being made or failed) */
+    private function copyDirs(): array {
+        return array_values(array_filter(
+            glob($this->root() . '/*', GLOB_ONLYDIR) ?: [],
+            fn (string $d) => preg_match('/^\d+-\d+$/', basename($d)) === 1,
+        ));
+    }
+
+    /** Conversions someone is waiting for. */
     private function runningCount(): int {
-        $n = 0;
-        foreach (glob($this->root() . '/*/pid') ?: [] as $pidFile) {
-            if ($this->running(dirname($pidFile))) {
-                $n++;
-            }
-        }
-        return $n;
+        return count(array_filter($this->copyDirs(), fn (string $d) => $this->running($d)));
     }
 
     private function start(File $file, string $dir): bool {
@@ -351,16 +382,22 @@ class VideoTranscodeService {
         if (!@mkdir($dir, 0770, true) && !is_dir($dir)) {
             return false;
         }
+        $probe = $this->probe($ffmpeg, $source);
         // At most 1080p (either way round), H.264 + AAC, ~5 Mbit/s, 4-second HLS segments.
         $scale = "scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease"
             . ':force_divisible_by=2';
+        // Frames that won't be in the copy go first: shrinking and recolouring them too took a third longer.
+        if ($probe['fps'] > 31) {
+            $scale = 'fps=30,' . $scale;
+        }
         // HDR originals (iPhone/Android HDR video): turn the colours into normal (SDR) ones, so the 8-bit
-        // copy doesn't look washed out or too bright and isn't labelled HDR. Needs ffmpeg's zscale and
-        // tonemap filters; without them the copy is made as before.
+        // copy isn't labelled HDR. Hable keeps the contrast, so iPhone (HLG) video isn't washed out; chosen
+        // by comparing frames of a real iPhone video. Needs ffmpeg's zscale and tonemap filters; without
+        // them the copy is made as before.
         $colors = [];
-        if ($this->isHdr($ffmpeg, $source) && $this->hasFilters($ffmpeg, ['zscale', 'tonemap'])) {
-            $scale .= ',zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0'
-                . ',zscale=t=bt709:m=bt709:r=tv';
+        if ($probe['hdr'] && $this->hasFilters($ffmpeg, ['zscale', 'tonemap'])) {
+            $scale .= ',zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709'
+                . ',tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv';
             $colors = ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709'];
         }
         $scale .= ',format=yuv420p';
@@ -392,8 +429,30 @@ class VideoTranscodeService {
             return false;
         }
         file_put_contents($dir . '/pid', (string)$pid);
+        file_put_contents($dir . '/version', (string)self::COPY_VERSION);
         @touch($dir . '/used');
         return true;
+    }
+
+    /** A finished copy that would come out differently now. Looks into the original once, then remembers. */
+    private function outdated(File $file, string $dir): bool {
+        if ((int)@file_get_contents($dir . '/version') >= self::COPY_VERSION) {
+            return false;
+        }
+        $ffmpeg = $this->ffmpegPath();
+        try {
+            $source = $file->getStorage()->getLocalFile($file->getInternalPath());
+        } catch (\Throwable) {
+            return false;
+        }
+        if ($ffmpeg === null || !is_string($source) || !is_file($source)) {
+            return false;
+        }
+        if ($this->probe($ffmpeg, $source)['hdr'] && $this->hasFilters($ffmpeg, ['zscale', 'tonemap'])) {
+            return true;
+        }
+        @file_put_contents($dir . '/version', (string)self::COPY_VERSION);
+        return false;
     }
 
     private function remove(string $dir): void {

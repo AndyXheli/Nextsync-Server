@@ -26,8 +26,8 @@ included.
 - `live-photo-tagging` (1.15.0+): the server tags Live Photo pairs in Nextcloud itself (files
   metadata `files-live-photo` on both files, value = the other file's id), new uploads included.
   Clients don't need to PROPPATCH `nc:metadata-files-live-photo` themselves.
-- `video-transcode` (1.17.0+): 1 when the server can stream smaller copies of videos (ffmpeg found
-  and not turned off), see [Video streams](#video-streams); 0 otherwise.
+- `video-transcode` (1.17.0+): 1 when the server can stream smaller copies of videos (turned on by an admin,
+  off by default since 1.22.7; ffmpeg found), see [Video streams](#video-streams); 0 otherwise.
 - `library`, `albums` (1.19.0+): the [Library](#library) and [Albums](#albums) endpoints exist,
   and feed items carry the user's corrected `taken`/`lat`/`lon` and `archived`.
 - `feed.version == 1`: the media feed is available. Clients ignore higher versions they don't know.
@@ -180,17 +180,17 @@ by date taken. Phones can use it too. All under `/ocs/v2.php/apps/nextsync/api/v
 | `place:<name>` | Taken in a place with that name, in any country. |
 | `town:<CC>:<name>` | Taken in that town or city (`name` and `country` from `places`; `CC` is `--` when the town has no country). |
 | `country:<CC>` | Taken in that country (two-letter code from `places` → `countries`). |
+| `trip:<YYYY-MM-DD>` | A trip's own photos (its first day; see Memories). |
 | `favorites` | Starred (Nextcloud favorites), not archived. |
 | `bounds:<minLat>,<maxLat>,<minLon>,<maxLon>` | Taken inside that area (not archived). |
 | `search:<text>` | File or folder name contains the text, or the place or country, a named person, a tag or one of your albums matches it. |
 
 **Filters** (on `photos/days` and `photos`): `filter=` one or more of `photos`, `videos`, `live`
-(Live Photos), `located`, `unlocated`, `edited` (comma separated, all must match), and
+(Live Photos), `located`, `unlocated`, `edited`, `screenshots` (comma separated, all must match), and
 `from=`/`to=` (Unix seconds, inclusive).
 
-**Memories** in the web app are built from these: `view=timeline` with `from`/`to` covering one day
-(today's date a year ago) or one month (this month in each of the last 3 years), in the user's
-Nextcloud time zone. A memory with `total` 0 isn't shown. There's no separate endpoint.
+**Memories** have their own endpoints (below), so the web app and the phone apps show the same
+ones. To show a memory's photos, use `view=timeline` with its `from`/`to`.
 
 | Endpoint | What it does |
 |---|---|
@@ -221,7 +221,8 @@ Nextcloud time zone. A memory with `total` 0 isn't shown. There's no separate en
 
 **Items** have the same fields as the media feed (without `sha1`), plus `name`, `owner`,
 `dateSource` (`edited`, `file` or `modified` when the file has no date and its last-change time is
-used), `archived`, `edited` and `favorite` (starred by you; always `false` for other people's
+used), `archived`, `edited`, `screenshot` (marked as one in its details, as iPhone does, or
+named `Screenshot…` / in a `Screenshots` folder) and `favorite` (starred by you; always `false` for other people's
 photos). `path` is `null` for other people's photos (shared albums).
 
 **Changing date and place** (`POST photos/edit`): only your own files, up to 5,000 at once.
@@ -240,6 +241,72 @@ files are never rewritten.
 
 **Your own originals:** `GET /index.php/apps/nextsync/file/{fileId}` (Range supported, `?download=1`
 to download). Previews: Nextcloud's `/index.php/core/preview?fileId=…`.
+
+## Memories
+
+On this day, past months, trips and Year in places, worked out on the server from the timeline
+(`view=timeline`) and the offline place list. All under `/ocs/v2.php/apps/nextsync/api/v1/`, all
+`GET`, all taking `tz=` (IANA time zone; empty = the user's Nextcloud time zone), which decides where
+days start and end. Apps only draw them: the words ("On this day", "2 years ago", "Trip · Jul 2–5,
+2024", "2026 in places") are made by each app from the fields, in its own language.
+
+**`memories`** → `{tz, memories: [...]}`, the memories row, at most 4 cards in this order:
+
+1. **On this day**: today's date in the most recent past year with photos.
+2. **The featured card** (`featured: true`): Year in places in December and January, else a trip
+   that ended in the last 30 days. With neither, On this day is the featured card.
+3. **Trips** (filling the free places): recent ones, then ones from past years that started within
+   30 days of today's date.
+4. **This month in past years**, as one card (always kept when there's room for nothing else).
+
+| `kind` | Extra fields |
+|---|---|
+| `day` | `year`, `yearsAgo` (photos on today's date in the most recent past year that has some) |
+| `trip` | `start`, `end` (`YYYY-MM-DD`), `place`, `country`, `places` (town names in visiting order), `countries`, `yearsAgo` (0 = recent) |
+| `year` | `year`, `towns`, `countries`, `trips`, `photos` |
+| `months` | `month` (1–12), `years: [{year, yearsAgo, from, to, count, cover}]` newest first (this month in each of the last 3 years that has photos) |
+
+Every card also has `key` (`day-2025-12-29`, `trip-2024-07-02`, `year-2026`, `months-12`),
+`featured`, `from`/`to` (Unix seconds, inclusive), `count` and `cover` (a photo item, same fields as
+`photos`, or null). A `months` card opens a page with one card per year; each of those opens that
+month (`view=timeline` with the year's `from`/`to`).
+
+**Familiar places** of a year are the towns with photos on 10 or more days that year, plus the
+town with photos on the most days. **A trip** is one or more days in a row with photos taken more
+than 50 km (about 30 miles) from all of them. A trip of a single day has to
+reach more than 100 km (about 60 miles), so a visit nearby isn't a trip. A trip needs at least 5
+photos, 3 of them with a place. One day in a familiar place or without located photos doesn't end
+a trip; two such days in a row do. **A trip's photos** are the ones taken away, plus photos
+without a place taken between a day's first and last photo away, so photos at home before leaving
+aren't part of it. Show them with `view=trip:<start>` (e.g. `trip:2024-07-02`) on `photos/days` and
+`photos`; a day's `from`/`to` narrows it to that day.
+
+**`memories/trip/{YYYY-MM-DD}`** (the trip's start) → the trip's card fields plus `days: [{day, from,
+to, count, place, country}]` (`place` null on a day without located photos). 404 if there's no
+such trip.
+
+**`memories/year/{YYYY}`** → `{year, from, to, towns, countries, trips, photos, places, tripList}`.
+`places: [{name, country, count, month, allYear, first, cover}]` in the order first visited that
+year; `month` (1–12) is the first month there, `allYear` is true with photos in 6 or more months,
+`first` is true when there were no photos there in earlier years. `tripList`: that year's trips as
+cards. 404 when the year has no photos.
+
+**`memories/years`** → `{years: [{year, towns, countries, photos, cover}]}`, years with located
+photos, newest first.
+
+**`memories/trips`** → `{trips: [trip cards]}`, every trip, newest first.
+
+Memories are worked out from the user's photos once and saved on the server (table
+`nextsync_memories`); they're worked out again only when the photos change, so these calls are
+cheap. Apps should still keep the last answer and show it at once, then refresh in the background.
+
+**`memories/page`** → `{shelves: [{id, count, cards, …}]}`, the whole Memories page (opened by
+**See all** next to the Memories row). Draw the shelves in the order sent and skip any id you don't
+know; empty shelves are left out. Ids: `highlights` (the Memories row's cards), `trips` (every trip,
+newest first), `years` (Year in places for each year, newest first), `onthisday` (with `month`,
+`day`: today's date in each past year with photos, kind `day`), `months` (with `month`: this month in
+each past year with photos, kind `month`: `{key, year, month, yearsAgo, from, to, count, cover}`,
+opened like a `day` card with `from`–`to`).
 
 ## Albums
 
