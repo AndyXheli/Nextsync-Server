@@ -9,7 +9,6 @@ use OCP\Files\File;
 use OCP\Files\IRootFolder;
 use OCP\IAppConfig;
 use OCP\IConfig;
-use OCP\IDBConnection;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -19,7 +18,7 @@ use Psr\Log\LoggerInterface;
  * to a size budget (oldest-watched first).
  *
  * A server without a fast processor or GPU converts a 4K video slower than it plays, so the first time it's
- * watched it keeps stopping. Optionally (admin page) VideoPrepareJob makes those copies ahead of time, see prepare().
+ * watched it can stop now and then; later plays use the finished copy.
  *
  * Experimental and off by default. Needs ffmpeg on the server. Turn on with
  * `occ config:app:set nextsync video_transcode --value=yes` (or on the admin page).
@@ -34,10 +33,6 @@ class VideoTranscodeService {
     private const SEGMENT = '/^s\d{5}\.ts$/';
     /** Goes up when copies come out differently; 2: right colours for HDR. Older copies of HDR videos are remade. */
     private const COPY_VERSION = 2;
-    /** The folder a copy is made in ahead of time; moved to its own name when it's done. */
-    private const PREPARING = 'prepare';
-    /** How much of the space may be filled ahead of time; the rest is for what people actually watch. */
-    private const PREPARE_SHARE = 0.8;
 
     private ?string $ffmpeg = null;
     private bool $ffmpegChecked = false;
@@ -47,7 +42,6 @@ class VideoTranscodeService {
         private IAppConfig $appConfig,
         private IRootFolder $rootFolder,
         private LoggerInterface $logger,
-        private IDBConnection $db,
     ) {
     }
 
@@ -60,20 +54,9 @@ class VideoTranscodeService {
     }
 
     /** Admin page: turn conversion on/off and set the space for the copies. */
-    public function configure(bool $enabled, int $budgetGb, ?bool $prepare = null): void {
+    public function configure(bool $enabled, int $budgetGb): void {
         $this->appConfig->setValueString('nextsync', 'video_transcode', $enabled ? 'yes' : 'no');
         $this->appConfig->setValueString('nextsync', 'video_cache_gb', (string)max(1, min(10000, $budgetGb)));
-        if ($prepare !== null) {
-            $this->appConfig->setValueString('nextsync', 'video_prepare', $prepare ? 'yes' : 'no');
-        }
-        if (!$enabled || !$this->preparing()) {
-            $this->stopPreparing();
-        }
-    }
-
-    /** Whether 4K videos are made ready in the background (off unless an admin turns it on: it's a lot of work). */
-    public function preparing(): bool {
-        return $this->appConfig->getValueString('nextsync', 'video_prepare', 'no') === 'yes';
     }
 
     /** Admin page: ffmpeg's path ('' = find it automatically). @throws \InvalidArgumentException */
@@ -230,8 +213,8 @@ class VideoTranscodeService {
     public function playlist(File $file, int $waitSeconds = 12): ?string {
         $dir = $this->dirFor($file);
         $playlist = $dir . '/index.m3u8';
-        // Made with the old colours: remade now, or in the background when that's on (this one plays until then).
-        if (!$this->preparing() && $this->finished($dir) && $this->outdated($file, $dir)) {
+        // Made with the old colours: remade now.
+        if ($this->finished($dir) && $this->outdated($file, $dir)) {
             $this->remove($dir);
         }
         if (!$this->finished($dir) && !$this->running($dir)) {
@@ -248,7 +231,6 @@ class VideoTranscodeService {
             // Ready once two segments are listed (or the whole thing is done).
             if ($text !== false && (substr_count($text, '#EXTINF') >= 2 || str_contains($text, '#EXT-X-ENDLIST'))) {
                 @touch($dir . '/used');
-                @unlink($dir . '/prepared');
                 return $text;
             }
             if (!$this->running($dir)) {
@@ -325,210 +307,11 @@ class VideoTranscodeService {
         return [
             'available' => $this->available(), 'enabled' => $this->enabled(), 'ffmpeg' => $this->ffmpegPath(),
             'version' => $this->ffmpegVersion(), 'exec' => $this->execAllowed(), 'copies' => $copies, 'bytes' => $bytes,
-            'budgetGb' => $this->budgetGb(), 'running' => $this->runningCount(),
-            'prepare' => $this->preparing(), 'preparing' => $this->running($this->root() . '/' . self::PREPARING), 'path' => $this->configuredPath(),
+            'budgetGb' => $this->budgetGb(), 'running' => $this->runningCount(), 'path' => $this->configuredPath(),
         ];
     }
 
     // MARK: - Ahead of time
-
-    /**
-     * Makes copies of 4K videos before anyone plays them, the newest first and one at a time, for up to $seconds
-     * (0: starts one and leaves). It stands still while a video someone is watching is converted.
-     */
-    public function prepare(int $seconds): void {
-        if (!$this->preparing() || !$this->available()) {
-            $this->stopPreparing();
-            return;
-        }
-        $until = time() + $seconds;
-        $dir = $this->root() . '/' . self::PREPARING;
-        while (true) {
-            if ($this->running($dir)) {
-                $this->signal($this->runningCount() === 0);
-                if (time() >= $until) {
-                    return;
-                }
-                sleep(2);
-                continue;
-            }
-            if (is_dir($dir) && !$this->putInPlace($dir)) {
-                return;
-            }
-            if ($this->runningCount() > 0 || !$this->prepareNext($dir)) {
-                return;
-            }
-        }
-    }
-
-    /** Lets the conversion made ahead of time go on, or makes it stand still. */
-    private function signal(bool $go): void {
-        $dir = $this->root() . '/' . self::PREPARING;
-        if (PHP_OS_FAMILY !== 'Linux' || !$this->running($dir)) {
-            return;
-        }
-        $pid = (int)@file_get_contents($dir . '/pid');
-        if (function_exists('posix_kill')) {
-            @posix_kill($pid, $go ? 18 : 19);       // SIGCONT, SIGSTOP
-        } else {
-            @exec('kill -' . ($go ? 'CONT' : 'STOP') . ' ' . $pid . ' 2>/dev/null');
-        }
-    }
-
-    private function stopPreparing(): void {
-        $dir = $this->root() . '/' . self::PREPARING;
-        if (!is_dir($dir)) {
-            return;
-        }
-        if ($this->running($dir)) {
-            @exec('kill -KILL ' . (int)@file_get_contents($dir . '/pid') . ' 2>/dev/null');
-            usleep(200000);
-        }
-        $this->remove($dir);
-    }
-
-    /** The conversion made ahead of time has ended: moves the copy to its own folder. False: not possible yet. */
-    private function putInPlace(string $dir): bool {
-        [$name, $taken] = explode(' ', (string)@file_get_contents($dir . '/target') . ' ') + ['', ''];
-        if (preg_match('/^\d+-\d+$/', $name) !== 1) {
-            $this->remove($dir);
-            return true;
-        }
-        $to = $this->root() . '/' . $name;
-        if (!$this->finished($dir)) {
-            // Not tried again until the daily clean-up removes the mark.
-            $this->logger->warning('NextSync: could not make video ' . $name . ' ready: '
-                . trim((string)@file_get_contents($dir . '/ffmpeg.log', false, null, 0, 4000)));
-            $this->remove($dir);
-            @mkdir($to, 0770, true);
-            @touch($to . '/failed');
-            return true;
-        }
-        if ($this->running($to) || ($this->finished($to) && (int)@file_get_contents($to . '/version') >= self::COPY_VERSION)) {
-            $this->remove($dir);       // someone played it meanwhile, which made one too
-            return true;
-        }
-        if ($this->finished($to) && time() - (int)@filemtime($to . '/used') < 3600) {
-            return false;              // the old one may still be playing
-        }
-        if (is_dir($to)) {
-            $this->remove($to);
-        }
-        foreach (['pid', 'target', 'ffmpeg.log'] as $f) {
-            @unlink($dir . '/' . $f);
-        }
-        @touch($dir . '/prepared');
-        // Never watched: the first to go when space runs out, the oldest videos before newer ones.
-        @touch($dir . '/used', min(time(), max(1, (int)$taken)));
-        if (!@rename($dir, $to)) {
-            $this->remove($dir);
-        }
-        return true;
-    }
-
-    /** Starts on the newest 4K video without a (current) copy. False when there's none, or no space for it. */
-    private function prepareNext(string $dir): bool {
-        $budget = $this->budgetGb() * 1024 * 1024 * 1024;
-        $sizes = [];
-        foreach ($this->copyDirs() as $d) {
-            $sizes[basename($d)] = array_sum(array_map(fn (string $f) => (int)@filesize($f), glob($d . '/*') ?: []));
-        }
-        $total = array_sum($sizes);
-        $planned = 0;
-        $keep = [];
-        foreach ($this->largeVideos() as $v) {
-            $name = $v['id'] . '-' . $v['mtime'];
-            $to = $this->root() . '/' . $name;
-            $keep[$name] = true;
-            $made = $this->finished($to);
-            if ($made) {
-                $planned += $sizes[$name] ?? 0;
-                if ((int)@file_get_contents($to . '/version') >= self::COPY_VERSION) {
-                    continue;
-                }
-            }
-            if (is_file($to . '/failed') || $this->running($to)) {
-                continue;
-            }
-            $need = $made ? 0 : (int)max(20_000_000, $v['size'] / 6);
-            if ($planned + $need > $budget * self::PREPARE_SHARE) {
-                return false;
-            }
-            // Room is made only from older videos nobody has watched, never from what people play.
-            if ($total + $need > $budget) {
-                foreach ($this->unwatched($v['taken']) as $old) {
-                    if ($total + $need <= $budget) {
-                        break;
-                    }
-                    if (!isset($keep[basename($old)])) {
-                        $this->remove($old);
-                        $total -= $sizes[basename($old)] ?? 0;
-                    }
-                }
-                if ($total + $need > $budget) {
-                    return false;
-                }
-            }
-            $file = $this->userVideo($v['user'], $v['id']);
-            if ($file === null || ($made && !$this->outdated($file, $to))) {
-                continue;
-            }
-            if ($this->start($file, $dir, true)) {
-                file_put_contents($dir . '/target', $name . ' ' . $v['taken']);
-                return true;
-            }
-            if (is_dir($dir)) {
-                $this->remove($dir);
-            }
-            @mkdir($to, 0770, true);
-            @touch($to . '/failed');
-        }
-        return false;
-    }
-
-    /** @return string[] copies made ahead of time that were never watched, of videos older than $taken, oldest first */
-    private function unwatched(int $taken): array {
-        $found = [];
-        foreach ($this->copyDirs() as $d) {
-            $used = (int)@filemtime($d . '/used');
-            if (is_file($d . '/prepared') && $used < $taken) {
-                $found[$d] = $used;
-            }
-        }
-        asort($found);
-        return array_keys($found);
-    }
-
-    /** @return list<array{id:int, user:string, mtime:int, size:int, taken:int}> videos over 1080p, newest first */
-    private function largeVideos(): array {
-        $qb = $this->db->getQueryBuilder();
-        $qb->select('h.fileid', 'h.user_id', 'h.exif_taken', 'f.mtime', 'f.size')
-            ->from(HashService::TABLE, 'h')
-            ->innerJoin('h', 'filecache', 'f', $qb->expr()->eq('f.fileid', 'h.fileid'))
-            ->innerJoin('f', 'mimetypes', 'm', $qb->expr()->eq('m.id', 'f.mimetype'))
-            ->where($qb->expr()->like('m.mimetype', $qb->createNamedParameter('video/%')))
-            ->andWhere($qb->expr()->orX(
-                $qb->expr()->gt('h.width', $qb->createNamedParameter(1920, IQueryBuilder::PARAM_INT)),
-                $qb->expr()->gt('h.height', $qb->createNamedParameter(1920, IQueryBuilder::PARAM_INT)),
-            ))
-            ->andWhere($qb->expr()->notLike('f.path', $qb->createNamedParameter('files\_trashbin/%')))
-            ->andWhere($qb->expr()->notLike('f.path', $qb->createNamedParameter('files\_versions/%')));
-        $result = $qb->executeQuery();
-        $videos = [];
-        while ($row = $result->fetch()) {
-            if ((string)$row['user_id'] !== '') {
-                $videos[] = [
-                    'id' => (int)$row['fileid'], 'user' => (string)$row['user_id'], 'mtime' => (int)$row['mtime'],
-                    'size' => (int)$row['size'], 'taken' => (int)($row['exif_taken'] ?: $row['mtime']),
-                ];
-            }
-        }
-        $result->closeCursor();
-        usort($videos, fn (array $a, array $b) => $b['taken'] <=> $a['taken']);
-        return $videos;
-    }
-
-    // MARK: - Internals
 
     private function root(): string {
         return rtrim($this->config->getSystemValueString('datadirectory', \OC::$SERVERROOT . '/data'), '/')
@@ -562,7 +345,7 @@ class VideoTranscodeService {
         return is_dir('/proc/' . $pid);
     }
 
-    /** @return string[] the folders with a copy (made, being made or failed), without the one made ahead of time */
+    /** @return string[] the folders with a copy (made, being made or failed) */
     private function copyDirs(): array {
         return array_values(array_filter(
             glob($this->root() . '/*', GLOB_ONLYDIR) ?: [],
@@ -575,14 +358,10 @@ class VideoTranscodeService {
         return count(array_filter($this->copyDirs(), fn (string $d) => $this->running($d)));
     }
 
-    private function start(File $file, string $dir, bool $ahead = false): bool {
+    private function start(File $file, string $dir): bool {
         $ffmpeg = $this->ffmpegPath();
         if ($ffmpeg === null || $this->runningCount() >= self::MAX_RUNNING) {
             return false;
-        }
-        if (!$ahead) {
-            // Someone is waiting for this one: the one made ahead of time stands still until it's done.
-            $this->signal(false);
         }
         try {
             // Local storage: the file itself. Other storage: a local temporary copy.
@@ -636,7 +415,7 @@ class VideoTranscodeService {
             '-hls_segment_filename', $dir . '/s%05d.ts',
             $dir . '/index.m3u8',
         ];
-        $cmd = 'nohup nice -n ' . ($ahead ? '19 ' : '10 ') . implode(' ', array_map('escapeshellarg', $args))
+        $cmd = 'nohup nice -n 10 ' . implode(' ', array_map('escapeshellarg', $args))
             . ' > ' . escapeshellarg($dir . '/ffmpeg.log') . ' 2>&1 & echo $!';
         $out = [];
         @exec($cmd, $out);

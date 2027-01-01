@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+Not built yet: goes into the next beta.
+
+- **Simpler video conversion:** the option to get 4K videos ready in the background is gone. When
+  conversion is on, a video is converted the first time it's played and the copy is kept for next
+  time; nothing runs in the background. Copies already made are kept and used.
+
 ## 1.22.7-beta.12 - 2026-12-31
 Beta: for testing. Back up first; Nextcloud can't go back to an older version.
 

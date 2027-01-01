@@ -155,7 +155,7 @@ added, moved or deleted, the other half comes through too.
 An HLS playlist of a smaller copy of the user's own video (H.264 + AAC, long edge at most 1920 px,
 ~5 Mbit/s, 4-second segments). The first request starts ffmpeg and waits up to ~12 s for the first
 two segments; while it's still converting the playlist is an `EVENT` playlist that grows (players
-reload it), and it ends with `#EXT-X-ENDLIST` once done. Later plays reuse the finished copy. An admin can have copies of 4K videos made ahead of time (admin page).
+reload it), and it ends with `#EXT-X-ENDLIST` once done. Later plays reuse the finished copy.
 Segments: `GET /index.php/apps/nextsync/video/{fileId}/s00000.ts` etc. (relative URLs in the playlist).
 
 - `404`: no such video for this user. `501`: transcoding isn't available. `503`: busy (2 videos
